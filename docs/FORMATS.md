@@ -17,10 +17,12 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - Palette-less landscapes (`DN* DF* DH* DP* DS* DV* VIL*`) use a time-of-day palette from `SKYDN`: its sheet entries 8..40 are 33 palettes, each `u16 0, u16 size, u8 first=73, u8 count=167, count×3` 6-bit RGB, covering indices 73..239. They lay over a base palette for other indices (INT05 used). Rendering DN20 and VIL1 under these gives coherent skies and ground (dawn, noon, sunset, night). The phase index probably maps to time/weather in-game: not yet mapped. `SKY` entries 8..40 are the same idea for indices 128..222 (first=0x80, count=95). The `INT*` images are 12 separate scenes with their own palettes, not time-of-day.
 - Some sheets end with non-sprite entries (`SKY`, `SKYDN`, `SUNRS`, `ATTACK`): likely animation/frame records, not yet decoded.
 
-## Text (likely)
-- `COMMAND1..7`: UI string tables, one per language (1 EN, 2 FR, 3 DE, 5 IT; 4 = same as EN, 6/7 unchecked). `u16` offset table, strings end `0xFF`; `0x92`+byte = variable insert, `\r` = newline; accented chars use remapped codes (e.g. `|`=é, `\x1f`=ü). 333 strings each.
-- `DIALOGUE`: 136 conversation scripts; records of `u8 flags, u16 phrase-id…` ended by `FF FF`. Not decoded.
-- `PHRASE{n}{1,2}`: ~470 entries each, compressed text (not plain). Compression not decoded. `PHRASE21=71`, `22=72` byte-identical.
+## Text (confirmed) — `tools/text.py`
+- `PHRASE{n}{1,2}` (479 + 470 entries) and `COMMAND{n}` (333 UI strings): after HSQ decompression they are plain 8-bit text, not compressed (my earlier "compressed" guess was wrong). `u16` offset list, entries end `0xFF`, `\r` = line break. Entry `i` is the same line in every language, so the languages line up one-to-one.
+- Languages: 1 en, 2 fr, 3 de, 4 en (same as 1), 5 it, 6 es, 7 fr (`PHRASE21/22` byte-identical to `71/72`).
+- Accents use custom codes per language (FR `{`=à `|`=é `}`=è `\`=ê `_`=û …; DE 0x1B=ä 0x1E=ö 0x1F=ü 0x15=ß; IT 0x11=ò 0x12=ì; ES 0x09=¡ `@`=¿ 0x0B=ñ 0x0E=á 0x0F=ó 0x10=ú `` ` ``=í). Mapped by reading word contexts; a few rare codes may be unmapped and appear as `{XX}`.
+- Other control bytes (`0x91`, `0x92`+byte inserts, `0xFE`, …) are kept as `{XX}`; their meanings (name/number inserts, colours) are not decoded.
+- `DIALOGUE` (136 scripts of 4-byte records ending `FF FF`) is not decoded; it references the phrase numbers.
 - `CONDIT`, `GLOBDATA`, `MAP`, `MAP2`: game data tables / maps; unknown. `FREQ`: sound-frequency test blob.
 
 ## Audio

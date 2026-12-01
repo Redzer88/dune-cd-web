@@ -20,7 +20,10 @@ Frame:  u16 frame_size, then chunks until the next frame:
         mode 254: 8bpp opaque; mode 255: 8bpp with 0 transparent.
 Palette block: repeat (u8 first, u8 count, count*3 6-bit RGB) until FF FF.
 
-Usage: python3 -I tools/hnm.py <file.HNM> <out_dir> [max_frames]
+Clips with an all-black header palette (DFL2, FORT, MNT1-4, PALACE, SIET) use the
+game's sky/landscape palette (SKYDN phase 9 over INT05), taken from <unpacked_dir>.
+
+Usage: python3 -I tools/hnm.py <file.HNM> <out_dir> [max_frames|-] [unpacked_dir]
 """
 import os
 import struct
@@ -53,7 +56,9 @@ def blit(fb, buf, x0, y0, w, h, flags, mode):
     rle = bool(flags & 0x80)
     four = mode < 254
     p = 0
-    stride = 4 * ((w + 3) // 4)
+    # 4bpp rows are padded to a multiple of 4 pixels; 8bpp rows are exactly w
+    # (padding them garbles the delta frames: checked on CREDITS and TITLE).
+    stride = (4 * ((w + 3) // 4)) if four else w
 
     def put(y, x, v):
         if 0 <= x < W and 0 <= y < H:
@@ -103,11 +108,13 @@ def blit(fb, buf, x0, y0, w, h, flags, mode):
                 remain -= len(vals)
 
 
-def decode(path, out_dir, max_frames=None):
+def decode(path, out_dir, max_frames=None, sky=None):
     d = open(path, "rb").read()
     hs = struct.unpack_from("<H", d, 0)[0]
     pal = [(0, 0, 0)] * 256
     pos = read_palette(d, 2, hs, pal)
+    if sky and not any(any(c) for c in pal):
+        pal = list(sky)  # landscape clips ship no palette; use the SKYDN daytime palette
     while d[pos] == 0xFF:
         pos += 1
     n = (hs - pos) // 4 - 1
@@ -183,4 +190,7 @@ def decode(path, out_dir, max_frames=None):
 
 
 if __name__ == "__main__":
-    decode(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else None)
+    import img
+    mf = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] != "-" else None
+    sky = img.load_sky_phase(sys.argv[4], 9) if len(sys.argv) > 4 else None
+    decode(sys.argv[1], sys.argv[2], mf, sky)

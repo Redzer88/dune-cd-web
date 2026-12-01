@@ -32,6 +32,8 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - Frames start at `header_size` and are contiguous: `u16 frame_size`, then 7 bytes that are constant across a file (`40 07 xx FE C0 yy 00`; VER: `40 07 98 FE 00 BE 00`), then `u16 frame_size-6`, then payload. Walking `frame_size` lands exactly on end-of-file.
 - Payload is compressed with an unknown scheme: byte patterns like `F8 FF FF` repeated and `55 55` appearing about every 25 bytes (maybe row markers) in CRYO2 frame 0. Plain sprite RLE does not fit.
 - No sound found in the frame headers yet.
+- Frame payload starts 11 bytes into a frame (u16 size, 7 constant bytes, u16 inner size). Its first byte varies per frame; the same long prefix (`55 55 00 F8 FF FF F8 FF FF ...`) recurs at the start of frames within CRYO2, so the stream looks like opcodes (`F6`/`F8`) followed by operands plus literal pairs (`55 55`, `AD AD`).
+- Disassembly attempt (capstone, 16-bit): the `0xDF71` lead in `DNCDPRG.EXE` is mouse-handling code, not video. `DNVGA` has no obvious `0xF6`/`0xF8` opcode tests. The decoder has not been located yet.
 - Next step options: disassemble the decoder in `DNCDPRG.EXE` (an `0xF6` compare at file offset 0xDF71 and `55 55` at 0x56B1/0x83C7 are leads; needs an x86-16 disassembler, none installed), or use a published HNM description.
 
 ## Visual checks

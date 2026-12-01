@@ -1,0 +1,6 @@
+.DS_Store
+# original game data (copyrighted) - keep out of the repo
+source_assets/
+*.DAT
+*.ISO
+*.iso

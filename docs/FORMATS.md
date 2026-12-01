@@ -26,12 +26,13 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - `.VOC` in `DUNE.DAT` and `SN*`: Creative Voice File (standard) — confirmed header.
 - Music: per tune `X.HSQ` (AdLib), `X.M32` (Roland MT-32), `X.AGD` (AdLib Gold). Same layout: `u16 size, …, FF FF`, then `u16 ?, u16 0x32` header and sequence data. Drivers in `DN*` are x86 code: `DNADL` AdLib, `DNADP`/`DNADG` AdLib variants, `DNMID` MIDI, `DNPCS` speaker, `DNSBP`/`DNSDB` Sound Blaster, `DNVGA`/`DN386` video. `CRYOMUS`, `WARSONG`, `SEKENCE`… are tunes. Sequence format undecoded.
 
-## Video: `.HNM` (structure partly known; pixel/sound decoding not done)
-37 files, 128 MB. Layout (checked on CRYO, CRYO2, VER, TITLE):
-- `u16 header_size`; the header holds setup data followed by a table of `u32` frame start offsets (relative to the end of the header; first entry 0).
-- Frame data starts at `header_size`. Each frame begins with `u16 frame_size` (bytes to the next frame); walking those sizes lands exactly on end-of-file in all four files (CRYO has 101 frames, CRYO2 4, VER 54, TITLE 137).
-- Inside a frame a second `u16` equals `frame_size - 6`, preceded by 5 bytes that probably describe the chunk (they look like `40 07 xx fe c0 yy 00`, repeated across files). Pixel compression and the audio chunks are not decoded yet.
-- Not yet found: how frame pixels are compressed, and where the sound is carried. A format description (e.g. the Multimedia Wiki HNM page) would speed this up; the built-in browser refused that site, so this is being worked out from the files.
+## Video: `.HNM` (structure known; pixel decoding NOT done)
+37 files, 128 MB. Checked on CRYO, CRYO2, VER, TITLE:
+- Header: `u16 header_size`, then palette chunks like the image format (`u8 first, u8 count, count×3` 6-bit RGB; CRYO2 and VER have two chunks, CRYO/TITLE one with first=1), `FF FF`, possibly one pad byte, then a `u32` table of `frames+1` offsets (first 0) relative to `header_size`.
+- Frames start at `header_size` and are contiguous: `u16 frame_size`, then 7 bytes that are constant across a file (`40 07 xx FE C0 yy 00`; VER: `40 07 98 FE 00 BE 00`), then `u16 frame_size-6`, then payload. Walking `frame_size` lands exactly on end-of-file.
+- Payload is compressed with an unknown scheme: byte patterns like `F8 FF FF` repeated and `55 55` appearing about every 25 bytes (maybe row markers) in CRYO2 frame 0. Plain sprite RLE does not fit.
+- No sound found in the frame headers yet.
+- Next step options: disassemble the decoder in `DNCDPRG.EXE` (an `0xF6` compare at file offset 0xDF71 and `55 55` at 0x56B1/0x83C7 are leads; needs an x86-16 disassembler, none installed), or use a published HNM description.
 
 ## Visual checks
 The floppy release uses a different palette from the CD release, and web screenshots are mostly floppy. Only the CD version (the files in this project) is the reference: palettes must come from these files, and web screenshots must not be used to pick colours. For layout and composition only, they are fine. To judge colours, capture the CD version itself in DOSBox. The lavender `INT02` fallback is therefore not necessarily wrong for the CD.

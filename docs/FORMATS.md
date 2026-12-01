@@ -34,4 +34,4 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - Not yet found: how frame pixels are compressed, and where the sound is carried. A format description (e.g. the Multimedia Wiki HNM page) would speed this up; the built-in browser refused that site, so this is being worked out from the files.
 
 ## Visual checks
-Screenshots viewed in the browser (not saved): in-game desert scenes use warm orange/pink sand and a pink-purple sky, so the default `INT02` (lavender) fallback palette is a dusk-type palette, not the usual daytime look. Pick the per-scene `INT*` palette against DOSBox captures.
+The floppy release uses a different palette from the CD release, and web screenshots are mostly floppy. Only the CD version (the files in this project) is the reference: palettes must come from these files, and web screenshots must not be used to pick colours. For layout and composition only, they are fine. To judge colours, capture the CD version itself in DOSBox. The lavender `INT02` fallback is therefore not necessarily wrong for the CD.

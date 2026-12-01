@@ -10,12 +10,11 @@ File layout (after HSQ decompression):
   RLE: control c; c>=0x80 -> repeat next byte (257-c) times; else c+1 literals.
 
 Files with no palette of their own (landscapes DN*/DF*/DH*/DP*/DS*/DV*/VIL*,
-etc.) are drawn with a fallback palette taken from another file. The INT*
-files (INT02, INT04, INT06, INT07, INT08, INT10, INT11, INT14) carry the
-time-of-day sky/landscape palettes that cover the colour range these images
-use; pick one with the third argument (default INT02).
+etc.) are drawn with a time-of-day palette from SKYDN.unp (33 phases, 0..32;
+default 9 = blue-sky daytime). The INT* images are separate scenes with their
+own palettes and are not used for this.
 
-Usage: python3 -I tools/img.py <unpacked_dir> <out_dir> [fallback_palette_name]
+Usage: python3 -I tools/img.py <unpacked_dir> <out_dir> [sky_phase 0-32]
 """
 import os
 import struct
@@ -126,12 +125,29 @@ def _sprite(d, off, end):
     return None
 
 
-def main(in_dir, out_dir, fallback="INT02"):
-    gray = [(i, i, i) for i in range(256)]
-    fb_path = os.path.join(in_dir, fallback + ".unp")
-    if os.path.exists(fb_path):
-        with open(fb_path, "rb") as f:
-            gray = parse_palette(f.read())[0] or gray
+def load_sky_phase(in_dir, phase):
+    """Palette for palette-less scenes: SKYDN.unp holds 33 time-of-day palettes
+    (entries 8..40 of its sheet; each is `u16 0, u16 size, u8 first, u8 count,
+    count*3 RGB`, first=73 count=167 -> colour indices 73..239). They are laid
+    over a base palette (INT05) for the remaining indices."""
+    with open(os.path.join(in_dir, "INT05.unp"), "rb") as f:
+        pal = list(parse_palette(f.read())[0])
+    with open(os.path.join(in_dir, "SKYDN.unp"), "rb") as f:
+        d = f.read()
+    tbl = struct.unpack_from("<H", d, 2)[0]
+    offs = [struct.unpack_from("<H", d, 2 + 2 * k)[0] for k in range(tbl // 2)]
+    a = 2 + offs[8 + phase]
+    size = struct.unpack_from("<H", d, a + 2)[0]
+    first, count = d[a + 4], d[a + 5]
+    rgb = d[a + 6:a + 4 + size]
+    for j in range(count):
+        r, g, b = rgb[3 * j:3 * j + 3]
+        pal[first + j] = (r * 255 // 63, g * 255 // 63, b * 255 // 63)
+    return pal
+
+
+def main(in_dir, out_dir, phase="9"):
+    gray = load_sky_phase(in_dir, int(phase))
     done = skipped = 0
     for fn in sorted(os.listdir(in_dir)):
         if not fn.endswith(".unp"):

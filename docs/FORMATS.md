@@ -13,7 +13,7 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - Sheet at P: `u16 table_bytes`, offset table (relative to P), sprites: `u16 width|0x8000=RLE, u8 height, u8 palette_offset`, pixels.
 - RLE: `c>=0x80` → repeat next byte `257-c` times; else `c+1` literals.
 - Pixels are 8bpp (`w*h`) or 4bpp (rows padded to even byte count, **low nibble first**, index = nibble + palette_offset).
-- Palette-less files (landscapes `DN* DF* DH* DP* DS* DV* VIL*`, `IRUL*`, `SKY*` …) take palettes from the `INT*` files (time-of-day). Exact pairing: unverified.
+- Palette-less landscapes (`DN* DF* DH* DP* DS* DV* VIL*`) use a time-of-day palette from `SKYDN`: its sheet entries 8..40 are 33 palettes, each `u16 0, u16 size, u8 first=73, u8 count=167, count×3` 6-bit RGB, covering indices 73..239. They lay over a base palette for other indices (INT05 used). Rendering DN20 and VIL1 under these gives coherent skies and ground (dawn, noon, sunset, night). The phase index probably maps to time/weather in-game: not yet mapped. `SKY` entries 8..40 are the same idea for indices 128..222 (first=0x80, count=95). The `INT*` images are 12 separate scenes with their own palettes, not time-of-day.
 - Some sheets end with non-sprite entries (`SKY`, `SKYDN`, `SUNRS`, `ATTACK`): likely animation/frame records, not yet decoded.
 
 ## Text (likely)

@@ -24,64 +24,100 @@ def parse_palette(d):
     if len(d) < 6:
         return None, 0
     p = struct.unpack_from("<H", d, 0)[0]
-    if not (4 <= p <= len(d)) or d[p - 2:p] != b"\xff\xff":
+    if p == 2:  # empty palette block: sheet starts right after the u16
+        return None, 2
+    if not (4 <= p <= len(d)):
+        return None, 0
+    if d[p - 2:p] == b"\xff\xff":
+        end = p - 2
+    elif p >= 3 and d[p - 3:p] == b"\xff\xff\x00":  # padded to even length
+        end = p - 3
+    else:
         return None, 0
     pal = [(0, 0, 0)] * 256
     pos = 2
-    while pos < p - 2:
+    while pos < end:
         i, c = d[pos], d[pos + 1]
         pos += 2
-        if c == 0 or i + c > 256 or pos + c * 3 > p - 2:
+        if c == 0 or i + c > 256 or pos + c * 3 > end:
             return None, 0
         for k in range(c):
             r, g, b = d[pos:pos + 3]
             pos += 3
             pal[i + k] = (r * 255 // 63, g * 255 // 63, b * 255 // 63)
-    if pos != p - 2:
+    if pos != end:
         return None, 0
     return pal, p
 
 
-def unrle(d, q, total):
+def unrle(d, q, end):
+    """Decode RLE from d[q:end]; returns bytes or None on overrun."""
     out = bytearray()
-    while len(out) < total:
-        if q >= len(d):
-            return None
+    while q < end:
         c = d[q]
         q += 1
         if c & 0x80:
-            if q >= len(d):
+            if q >= end:
                 return None
             out += bytes([d[q]]) * (257 - c)
             q += 1
         else:
+            if q + c + 1 > end:
+                return None
             out += d[q:q + c + 1]
             q += c + 1
-    return bytes(out) if len(out) == total else None
+    return bytes(out)
 
 
 def parse_sheet(d, start):
-    """Return list of (w, h, palofs, pixels) or None if not a valid sheet."""
+    """Return list of (w, h, palofs, pixels8) or None if not a valid sheet.
+
+    Pixels are either 8bpp (w*h bytes) or 4bpp (rows padded to an even number
+    of bytes, low nibble first); 4bpp is expanded to 8bpp as nibble+palofs.
+    """
     if start + 2 > len(d):
         return None
     tbl = struct.unpack_from("<H", d, start)[0]
     if tbl < 2 or tbl % 2 or start + tbl > len(d):
         return None
+    offs = [struct.unpack_from("<H", d, start + 2 * k)[0] for k in range(tbl // 2)]
+    offs.append(len(d) - start)
     sprites = []
-    for k in range(tbl // 2):
-        off = start + struct.unpack_from("<H", d, start + 2 * k)[0]
-        if off + 4 > len(d):
-            return None
-        w, h, po = struct.unpack_from("<HBB", d, off)
-        comp = bool(w & 0x8000)
-        w &= 0x7FFF
-        if w == 0 or h == 0:
-            return None
-        px = unrle(d, off + 4, w * h) if comp else d[off + 4:off + 4 + w * h]
-        if px is None or len(px) != w * h:
-            return None
-        sprites.append((w, h, po, px))
+    bad = 0
+    for k in range(len(offs) - 1):
+        sp = _sprite(d, start + offs[k], start + offs[k + 1])
+        if sp is None:
+            bad += 1
+        sprites.append(sp)
+    # Tolerate a stray non-sprite trailer entry, but reject non-sheets.
+    if len(sprites) - bad < 1 or bad > max(1, len(sprites) // 20):
+        return None
     return sprites
+
+
+def _sprite(d, off, end):
+    if off + 4 > end or end > len(d):
+        return None
+    w, h, po = struct.unpack_from("<HBB", d, off)
+    comp = bool(w & 0x8000)
+    w &= 0x7FFF
+    if w == 0 or h == 0:
+        return None
+    raw = unrle(d, off + 4, end) if comp else d[off + 4:end]
+    if raw is None:
+        return None
+    rb = ((w + 3) // 4) * 2  # bytes per row at 4bpp
+    if len(raw) == w * h:
+        return (w, h, po, raw)
+    if len(raw) == rb * h:
+        px = bytearray()
+        for y in range(h):
+            row = raw[y * rb:(y + 1) * rb]
+            for x in range(w):
+                b = row[x >> 1]
+                px.append((((b & 15) if x % 2 == 0 else (b >> 4)) + po) & 255)
+        return (w, h, po, bytes(px))
+    return None
 
 
 def main(in_dir, out_dir):
@@ -98,7 +134,10 @@ def main(in_dir, out_dir):
             continue
         name = fn[:-4]
         os.makedirs(out_dir, exist_ok=True)
-        for k, (w, h, po, px) in enumerate(sheet):
+        for k, sp in enumerate(sheet):
+            if sp is None:
+                continue
+            w, h, po, px = sp
             suffix = "" if len(sheet) == 1 else f"_{k:03d}"
             png.write_indexed(os.path.join(out_dir, f"{name}{suffix}.png"),
                               w, h, px, pal or gray, transparent0=len(sheet) > 1)

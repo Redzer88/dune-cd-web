@@ -1,0 +1,30 @@
+# Dune (1992, CD) file formats — working notes
+
+Status: **confirmed** = decoded and checked; **likely** = inferred from structure; **unknown** = not yet examined.
+
+## Container: `DUNE.DAT` (confirmed)
+`u16 count`, then `count` × 25-byte entries: `char name[16]` (NUL padded, `\` = directory), `u32 size`, `u32 offset`, `u8 flag` (always 0). 72 entries are blank. `VG01.HSQ` appears 3 times (identical). `tools/extract_dat.py`.
+
+## `.HSQ` compression (confirmed)
+6-byte header (`u16 unpacked`, `u8 0`, `u16 packed`, `u8 checksum`; header bytes sum to 0xAB). LZ stream with control bits from LE 16-bit words, LSB first. All 188 files decode with exact sizes. `tools/hsq.py`.
+
+## Images / sprite sheets (confirmed) — `tools/img.py`
+- Optional palette block: `u16 P` (sheet start, 2 = none), chunks `u8 first, u8 count, count×3` 6-bit RGB, terminator `FF FF` (+ optionally one pad byte).
+- Sheet at P: `u16 table_bytes`, offset table (relative to P), sprites: `u16 width|0x8000=RLE, u8 height, u8 palette_offset`, pixels.
+- RLE: `c>=0x80` → repeat next byte `257-c` times; else `c+1` literals.
+- Pixels are 8bpp (`w*h`) or 4bpp (rows padded to even byte count, **low nibble first**, index = nibble + palette_offset).
+- Palette-less files (landscapes `DN* DF* DH* DP* DS* DV* VIL*`, `IRUL*`, `SKY*` …) take palettes from the `INT*` files (time-of-day). Exact pairing: unverified.
+- Some sheets end with non-sprite entries (`SKY`, `SKYDN`, `SUNRS`, `ATTACK`): likely animation/frame records, not yet decoded.
+
+## Text (likely)
+- `COMMAND1..7`: UI string tables, one per language (1 EN, 2 FR, 3 DE, 5 IT; 4 = same as EN, 6/7 unchecked). `u16` offset table, strings end `0xFF`; `0x92`+byte = variable insert, `\r` = newline; accented chars use remapped codes (e.g. `|`=é, `\x1f`=ü). 333 strings each.
+- `DIALOGUE`: 136 conversation scripts; records of `u8 flags, u16 phrase-id…` ended by `FF FF`. Not decoded.
+- `PHRASE{n}{1,2}`: ~470 entries each, compressed text (not plain). Compression not decoded. `PHRASE21=71`, `22=72` byte-identical.
+- `CONDIT`, `GLOBDATA`, `MAP`, `MAP2`: game data tables / maps; unknown. `FREQ`: sound-frequency test blob.
+
+## Audio
+- `.VOC` in `DUNE.DAT` and `SN*`: Creative Voice File (standard) — confirmed header.
+- Music: per tune `X.HSQ` (AdLib), `X.M32` (Roland MT-32), `X.AGD` (AdLib Gold). Same layout: `u16 size, …, FF FF`, then `u16 ?, u16 0x32` header and sequence data. Drivers in `DN*` are x86 code: `DNADL` AdLib, `DNADP`/`DNADG` AdLib variants, `DNMID` MIDI, `DNPCS` speaker, `DNSBP`/`DNSDB` Sound Blaster, `DNVGA`/`DN386` video. `CRYOMUS`, `WARSONG`, `SEKENCE`… are tunes. Sequence format undecoded.
+
+## Video: `.HNM` (unknown)
+37 files, 128 MB. Not examined yet.

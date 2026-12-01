@@ -22,7 +22,7 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - Languages: 1 en, 2 fr, 3 de, 4 en (same as 1), 5 it, 6 es, 7 fr (`PHRASE21/22` byte-identical to `71/72`).
 - Accents use custom codes per language (FR `{`=à `|`=é `}`=è `\`=ê `_`=û …; DE 0x1B=ä 0x1E=ö 0x1F=ü 0x15=ß; IT 0x11=ò 0x12=ì; ES 0x09=¡ `@`=¿ 0x0B=ñ 0x0E=á 0x0F=ó 0x10=ú `` ` ``=í). Mapped by reading word contexts; a few rare codes may be unmapped and appear as `{XX}`.
 - Other control bytes (`0x91`, `0x92`+byte inserts, `0xFE`, …) are kept as `{XX}`; their meanings (name/number inserts, colours) are not decoded.
-- `DIALOGUE` (136 scripts of 4-byte records ending `FF FF`) is not decoded; it references the phrase numbers.
+- `DIALOGUE` (136 scripts, 988 records; `tools/dialogue.py`): `u16` offset list, each script = 4-byte records `u8 flags_a, u16 word, u8 tag` ended by `FF FF`. `word & 0x3FFF` is a phrase number into `PHRASE{n}1` (0-478) then `PHRASE{n}2` (479-948): resolved lines read correctly (Leto, Jessica, Duncan, Kynes…). `word >> 14` is a 2-bit flag, `flags_a` is a byte of flags (0x40 most common), `tag` rises along a script and looks like a game-state/condition id (likely indexes `CONDIT`). 38 records have a phrase number >= 949 (e.g. 0x805), so some word bits above 0x3FF are probably extra flags, not part of the number. What the flags/tag mean is not decoded.
 - `CONDIT`, `GLOBDATA`, `MAP`, `MAP2`: game data tables / maps; unknown. `FREQ`: sound-frequency test blob.
 
 ## Audio

@@ -26,15 +26,14 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 - `.VOC` in `DUNE.DAT` and `SN*`: Creative Voice File (standard) — confirmed header.
 - Music: per tune `X.HSQ` (AdLib), `X.M32` (Roland MT-32), `X.AGD` (AdLib Gold). Same layout: `u16 size, …, FF FF`, then `u16 ?, u16 0x32` header and sequence data. Drivers in `DN*` are x86 code: `DNADL` AdLib, `DNADP`/`DNADG` AdLib variants, `DNMID` MIDI, `DNPCS` speaker, `DNSBP`/`DNSDB` Sound Blaster, `DNVGA`/`DN386` video. `CRYOMUS`, `WARSONG`, `SEKENCE`… are tunes. Sequence format undecoded.
 
-## Video: `.HNM` (structure known; pixel decoding NOT done)
-37 files, 128 MB. Checked on CRYO, CRYO2, VER, TITLE:
-- Header: `u16 header_size`, then palette chunks like the image format (`u8 first, u8 count, count×3` 6-bit RGB; CRYO2 and VER have two chunks, CRYO/TITLE one with first=1), `FF FF`, possibly one pad byte, then a `u32` table of `frames+1` offsets (first 0) relative to `header_size`.
-- Frames start at `header_size` and are contiguous: `u16 frame_size`, then 7 bytes that are constant across a file (`40 07 xx FE C0 yy 00`; VER: `40 07 98 FE 00 BE 00`), then `u16 frame_size-6`, then payload. Walking `frame_size` lands exactly on end-of-file.
-- Payload is compressed with an unknown scheme: byte patterns like `F8 FF FF` repeated and `55 55` appearing about every 25 bytes (maybe row markers) in CRYO2 frame 0. Plain sprite RLE does not fit.
-- No sound found in the frame headers yet.
-- Frame payload starts 11 bytes into a frame (u16 size, 7 constant bytes, u16 inner size). Its first byte varies per frame; the same long prefix (`55 55 00 F8 FF FF F8 FF FF ...`) recurs at the start of frames within CRYO2, so the stream looks like opcodes (`F6`/`F8`) followed by operands plus literal pairs (`55 55`, `AD AD`).
-- Disassembly attempt (capstone, 16-bit): the `0xDF71` lead in `DNCDPRG.EXE` is mouse-handling code, not video. `DNVGA` has no obvious `0xF6`/`0xF8` opcode tests. The decoder has not been located yet.
-- Next step options: disassemble the decoder in `DNCDPRG.EXE` (an `0xF6` compare at file offset 0xDF71 and `55 55` at 0x56B1/0x83C7 are leads; needs an x86-16 disassembler, none installed), or use a published HNM description.
+## Video: `.HNM` (confirmed: all 37 files decode) — `tools/hnm.py`
+Format learned from the open-source decoder at github.com/madmoose/dune and re-implemented; my earlier "constant 7 bytes" guess was wrong.
+- File: `u16 header_size`, palette block (chunks `u8 first, u8 count, count×3`, ended by `FF FF`), `FF` filler, then `u32` frame offsets (`frames+1`, relative to `header_size`).
+- Frame: `u16 frame_size`, then chunks: `pl` (0x6C70) palette update; `sd` (0x6473) audio, unsigned 8-bit mono PCM at 11111 Hz; `mm` (0x6D6D) skipped; anything else is the video chunk.
+- Video chunk: 4-byte header `w = ((b1&1)<<8)|b0, flags = b1&0xFE, h = b2, mode = b3`. `flags&4`: whole image; else decoded data starts with `u16 x, u16 y`. `flags&2`: HSQ-compressed (the normal 6-byte HSQ header + stream, same codec as `.HSQ`), otherwise raw. `flags&0x20` flip x, `flags&0x80` RLE. `mode<254`: 4bpp (low nibble first, nibble 0 transparent, index = nibble+mode); `254`: 8bpp opaque; `255`: 8bpp, 0 transparent. Frames are drawn over the previous frame (delta updates).
+- This confirms the sprite format too: 4bpp low-nibble-first, nibble 0 = transparent, palette offset added.
+- Live-action clips (`SEQ*`, `IRULAN`, …) are stored at <=160x100 and doubled for display; the decoder writes 320x200.
+- Results: CRYO logo, VER desert, SEQK and IRULAN portraits checked by eye. Audio is in `IRULAN` and `SEQA`–`SEQQ` (not yet listened to). Frame rate is not stored in the files I read; unknown. `AABBBBB.HNM` has the same frame count as `CREDITS.HNM` (3324), so it's likely a credits variant.
 
 ## Visual checks
 The floppy release uses a different palette from the CD release, and web screenshots are mostly floppy. Only the CD version (the files in this project) is the reference: palettes must come from these files, and web screenshots must not be used to pick colours. For layout and composition only, they are fine. To judge colours, capture the CD version itself in DOSBox. The lavender `INT02` fallback is therefore not necessarily wrong for the CD.

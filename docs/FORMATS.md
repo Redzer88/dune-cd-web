@@ -27,7 +27,12 @@ Status: **confirmed** = decoded and checked; **likely** = inferred from structur
 
 ## Audio
 - `.VOC` in `DUNE.DAT` and `SN*`: Creative Voice File (standard) — confirmed header.
-- Music: per tune `X.HSQ` (AdLib), `X.M32` (Roland MT-32), `X.AGD` (AdLib Gold). Same layout: `u16 size, …, FF FF`, then `u16 ?, u16 0x32` header and sequence data. Drivers in `DN*` are x86 code: `DNADL` AdLib, `DNADP`/`DNADG` AdLib variants, `DNMID` MIDI, `DNPCS` speaker, `DNSBP`/`DNSDB` Sound Blaster, `DNVGA`/`DN386` video. `CRYOMUS`, `WARSONG`, `SEKENCE`… are tunes. Sequence format undecoded.
+- Music (confirmed structure, `tools/music.py`): the format is Cryo's HERAD (documented by the AdPlug project). Ten tunes: ARRAKIS, BAGDAD, CRYOMUS, MORNING, SEKENCE, SIETCHM, WARSONG, WATER, WORMINTR, WORMSUIT. Each has `X.HSQ` (AdLib OPL2, 9 tracks, one per FM voice), `X.AGD` (AdLib Gold OPL3, 9-15 tracks) and `X.M32` (Roland MT-32, one track of real MIDI messages), all HSQ-compressed.
+  - Header: `u16 instruments_offset`, `u16 track_offsets[]` (relative to byte 2, zero-terminated, max 21; 0x32 for AdLib, 0x52 for AGD), loop `u16 start,end,count` at 0x2C (in 96-tick measures), `u16 speed` at 0x32. Tick rate = 200.299 Hz x 256 / speed (about 38-56 ticks/s here).
+  - Tracks: var-length delta + MIDI-like events (note on/off, program, aftertouch, pitch bend, 0xFF end); instruments are 40-byte OPL operator definitions (+ macros) after the tracks, exported as JSON.
+  - Check: parsed independently, the AdLib, AdLib Gold and MT-32 versions of most tunes give the same length (e.g. ARRAKIS 190/190/189 s, SEKENCE 212/212/212 s). MORNING, WATER and WORMSUIT differ between the MT-32 and AdLib versions, probably different arrangements/loops.
+  - Not done: the MIDI files can't be auditioned on this Mac (no General MIDI synth available to me) and the AdLib sound itself (FM synthesis from the instrument definitions) is not rendered. The 0x91.. macros (slide, transpose, velocity scaling) in the instruments are exported raw.
+- Drivers in `DN*` are x86 code: `DNADL` AdLib, `DNADP`/`DNADG` AdLib variants, `DNMID` MIDI, `DNPCS` speaker, `DNSBP`/`DNSDB` Sound Blaster, `DNVGA`/`DN386` video.
 
 ## Video: `.HNM` (confirmed: all 37 files decode) — `tools/hnm.py`
 Format learned from the open-source decoder at github.com/madmoose/dune and re-implemented; my earlier "constant 7 bytes" guess was wrong.

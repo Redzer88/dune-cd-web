@@ -6,7 +6,8 @@ File layout (after HSQ decompression):
     u8 first_index, u8 count, count*3 bytes (6-bit RGB), ended by FF FF.
   sprite sheet at P (or 0 when no palette): u16 table_bytes, so N = table_bytes/2
     u16 offsets (relative to sheet start); each sprite:
-    u16 width (bit15 = RLE), u8 height, u8 palette offset, then pixels.
+    u16 width (bit15 = RLE), u8 height, u8 mode/palette offset, then pixels.
+    mode < 254: 4bpp, nibble 0 transparent; 254: 8bpp opaque; 255: 8bpp, 0 transparent.
   RLE: control c; c>=0x80 -> repeat next byte (257-c) times; else c+1 literals.
 
 Files with no palette of their own (landscapes DN*/DF*/DH*/DP*/DS*/DV*/VIL*,
@@ -113,15 +114,19 @@ def _sprite(d, off, end):
         return None
     rb = ((w + 3) // 4) * 2  # bytes per row at 4bpp
     if len(raw) == w * h:
-        return (w, h, po, raw)
+        mask = bytes(1 if v else 0 for v in raw) if po == 255 else None
+        return (w, h, po, raw, mask)
     if len(raw) == rb * h:
         px = bytearray()
+        mask = bytearray()
         for y in range(h):
             row = raw[y * rb:(y + 1) * rb]
             for x in range(w):
                 b = row[x >> 1]
-                px.append((((b & 15) if x % 2 == 0 else (b >> 4)) + po) & 255)
-        return (w, h, po, bytes(px))
+                n = (b & 15) if x % 2 == 0 else (b >> 4)
+                px.append((n + po) & 255)
+                mask.append(1 if n else 0)  # nibble 0 is transparent
+        return (w, h, po, bytes(px), bytes(mask))
     return None
 
 
@@ -163,10 +168,17 @@ def main(in_dir, out_dir, phase="9"):
         for k, sp in enumerate(sheet):
             if sp is None:
                 continue
-            w, h, po, px = sp
+            w, h, po, px, mask = sp
             suffix = "" if len(sheet) == 1 else f"_{k:03d}"
-            png.write_indexed(os.path.join(out_dir, f"{name}{suffix}.png"),
-                              w, h, px, pal or gray, transparent0=len(sheet) > 1)
+            path = os.path.join(out_dir, f"{name}{suffix}.png")
+            colors = pal or gray
+            if mask is None:
+                png.write_indexed(path, w, h, px, colors)
+            else:
+                rgba = bytearray()
+                for v, m in zip(px, mask):
+                    rgba += bytes(colors[v]) + (b"\xff" if m else b"\x00")
+                png.write_rgba(path, w, h, bytes(rgba))
         done += 1
         print(f"{name}: {len(sheet)} sprite(s){' +palette' if pal else ''}")
     print(f"converted={done} not-images={skipped}")

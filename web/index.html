@@ -297,6 +297,12 @@ async function viewSave() {
         h('td', {}, (f & 0x80 ? 'hidden ' : '') + (f & 0x10 ? 'visited ' : '') + (f & 0x40 ? 'prospected ' : '') + (f & 0x20 ? 'wind-trap ' : '') + (f & 1 ? 'vegetation' : '')),
         h('td', {}, r[18]), h('td', {}, r[27]), h('td', {}, `${r[20]}/${r[21]}/${r[22]}/${r[23]}/${r[24]}/${r[25]}/${r[26]}`)));
     }
+    const people = [];
+    for (let k = 0; k < 16; k++) {
+      const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16), area = r[1], dl = r[0];
+      const where = area === 0x20 ? 'Atreides palace: ' + (PALACE_ROOMS[dl] ?? 'room ' + dl) : 'area 0x' + area.toString(16) + ', room ' + dl;
+      people.push(h('tr', {}, h('td', {}, k), h('td', {}, PEOPLE_NAMES[k] ?? '?'), h('td', {}, where), h('td', {}, '0x' + r[15].toString(16))));
+    }
     const TJOB = { 0x80: 'none yet', 0x04: 'army', 0x10: 'earlier job (spice?)' };
     const troops = [];
     for (let k = 0; k < 68; k++) { const r = st.subarray(0x8aa + 27 * k, 0x8aa + 27 * k + 27); if (r[0]) troops.push(h('tr', {}, h('td', {}, r[0]), h('td', {}, '0x' + r[3].toString(16)), h('td', {}, TJOB[r[3]] ?? ''))); }
@@ -304,6 +310,7 @@ async function viewSave() {
     const tbl = (title, head, rows) => h('div', {}, h('h3', {}, title), h('table', { style: 'border-collapse:collapse;font-size:12px' }, h('tr', {}, head.map(x => h('th', { style: 'text-align:left;padding:2px 10px 2px 0;color:var(--dim)' }, x))), rows));
     body.replaceChildren(head, h('div', { class: 'note' }, 'Decoded in the page from the real save file (format: docs/STATE.md). Names marked low/medium are guesses.'),
       tbl('Named variables', ['offset', 'name', 'value', 'confidence'], named),
+      tbl('People (character table at DS:0FD8)', ['id', 'name', 'where', 'flags'], people),
       tbl('Sietches (70)', ['name', 'status', 'spice', 'water', 'harv/orni/knife/gun/weird/atom/bulb'], sietch),
       tbl('Troops with a job byte', ['id', 'job byte', 'meaning'], troops));
   }
@@ -313,6 +320,8 @@ async function viewSave() {
   if (M.saves.length) { pick.value = M.saves[0]; pick.dispatchEvent(new Event('change')); }
 }
 
+const PEOPLE_NAMES = ['Leto', 'Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor Shaddam IV', 'Harkonnen', 'Smuggler'];
+const PALACE_ROOMS = { 1: 'balcony', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony (side)', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
   const note = { PALACE: 'Atreides palace (✓ = pairing matched to the real game)', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop (VIL3), no sprite sheet found' };
@@ -323,7 +332,7 @@ function viewRooms() {
   dots.checked = store.get('dots', false);
   const chips = h('div', { class: 'chips' }, PEOPLE.map(id => {
     const sp = pers[2 * id];
-    const c = h('div', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: 'person ' + id }, id);
+    const c = h('div', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: PEOPLE_NAMES[id] ? PEOPLE_NAMES[id] + ' (person ' + id + ')' : 'person ' + id }, PEOPLE_NAMES[id] ? id + ' ' + PEOPLE_NAMES[id].split(' ')[0] : id);
     c.addEventListener('click', () => { sel.has(id) ? sel.delete(id) : sel.add(id); c.classList.toggle('on'); store.set('people', [...sel]); place(); });
     return c;
   }));
@@ -331,7 +340,7 @@ function viewRooms() {
   const body = h('div', { class: 'content' },
     h('div', { class: 'bar' }, h('label', {}, dots, ' Show marker dots')),
     h('div', { class: 'bar' }, 'People present (tap numbers):', chips),
-    h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names are not known: numbers are the order in the PERS sheet. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
+    h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names: from the game's character table (person n = record n at DS:0FD8), checked on Leto, Jessica, Hawat and Duncan. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
     M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + '')),
       h('div', { class: 'grid' }, g.files.map((f, i) => {
         const cell = h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f), style: 'width:480px;height:300px' },

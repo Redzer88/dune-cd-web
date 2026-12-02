@@ -197,16 +197,13 @@ def main(raw_dir, unp_dir, out_dir):
             pal, sheet = load(sheet_name) if sheet_name else (None, [])
             mask = bytearray(320 * 200)
             fb = compose(room, sheet, mask_out=mask)
+            # With a backdrop the room is exported on its own (transparent elsewhere); the viewer draws the
+            # landscape underneath with the palette for the chosen day and hour.
             rgba = bytearray(320 * 200 * 4)
-            if back:
-                bp, bpx = back
-                for k in range(min(len(bpx), 320 * 200)):
-                    rgba[k * 4:k * 4 + 3] = bytes(bp[bpx[k]])
-                    rgba[k * 4 + 3] = 255
             for k in range(320 * 200):
                 if mask[k]:
                     rgba[k * 4:k * 4 + 4] = bytes((pal or sky)[fb[k]]) + b"\xff"
-                elif not back:
+                elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
             meta[sal_name]["rooms"].append({

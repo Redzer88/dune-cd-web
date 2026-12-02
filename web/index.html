@@ -53,6 +53,7 @@ video{max-width:100%;background:#000;image-rendering:pixelated}
 <header>
   <h1>Dune viewer</h1>
   <nav id="tabs"></nav>
+  <span class="note" id="clock">Day <input type="range" id="clkDay" min="1" max="8" style="width:70px;vertical-align:middle"> Hour <input type="range" id="clkHour" min="0" max="15" style="width:90px;vertical-align:middle"> <span id="clkLabel"></span></span>
   <span class="note" id="status"></span>
 </header>
 <main id="main"></main>
@@ -76,6 +77,33 @@ const store = {
 
 const M = await (await fetch('assets/manifest.json')).json();
 const main = $('#main');
+
+// ---------- shared time of day (sky palettes) ----------
+const SKY = await (await fetch('assets/' + M.sky)).json();
+const clock = { day: store.get('skyday', 1), hour: store.get('skyhour', 4) };
+const skyPix = {}, skyCanvases = new Set();
+const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
+const skyPhase = () => SKY.table[clock.hour] - 8 + 4 * ((clock.day - 1) & 7);
+async function paintSky(cv) {
+  const px = skyPix[cv._sky] ??= new Uint8Array(await (await fetch('assets/sky/' + cv._sky + '.bin')).arrayBuffer());
+  const pal = SKY.palettes[skyPhase()], img = new ImageData(320, 152);
+  for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data[i * 4] = pal[c]; img.data[i * 4 + 1] = pal[c + 1]; img.data[i * 4 + 2] = pal[c + 2]; img.data[i * 4 + 3] = 255; }
+  cv.getContext('2d').putImageData(img, 0, 0);
+}
+const hasSky = name => SKY.pictures.some(p => p.name === name);
+function skyCanvas(name, style) {
+  const cv = h('canvas', { width: 320, height: 152, style: (style ?? '') + ';image-rendering:pixelated' });
+  cv._sky = name; skyCanvases.add(cv); paintSky(cv);
+  return cv;
+}
+function updateClock() {
+  $('#clkDay').value = clock.day; $('#clkHour').value = clock.hour;
+  $('#clkLabel').textContent = `${HOURNAME(clock.hour)} · phase ${skyPhase()}`;
+  store.set('skyday', clock.day); store.set('skyhour', clock.hour);
+  for (const cv of skyCanvases) cv.isConnected ? paintSky(cv) : skyCanvases.delete(cv);
+}
+for (const [id, key] of [['#clkDay', 'day'], ['#clkHour', 'hour']]) $(id).addEventListener('input', e => { clock[key] = +e.target.value; updateClock(); });
+updateClock();
 
 // ---------- shared UI ----------
 function sidebar(items, onPick, current, placeholder) {
@@ -115,10 +143,12 @@ function viewImages() {
     store.set('sheet', s.name);
     const z = +zoom.value;
     const info = h('div', { class: 'bar' }, h('b', {}, s.name), `${s.sprites.length} sprite(s)`,
-      s.own_palette === false ? h('span', { class: 'note' }, 'No palette of its own: drawn with the stand-in sky palette (phase 9), colours are approximate.') : '');
+      s.own_palette === false ? h('span', { class: 'note' }, 'No palette of its own: the game recolours it from the clock (use Day and Hour at the top). Pictures that are not whole 320×152 landscapes keep the daytime stand-in.') : '');
     const grid = h('div', { class: 'grid' }, s.sprites.map((sp, i) => {
-      const im = h('img', { src: 'assets/img/' + sp.f, loading: 'lazy', width: sp.w * z, height: sp.h * z, title: `${sp.f} ${sp.w}×${sp.h}` });
-      return h('div', { class: 'cell', onclick: () => lightbox('assets/img/' + sp.f) }, im,
+      const useSky = s.own_palette === false && sp.w === 320 && sp.h === 152 && hasSky(s.name);
+      const im = useSky ? skyCanvas(s.name, `display:block;width:${sp.w * z}px;height:${sp.h * z}px`)
+        : h('img', { src: 'assets/img/' + sp.f, loading: 'lazy', width: sp.w * z, height: sp.h * z, title: `${sp.f} ${sp.w}×${sp.h}` });
+      return h('div', { class: 'cell', onclick: () => useSky ? lightbox(im.toDataURL()) : lightbox('assets/img/' + sp.f) }, im,
         s.sprites.length > 1 ? h('span', {}, i) : null);
     }));
     body.replaceChildren(info, grid);
@@ -142,7 +172,7 @@ function viewVideo() {
     body.replaceChildren(
       h('div', { class: 'bar' }, h('b', {}, v.name), h('span', {}, v.seconds != null ? v.seconds + ' s' : ''), h('span', {}, v.frames ? v.frames + ' frames' : ''),
         h('span', {}, v.audio ? 'with sound' : 'silent'),
-        h('span', { class: 'note' }, 'Frame rate (~12 fps) is estimated; some clips use a stand-in palette.')),
+        h('span', { class: 'note' }, 'Frame rate (~12 fps) is estimated. Landscape clips (DFL2, FORT, MNT1-4, PALACE, SIET) were encoded with the daytime stand-in palette, so they do not follow the clock.')),
       vid);
   };
   const items = M.videos.map(v => ({ id: v.name, label: v.name, sub: v.seconds != null ? v.seconds + 's' : '', v }));
@@ -219,35 +249,21 @@ async function viewText() {
 
 // ---------- Rooms ----------
 // ---------- Sky ----------
-async function viewSky() {
-  const sky = await (await fetch('assets/' + M.sky)).json();
-  const cur = { id: store.get('skypic', sky.pictures[0].name) };
-  const day = h('input', { type: 'range', min: 1, max: 8, value: store.get('skyday', 1) });
-  const hour = h('input', { type: 'range', min: 0, max: 15, value: store.get('skyhour', 4) });
-  const label = h('b', {});
-  const canvas = h('canvas', { width: 320, height: 152, style: 'width:960px;max-width:100%;image-rendering:pixelated;background:#000' });
-  const cache = {};
-  const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
-  async function draw() {
-    const pic = sky.pictures.find(p => p.name === cur.id) ?? sky.pictures[0];
-    cache[pic.name] ??= new Uint8Array(await (await fetch('assets/sky/' + pic.file)).arrayBuffer());
-    const px = cache[pic.name], hr = +hour.value, k = (+day.value - 1) & 7;
-    const phase = sky.table[hr] - 8 + 4 * k, pal = sky.palettes[phase];
-    const img = new ImageData(320, 152);
-    for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
-    canvas.getContext('2d').putImageData(img, 0, 0);
-    label.textContent = `day ${day.value} (colour set ${k + 1} of 8) · hour ${hr} (${HOURNAME(hr)}) · palette phase ${phase}`;
-    store.set('skypic', pic.name); store.set('skyday', +day.value); store.set('skyhour', hr);
-  }
-  const items = sky.pictures.map(p => ({ id: p.name, label: p.name }));
-  const side = sidebar(items, () => draw(), cur, 'Search pictures…');
-  const body = h('div', { class: 'content' },
-    h('div', { class: 'bar' }, 'Day ', day, 'Hour ', hour, label),
-    h('div', { class: 'note' }, 'Landscapes have no palette of their own: the game recolours them from the clock (16 hours a day; daytime is the same blue every day, dawn, dusk and night differ with the day number, repeating every 8 days). Phase 32 (a white flash) is not reached by the clock. Decoded from the game code and checked against two balcony screenshots.'),
-    canvas);
-  main.replaceChildren(side, body);
-  for (const el of [day, hour]) el.addEventListener('input', draw);
-  draw();
+function viewSky() {
+  const cur = { id: store.get('skypic', SKY.pictures[0].name) };
+  const body = h('div', { class: 'content' });
+  const show = () => {
+    store.set('skypic', cur.id);
+    body.replaceChildren(
+      h('div', { class: 'bar' }, h('b', {}, cur.id), `day ${clock.day} (colour set ${((clock.day - 1) & 7) + 1} of 8) · hour ${clock.hour} (${HOURNAME(clock.hour)}) · phase ${skyPhase()}`),
+      h('div', { class: 'note' }, 'Use Day and Hour at the top: they apply to every tab. Landscapes have no palette of their own: the game recolours them from the clock (16 hours a day; daytime is the same blue every day; dawn, dusk and night differ with the day number, repeating every 8 days). Phase 32 (a white flash) is not reached by the clock.'),
+      skyCanvas(cur.id, 'width:960px;max-width:100%;background:#000'));
+  };
+  const items = SKY.pictures.map(p => ({ id: p.name, label: p.name }));
+  main.replaceChildren(sidebar(items, show, cur, 'Search pictures…'), body);
+  show();
+  $('#clkDay').addEventListener('input', () => body.isConnected && show(), { once: false });
+  $('#clkHour').addEventListener('input', () => body.isConnected && show(), { once: false });
 }
 
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
@@ -272,7 +288,8 @@ function viewRooms() {
     M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + '')),
       h('div', { class: 'grid' }, g.files.map((f, i) => {
         const cell = h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f), style: 'width:480px;height:300px' },
-          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i + ' · ' + (g.sheets[i] ?? 'no sheet') + (g.confirmed[i] ? ' ✓' : ' (guess)')),
+          g.backdrop ? skyCanvas(g.backdrop, 'position:absolute;left:0;top:0;width:480px;height:228px') : null,
+          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy', style: 'position:relative' }), h('span', {}, i + ' · ' + (g.sheets[i] ?? 'no sheet') + (g.confirmed[i] ? ' ✓' : ' (guess)')),
           ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` })));
         cells.push({ cell, markers: g.markers[i] });
         return cell;

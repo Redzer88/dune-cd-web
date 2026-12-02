@@ -87,3 +87,6 @@ Prospect first (prospector troop: Move troop -> pick 3 grey sietches -> Done; re
 
 ## 9. Equipment loop (user rules, day 26)
 Check each region's unused equipment and have nearby troops take it (right item to the right job; ornithopters stay with us). Buy missing items in villages and settle the bill with Duncan in the palace (it costs spice, so keep the stock up).
+
+## 10. Army moves (user, day 27)
+Move army troops toward the Harkonnens' weakest areas and attack with several troops at once around Ergsun, where our trained army sits. Order: spy -> read the strength words -> arm the troops (knives/guns/weirding) -> Move troop to the fortress -> save first.

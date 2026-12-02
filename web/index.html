@@ -211,7 +211,19 @@ async function viewText() {
 }
 
 // ---------- tabs ----------
-const TABS = { Images: viewImages, Video: viewVideo, Music: viewMusic, Text: viewText };
+// ---------- Rooms ----------
+function viewRooms() {
+  const note = { PALACE: 'Atreides palace (sprites from POR)', SIET: 'Sietch: sheet SIET1 is my guess, looks wrong', HARK: 'Harkonnen: blank, only position markers' };
+  const body = h('div', { class: 'content' },
+    h('div', { class: 'bar' }, 'Rooms composed from the .SAL scripts. Sprites plus flat-colour polygons only: no gradients, lines, people or backdrop. Only PALACE looks right so far.'),
+    M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, note[g.name] ?? '')),
+      h('div', { class: 'grid' }, g.files.map((f, i) =>
+        h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f) },
+          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i)))))));
+  main.replaceChildren(body);
+}
+
+const TABS = { Images: viewImages, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };
 const nav = $('#tabs');
 function go(name) {
   store.set('tab', name);

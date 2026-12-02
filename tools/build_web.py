@@ -112,6 +112,19 @@ def build_music(src, out):
     return [{"name": n, "versions": v} for n, v in sorted(tunes.items())]
 
 
+def build_rooms(src, out):
+    rdir = os.path.join(src, "rooms")
+    odir = os.path.join(out, "rooms")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    res = {}
+    for fn in sorted(os.listdir(rdir)):
+        if fn.endswith(".png"):
+            shutil.copy2(os.path.join(rdir, fn), os.path.join(odir, fn))
+            res.setdefault(fn.rsplit("_", 1)[0], []).append(fn)
+    return [{"name": n, "files": f} for n, f in res.items()]
+
+
 def build_text(src, out):
     tdir = os.path.join(src, "text")
     odir = os.path.join(out, "text")
@@ -133,6 +146,7 @@ def main(src=None, web=None):
     os.makedirs(out, exist_ok=True)
     m = {
         "images": build_images(src, out),
+        "rooms": build_rooms(src, out),
         "videos": build_video(src, out),
         "music": build_music(src, out),
         "text": build_text(src, out),

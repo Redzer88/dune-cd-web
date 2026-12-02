@@ -64,3 +64,9 @@ The "Dune Editor" site (sites.google.com/site/duneeditor, page "Savegame Hex edi
 - **Spice stocks: `w[0xA0]` Atreides and `w[0xA8]` Harkonnen, in units of 10 kg** (Atreides 12,930 kg and Harkonnen 4,130 kg at day 15; start 0 and 3,900).
 - `b[0x0B]` = current room record (179 lines gated on it); `[0x0D]` the previous one.
 Full list with confidence in `source_assets/text/state_vars.json`. Not named yet (they need their lines read): `b[0x23]`, `b[0x2F]`, `b[0x30]`, `w[0x4E]`, `b[0x19]`, `b[0x51]`, `w[0x32]`, `b[0x18]` and about 100 more. Method: for each, list the lines it gates (a script is in the notes: gate -> text) and test with a paired save.
+
+### Naming round 2 (tools/gated.py lists the lines a variable gates)
+- **`b[0x25]` = sietches visited** (high): 0 at the start; 3 after your three visits, 4 after the fourth; between two day-15 saves 22 vs 21 where the sietch table shows 24 vs 23 visited flags (the table counts two special places such as the palace). "Where is Gurney?" needs it > 0 at story stage 0. This is the count I first suspected for `0x2A`.
+- Candidates, low confidence: `b[0x23]` = the person you are talking to (values 1, 5, 6, 7, 10, 11, 12, 16 gate lines of different speakers); `b[0x18]` = Paul's event flags (0x04 "you look tired from walking", 0x10 "bulbs ready", 0x40 "proud of you"); `b[0x19]` = palace chat mode (255 in every save, normal chat needs 0); `w[0x4E]` = a progress pair gating visions and advice.
+- Not decided: `b[0x2F]`, `b[0x30]`, `b[0x32]`, `b[0x51]` (used in conditions but gate no dialogue lines: probably map/troop logic rather than speech), `b[0xC2]`, `b[0x2B]`.
+`tools/gated.py <text_dir> <offset>` prints the lines for any variable. Names live in `source_assets/text/state_vars.json`.

@@ -121,3 +121,4 @@ Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to th
 - `ref_c11_sietch_exterior_orange_day4`: same exterior as c07 (rock sietch + ornithopter), day 4, orange/amber palette (c07 was purple night, day 3). Not a SAL room.
 - `ref_c12_sietch_exterior_dusk_day4`: same exterior again a moment after c11 (day 4): darker, deep red-orange sky: the palette is moving through phases within minutes.
 - `ref_c13_sietch_exterior_dawn_day4`: same exterior, day 4, brighter orange sky (sunrise phase, same scene as c11/c12).
+- `ref_c14_equipment_room_stocked` (equipment room with stillsuits on the walls, day 4): 0.780  PALACE_08 + EQUI;0.660  PALACE_09 + EQUI;0.230  PALACE_13 + CORR;

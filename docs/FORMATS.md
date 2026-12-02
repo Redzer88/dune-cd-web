@@ -91,3 +91,13 @@ Format from the open-source decoder at github.com/madmoose/dune (`room.cpp`), re
 - `ref_sietch_hall_green_fremen.jpg` matches my `SIET` room 4 closely (big rooted trunk on the right, hut in the back, pale rock on the left). The black patches I worried about are real: the real picture has black gaps between the roots at the top too. The sprite sheet pairing `SIET1` for SIET.SAL is now supported by two scenes.
 - Remaining difference: the real floor is a dark, grainy (dithered) brown. The game adds noise to shaded polygons when `(cmd >> 8) & 0x3E` is non-zero (the code sets a flag for its pixel routine; `SAL_polygon` seg000:3c94). `tools/sal.py` now adds a small dither in that case, which looks much closer, but the exact noise pattern/seed and the floor's darkness are my guess.
 - The people: the green-suited Fremen in the real room stands at a marker; blue-suited Fremen at the entrance. Which `PERS` ids those are is not yet matched.
+
+## Matching real captures to my rooms (`tools/match_refs.py`, SSIM on the 320x152 room view)
+Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to the game area and compared with my composed rooms (people are not drawn in mine, so scores are low in absolute terms; the ranking is what counts).
+| Capture | Best Sietch room | Check by eye |
+|---|---|---|
+| `ref_sietch_entrance_fremen` (cave junction, blue Fremen) | 02 (0.30) | consistent: cross-shaped lit floor |
+| `ref_sietch_hall_green_fremen` (big trunk, hut) | 04 (0.28) | confirmed: same trunk, hut, pale rock |
+| `ref_sietch_tunnel_gurney` (round opening, Gurney) | 01 (0.32) | consistent: round back opening |
+- `ref_sietch_exterior_dusk_orni.jpg`: the sietch exterior with an ornithopter at sunset (orange sky, purple rocks): a second sample of the time-of-day palette (the game start was a pink/blue dusk too). Not matched to a landscape image yet.
+- Shared control: when the player also moves in the game window, my view changes under me, so collection works best when only one of us drives at a time. Also, my first click into the window made DOSBox capture the mouse (title shows "mouse captured, Cmd+F10 or middle-click to release").

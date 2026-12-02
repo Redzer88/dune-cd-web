@@ -218,6 +218,38 @@ async function viewText() {
 }
 
 // ---------- Rooms ----------
+// ---------- Sky ----------
+async function viewSky() {
+  const sky = await (await fetch('assets/' + M.sky)).json();
+  const cur = { id: store.get('skypic', sky.pictures[0].name) };
+  const day = h('input', { type: 'range', min: 1, max: 8, value: store.get('skyday', 1) });
+  const hour = h('input', { type: 'range', min: 0, max: 15, value: store.get('skyhour', 4) });
+  const label = h('b', {});
+  const canvas = h('canvas', { width: 320, height: 152, style: 'width:960px;max-width:100%;image-rendering:pixelated;background:#000' });
+  const cache = {};
+  const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
+  async function draw() {
+    const pic = sky.pictures.find(p => p.name === cur.id) ?? sky.pictures[0];
+    cache[pic.name] ??= new Uint8Array(await (await fetch('assets/sky/' + pic.file)).arrayBuffer());
+    const px = cache[pic.name], hr = +hour.value, k = (+day.value - 1) & 7;
+    const phase = sky.table[hr] - 8 + 4 * k, pal = sky.palettes[phase];
+    const img = new ImageData(320, 152);
+    for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
+    canvas.getContext('2d').putImageData(img, 0, 0);
+    label.textContent = `day ${day.value} (colour set ${k + 1} of 8) · hour ${hr} (${HOURNAME(hr)}) · palette phase ${phase}`;
+    store.set('skypic', pic.name); store.set('skyday', +day.value); store.set('skyhour', hr);
+  }
+  const items = sky.pictures.map(p => ({ id: p.name, label: p.name }));
+  const side = sidebar(items, () => draw(), cur, 'Search pictures…');
+  const body = h('div', { class: 'content' },
+    h('div', { class: 'bar' }, 'Day ', day, 'Hour ', hour, label),
+    h('div', { class: 'note' }, 'Landscapes have no palette of their own: the game recolours them from the clock (16 hours a day; daytime is the same blue every day, dawn, dusk and night differ with the day number, repeating every 8 days). Phase 32 (a white flash) is not reached by the clock. Decoded from the game code and checked against two balcony screenshots.'),
+    canvas);
+  main.replaceChildren(side, body);
+  for (const el of [day, hour]) el.addEventListener('input', draw);
+  draw();
+}
+
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
   const note = { PALACE: 'Atreides palace (✓ = pairing matched to the real game)', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop (VIL3), no sprite sheet found' };
@@ -270,7 +302,7 @@ function viewRooms() {
   place();
 }
 
-const TABS = { Images: viewImages, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };
+const TABS = { Images: viewImages, Sky: viewSky, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };
 const nav = $('#tabs');
 function go(name) {
   store.set('tab', name);

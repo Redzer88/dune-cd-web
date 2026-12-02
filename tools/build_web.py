@@ -21,6 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import img  # noqa: E402
+import skypal  # noqa: E402
 
 
 def png_size(path):
@@ -130,6 +131,13 @@ def build_rooms(src, out):
              "confirmed": [r["confirmed"] for r in meta[n]["rooms"]]} for n, f in res.items()]
 
 
+def build_sky(src, out):
+    odir = os.path.join(out, "sky")
+    shutil.rmtree(odir, ignore_errors=True)
+    skypal.main(os.path.join(src, "unpacked"), odir)
+    return "sky/sky.json"
+
+
 def build_text(src, out):
     tdir = os.path.join(src, "text")
     odir = os.path.join(out, "text")
@@ -155,6 +163,7 @@ def main(src=None, web=None):
         "videos": build_video(src, out),
         "music": build_music(src, out),
         "text": build_text(src, out),
+        "sky": build_sky(src, out),
     }
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))

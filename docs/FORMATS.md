@@ -49,3 +49,6 @@ Format learned from the open-source decoder at github.com/madmoose/dune and re-i
 
 ## Visual checks
 The floppy release uses a different palette from the CD release, and web screenshots are mostly floppy. Only the CD version (the files in this project) is the reference: palettes must come from these files, and web screenshots must not be used to pick colours. For layout and composition only, they are fine. To judge colours, capture the CD version itself in DOSBox. The lavender `INT02` fallback is therefore not necessarily wrong for the CD.
+
+## Viewer (`web/`, `tools/build_web.py`, `tools/serve_web.py`)
+`python3 -I tools/build_web.py` fills `web/assets/` (gitignored) from `source_assets/`: sprite PNGs and text JSON are copied, MP4 and FLAC are symlinked, and `manifest.json` lists sheets (with a flag for palette-less ones), sprite sizes, clip durations and tunes. `python3 -I tools/serve_web.py [port]` serves `web/` on 127.0.0.1 (default 8801) with HTTP Range support, which the stock `http.server` lacks (needed for video seeking and Safari). The page has four tabs: Images (sheet list, zoom, click for full size), Video, Music (AdLib / AdLib Gold renders), Text (dialogue scripts, all phrases, commands; 6 languages). Text control codes appear raw, e.g. `{FE}`. Checked in the built-in browser: all tabs load, video seeks, audio loads, 0 broken images.

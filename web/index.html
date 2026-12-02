@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dune Viewer</title>
+<style>
+:root{--bg:#14100b;--panel:#1f1810;--line:#3a2d1c;--text:#e8d9b8;--dim:#9a8a68;--accent:#e0a040}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:16px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+nav button{background:none;border:0;color:var(--dim);font:inherit;padding:6px 12px;cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--text);border-color:var(--accent)}
+main{flex:1;min-height:0;display:flex}
+.side{width:230px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.side input,.side select,.bar input,.bar select{background:var(--bg);color:var(--text);border:1px solid var(--line);padding:6px 8px;font:inherit;border-radius:4px}
+.side input{margin:8px}
+.list{overflow:auto;flex:1}
+.list div{padding:4px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.list div:hover{background:#2a2014}
+.list div.on{background:#3a2a14;color:var(--accent)}
+.list small{color:var(--dim)}
+.content{flex:1;min-width:0;overflow:auto;padding:16px}
+.bar{display:flex;gap:16px;align-items:center;margin-bottom:12px;flex-wrap:wrap;color:var(--dim)}
+.bar b{color:var(--text)}
+.grid{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.cell{background:repeating-conic-gradient(#2c2a28 0 25%,#1c1a18 0 50%) 0 0/16px 16px;border:1px solid var(--line);cursor:pointer;position:relative}
+.cell:hover{border-color:var(--accent)}
+.cell img{display:block;image-rendering:pixelated}
+.cell span{position:absolute;left:0;top:0;background:#000a;color:#fff;font-size:10px;padding:0 3px}
+.note{color:var(--dim);font-size:12px}
+.hidden,#lightbox.hidden{display:none}
+video{max-width:100%;background:#000;image-rendering:pixelated}
+.tune{display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tune h3{margin:0;width:120px}
+.tune audio{width:320px;height:34px}
+.line{padding:6px 0;border-bottom:1px solid #2a2014}
+.line i{color:var(--dim);font-style:normal;display:inline-block;width:52px}
+.who{color:var(--accent)}
+#lightbox{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:5;cursor:zoom-out}
+#lightbox img{image-rendering:pixelated;background:repeating-conic-gradient(#2c2a28 0 25%,#1c1a18 0 50%) 0 0/16px 16px;max-width:96vw;max-height:92vh}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dune viewer</h1>
+  <nav id="tabs"></nav>
+  <span class="note" id="status"></span>
+</header>
+<main id="main"></main>
+<div id="lightbox" class="hidden"></div>
+<script type="module">
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+};
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('dune.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('dune.' + k, JSON.stringify(v)); } catch {} },
+};
+
+const M = await (await fetch('assets/manifest.json')).json();
+const main = $('#main');
+
+// ---------- shared UI ----------
+function sidebar(items, onPick, current, placeholder) {
+  const input = h('input', { placeholder, type: 'search' });
+  const list = h('div', { class: 'list' });
+  const draw = () => {
+    const q = input.value.toLowerCase();
+    list.replaceChildren(...items.filter(i => i.label.toLowerCase().includes(q)).map(i =>
+      h('div', { class: i.id === current.id ? 'on' : '', onclick: () => { current.id = i.id; onPick(i); draw(); } },
+        h('span', {}, i.label), h('small', {}, i.sub ?? ''))));
+  };
+  input.addEventListener('input', draw);
+  draw();
+  return h('div', { class: 'side' }, input, list);
+}
+function lightbox(src) {
+  const lb = $('#lightbox');
+  const im = h('img', { src });
+  im.onload = () => {
+    const k = Math.max(1, Math.floor(Math.min(innerWidth * .96 / im.naturalWidth, innerHeight * .92 / im.naturalHeight)));
+    im.style.width = im.naturalWidth * k + 'px';
+    im.style.height = im.naturalHeight * k + 'px';
+  };
+  lb.replaceChildren(im);
+  lb.classList.remove('hidden');
+}
+$('#lightbox').addEventListener('click', () => $('#lightbox').classList.add('hidden'));
+addEventListener('keydown', e => { if (e.key === 'Escape') $('#lightbox').classList.add('hidden'); });
+
+// ---------- Images ----------
+function viewImages() {
+  const cur = { id: store.get('sheet', 'BACK') };
+  const zoom = h('select', {}, ...[1, 2, 3, 4, 6].map(z => h('option', { value: z }, z + '×')));
+  zoom.value = store.get('zoom', 2);
+  const body = h('div', { class: 'content' });
+  const show = s => {
+    store.set('sheet', s.name);
+    const z = +zoom.value;
+    const info = h('div', { class: 'bar' }, h('b', {}, s.name), `${s.sprites.length} sprite(s)`,
+      s.own_palette === false ? h('span', { class: 'note' }, 'No palette of its own: drawn with the stand-in sky palette (phase 9), colours are approximate.') : '');
+    const grid = h('div', { class: 'grid' }, s.sprites.map((sp, i) => {
+      const im = h('img', { src: 'assets/img/' + sp.f, loading: 'lazy', width: sp.w * z, height: sp.h * z, title: `${sp.f} ${sp.w}×${sp.h}` });
+      return h('div', { class: 'cell', onclick: () => lightbox('assets/img/' + sp.f) }, im,
+        s.sprites.length > 1 ? h('span', {}, i) : null);
+    }));
+    body.replaceChildren(info, grid);
+  };
+  const items = M.images.map(s => ({ id: s.name, label: s.name, sub: s.sprites.length, s }));
+  const redraw = () => show((items.find(i => i.id === cur.id) ?? items[0]).s);
+  zoom.addEventListener('change', () => { store.set('zoom', +zoom.value); redraw(); });
+  const side = sidebar(items, i => show(i.s), cur, 'Search sheets…');
+  main.replaceChildren(side, body);
+  side.append(h('div', { style: 'padding:8px;border-top:1px solid var(--line)' }, 'Zoom ', zoom));
+  redraw();
+}
+
+// ---------- Video ----------
+function viewVideo() {
+  const cur = { id: store.get('video', 'CRYO') };
+  const body = h('div', { class: 'content' });
+  const show = v => {
+    store.set('video', v.name);
+    const vid = h('video', { src: 'assets/video/' + v.file, controls: '', preload: 'metadata', width: 960 });
+    body.replaceChildren(
+      h('div', { class: 'bar' }, h('b', {}, v.name), h('span', {}, v.seconds != null ? v.seconds + ' s' : ''), h('span', {}, v.frames ? v.frames + ' frames' : ''),
+        h('span', {}, v.audio ? 'with sound' : 'silent'),
+        h('span', { class: 'note' }, 'Frame rate (~12 fps) is estimated; some clips use a stand-in palette.')),
+      vid);
+  };
+  const items = M.videos.map(v => ({ id: v.name, label: v.name, sub: v.seconds != null ? v.seconds + 's' : '', v }));
+  const side = sidebar(items, i => show(i.v), cur, 'Search clips…');
+  main.replaceChildren(side, body);
+  show((items.find(i => i.id === cur.id) ?? items[0]).v);
+}
+
+// ---------- Music ----------
+const VERSION = { adlib: 'AdLib (OPL2)', agd: 'AdLib Gold (OPL3)' };
+function viewMusic() {
+  const body = h('div', { class: 'content' },
+    h('div', { class: 'bar' }, 'Rendered from the original files through AdPlug (Nuked OPL). The MT-32 versions are not rendered.'),
+    M.music.map(t => h('div', { class: 'tune' }, h('h3', {}, t.name),
+      Object.entries(t.versions).map(([ver, f]) =>
+        h('div', {}, h('div', { class: 'note' }, VERSION[ver] ?? ver),
+          h('audio', { controls: '', preload: 'none', src: 'assets/music/' + f }))))));
+  main.replaceChildren(body);
+  // only one tune at a time
+  body.addEventListener('play', e => body.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }), true);
+}
+
+// ---------- Text ----------
+const LANG = { en: 'English', fr: 'French', de: 'German', en2: 'English (set 4)', it: 'Italian', es: 'Spanish' };
+const texts = {};
+async function loadText(file) { return texts[file] ??= await (await fetch('assets/text/' + file)).json(); }
+let dialogue;
+async function viewText() {
+  const files = M.text;
+  const lang = h('select', {}, files.map(f => {
+    const code = f.replace(/^text_\d+_/, '').replace('.json', '');
+    return h('option', { value: f }, LANG[code] ?? code);
+  }));
+  lang.value = store.get('lang', files[0]);
+  const mode = h('select', {}, h('option', { value: 'dialogue' }, 'Dialogue scripts'), h('option', { value: 'phrases' }, 'All phrases'), h('option', { value: 'commands' }, 'Commands / UI'));
+  mode.value = store.get('tmode', 'dialogue');
+  const search = h('input', { type: 'search', placeholder: 'Search…' });
+  const out = h('div', {});
+  main.replaceChildren(h('div', { class: 'content' },
+    h('div', { class: 'bar' }, 'Language ', lang, mode, search), out));
+  dialogue ??= await (await fetch('assets/text/dialogue.json')).json();
+  const render = async () => {
+    store.set('lang', lang.value); store.set('tmode', mode.value);
+    const t = await loadText(lang.value);
+    const keys = Object.keys(t);
+    const phrases = [...(t[keys[0]] ?? []), ...(t[keys[1]] ?? [])];
+    const commands = t[keys[2]] ?? [];
+    const q = search.value.toLowerCase();
+    const rows = [];
+    if (mode.value === 'dialogue') {
+      dialogue.forEach((script, n) => {
+        const recs = script.filter(r => r);
+        if (!recs.length) return;
+        const lines = recs.map(r => {
+          // Re-resolve in the chosen language (phrase numbers are shared across languages).
+          const p = r.phrase & 0x3FFF;
+          return { r, text: phrases[p] ?? null };
+        });
+        if (q && !lines.some(l => (l.text ?? '').toLowerCase().includes(q))) return;
+        rows.push(h('div', { class: 'line' }, h('b', { class: 'who' }, 'Script ' + n),
+          lines.map(l => h('div', {}, h('i', {}, '#' + l.r.phrase),
+            l.text ?? h('span', { class: 'note' }, '(no text: phrase ' + l.r.phrase + ' out of range)')))));
+      });
+    } else {
+      const src = mode.value === 'phrases' ? phrases : commands;
+      src.forEach((s, i) => { if (!q || (s ?? '').toLowerCase().includes(q)) rows.push(h('div', { class: 'line' }, h('i', {}, i), s)); });
+    }
+    out.replaceChildren(...(rows.length ? rows : [h('div', { class: 'note' }, 'Nothing found.')]));
+  };
+  for (const el of [lang, mode]) el.addEventListener('change', render);
+  search.addEventListener('input', render);
+  render();
+}
+
+// ---------- tabs ----------
+const TABS = { Images: viewImages, Video: viewVideo, Music: viewMusic, Text: viewText };
+const nav = $('#tabs');
+function go(name) {
+  store.set('tab', name);
+  [...nav.children].forEach(b => b.classList.toggle('on', b.textContent === name));
+  TABS[name]();
+}
+for (const name of Object.keys(TABS)) nav.append(h('button', { onclick: () => go(name) }, name));
+$('#status').textContent = `${M.images.length} sheets · ${M.images.reduce((n, s) => n + s.sprites.length, 0)} sprites · ${M.videos.length} clips · ${M.music.length} tunes`;
+go(store.get('tab', 'Images') in TABS ? store.get('tab', 'Images') : 'Images');
+</script>
+</body>
+</html>

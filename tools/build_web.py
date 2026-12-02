@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Build web/assets/ for the browser viewer from source_assets/ (the exports of the other tools).
+
+  img/    sprite-sheet PNGs (copied)            + sprite sizes in the manifest
+  video/  MP4 clips (symlinked: they are big)   + duration/size in the manifest
+  music/  FLAC renders (symlinked)
+  text/   text_*.json, dialogue.json, condit.json (copied)
+  manifest.json
+
+Everything under web/assets/ is gitignored (copyrighted data derived from the player's DUNE.DAT).
+
+Usage: python3 -I tools/build_web.py [source_assets_dir] [web_dir]
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import img  # noqa: E402
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        h = f.read(24)
+    return struct.unpack(">II", h[16:24])
+
+
+def link(src, dst):
+    if os.path.lexists(dst):
+        os.remove(dst)
+    os.symlink(os.path.abspath(src), dst)
+
+
+def build_images(src, out):
+    pngs = os.path.join(src, "png")
+    unp = os.path.join(src, "unpacked")
+    odir = os.path.join(out, "img")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    sheets = {}
+    for fn in sorted(os.listdir(pngs)):
+        if not fn.endswith(".png"):
+            continue
+        stem = fn[:-4]
+        name, idx = stem, None
+        if "_" in stem and stem.rsplit("_", 1)[1].isdigit():
+            name, idx = stem.rsplit("_", 1)[0], int(stem.rsplit("_", 1)[1])
+        shutil.copy2(os.path.join(pngs, fn), os.path.join(odir, fn))
+        w, h = png_size(os.path.join(pngs, fn))
+        sheets.setdefault(name, []).append((idx or 0, fn, w, h))
+    result = []
+    for name, items in sorted(sheets.items()):
+        items.sort()
+        own_palette = None
+        p = os.path.join(unp, name + ".unp")
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                own_palette = img.parse_palette(f.read())[0] is not None
+        result.append({
+            "name": name,
+            "own_palette": own_palette,  # False => drawn with the stand-in sky palette
+            "sprites": [{"f": f, "w": w, "h": h} for _, f, w, h in items],
+        })
+    return result
+
+
+def build_video(src, out):
+    mp4 = os.path.join(src, "mp4")
+    vdir = os.path.join(src, "video")
+    odir = os.path.join(out, "video")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    res = []
+    for fn in sorted(os.listdir(mp4)):
+        if not fn.endswith(".mp4"):
+            continue
+        name = fn[:-4]
+        link(os.path.join(mp4, fn), os.path.join(odir, fn))
+        dur = None
+        try:
+            o = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", os.path.join(mp4, fn)],
+                               capture_output=True, text=True, check=True).stdout.strip()
+            dur = round(float(o), 1)
+        except Exception:
+            pass
+        frames = None
+        fd = os.path.join(vdir, name)
+        if os.path.isdir(fd):
+            frames = len([x for x in os.listdir(fd) if x.startswith("frame_")])
+        res.append({"name": name, "file": fn, "seconds": dur, "frames": frames,
+                    "audio": os.path.exists(os.path.join(fd, "audio.wav"))})
+    return res
+
+
+def build_music(src, out):
+    mdir = os.path.join(src, "music_wav")
+    odir = os.path.join(out, "music")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    tunes = {}
+    for fn in sorted(os.listdir(mdir)):
+        if not fn.endswith(".flac"):
+            continue
+        link(os.path.join(mdir, fn), os.path.join(odir, fn))
+        name, ver = fn[:-5].rsplit("_", 1)
+        tunes.setdefault(name, {})[ver] = fn
+    return [{"name": n, "versions": v} for n, v in sorted(tunes.items())]
+
+
+def build_text(src, out):
+    tdir = os.path.join(src, "text")
+    odir = os.path.join(out, "text")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    langs = []
+    for fn in sorted(os.listdir(tdir)):
+        if fn.endswith(".json"):
+            shutil.copy2(os.path.join(tdir, fn), os.path.join(odir, fn))
+            if fn.startswith("text_"):
+                langs.append(fn)
+    return langs
+
+
+def main(src=None, web=None):
+    src = src or os.path.join(ROOT, "source_assets")
+    web = web or os.path.join(ROOT, "web")
+    out = os.path.join(web, "assets")
+    os.makedirs(out, exist_ok=True)
+    m = {
+        "images": build_images(src, out),
+        "videos": build_video(src, out),
+        "music": build_music(src, out),
+        "text": build_text(src, out),
+    }
+    with open(os.path.join(out, "manifest.json"), "w") as f:
+        json.dump(m, f, separators=(",", ":"))
+    print(f"sheets={len(m['images'])} sprites={sum(len(s['sprites']) for s in m['images'])} "
+          f"videos={len(m['videos'])} tunes={len(m['music'])} languages={len(m['text'])}")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:3])

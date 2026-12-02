@@ -322,6 +322,7 @@ async function viewSave() {
 
 const PEOPLE_NAMES = ['Leto', 'Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor Shaddam IV', 'Harkonnen', 'Smuggler'];
 const PALACE_ROOMS = { 1: 'balcony', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony (side)', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
+const PALACE_LAYOUT_OF_DL = { 1: 11, 2: 9, 3: 14, 4: 1, 5: 10, 6: 4, 7: 12, 8: 5, 9: 2, 10: 0, 11: 3, 12: 13 };
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
   const note = { PALACE: 'Atreides palace (✓ = pairing matched to the real game)', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop (VIL3), no sprite sheet found' };
@@ -330,6 +331,20 @@ function viewRooms() {
   const sel = new Set(store.get('people', [0, 1, 2, 3, 4, 5]));
   const dots = h('input', { type: 'checkbox' });
   dots.checked = store.get('dots', false);
+  const fromSave = h('select', {}, h('option', { value: '' }, 'People: chosen by hand'), M.saves.map(n => h('option', { value: n }, 'People from ' + n)));
+  let savePeople = null;  // Map layout -> Set of person ids (palace only)
+  fromSave.addEventListener('change', async () => {
+    savePeople = null;
+    if (fromSave.value) {
+      const st = decodeSave(await (await fetch('assets/saves/' + fromSave.value)).arrayBuffer()).state;
+      savePeople = new Map();
+      for (let k = 0; k < 14; k++) {
+        const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16), lay = PALACE_LAYOUT_OF_DL[r[0]];
+        if (r[1] === 0x20 && lay !== undefined) { if (!savePeople.has(lay)) savePeople.set(lay, new Set()); savePeople.get(lay).add(k); }
+      }
+    }
+    place();
+  });
   const chips = h('div', { class: 'chips' }, PEOPLE.map(id => {
     const sp = pers[2 * id];
     const c = h('div', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: PEOPLE_NAMES[id] ? PEOPLE_NAMES[id] + ' (person ' + id + ')' : 'person ' + id }, PEOPLE_NAMES[id] ? id + ' ' + PEOPLE_NAMES[id].split(' ')[0] : id);
@@ -338,25 +353,26 @@ function viewRooms() {
   }));
   const cells = [];
   const body = h('div', { class: 'content' },
-    h('div', { class: 'bar' }, h('label', {}, dots, ' Show marker dots')),
+    h('div', { class: 'bar' }, h('label', {}, dots, ' Show marker dots'), fromSave),
     h('div', { class: 'bar' }, 'People present (tap numbers):', chips),
-    h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names: from the game's character table (person n = record n at DS:0FD8), checked on Leto, Jessica, Hawat and Duncan. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
+    h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names: from the character table of the game (person n = record n at DS:0FD8), checked on Leto, Jessica, Hawat and Duncan. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
     M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + '')),
       h('div', { class: 'grid' }, g.files.map((f, i) => {
         const cell = h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f), style: 'width:480px;height:300px' },
           g.backdrop ? skyCanvas(g.backdrop, 'position:absolute;left:0;top:0;width:480px;height:228px') : null,
           h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy', style: 'position:relative' }), h('span', {}, i + ' · ' + (g.sheets[i] ?? 'no sheet') + (g.confirmed[i] ? ' ✓' : ' (guess)')),
           ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` })));
-        cells.push({ cell, markers: g.markers[i] });
+        cells.push({ cell, markers: g.markers[i], group: g.name, layout: i });
         return cell;
       })))));
   function place() {
-    for (const { cell, markers } of cells) {
+    for (const { cell, markers, group, layout } of cells) {
       cell.querySelectorAll('.person').forEach(e => e.remove());
       const n = markers.length;
       if (!n) continue;
       const slots = new Array(n).fill(null);
-      for (const id of [...sel].sort((a, b) => a - b)) {
+      const ids = savePeople ? (group === 'PALACE' ? [...(savePeople.get(layout) ?? [])] : []) : [...sel];
+      for (const id of ids.sort((a, b) => a - b)) {
         let k = id % n;
         if (slots[k] != null) k = slots.indexOf(null);
         if (k >= 0) slots[k] = id;

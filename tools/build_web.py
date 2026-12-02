@@ -13,6 +13,7 @@ Usage: python3 -I tools/build_web.py [source_assets_dir] [web_dir]
 """
 import json
 import os
+import tempfile
 import shutil
 import struct
 import subprocess
@@ -170,9 +171,25 @@ def build_text(src, out):
     return langs
 
 
+def node_check(web):
+    """Fail early if the viewer's script has a syntax error (a stray apostrophe once broke the page)."""
+    import re
+    html = open(os.path.join(web, "index.html")).read()
+    m = re.search(r'<script type="module">(.*)</script>', html, re.S)
+    if not m or not shutil.which("node"):
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as f:
+        f.write(m.group(1))
+    r = subprocess.run(["node", "--check", f.name], capture_output=True, text=True)
+    os.unlink(f.name)
+    if r.returncode:
+        sys.exit("web/index.html has a JavaScript syntax error:\n" + r.stderr[:600])
+
+
 def main(src=None, web=None):
     src = src or os.path.join(ROOT, "source_assets")
     web = web or os.path.join(ROOT, "web")
+    node_check(web)
     out = os.path.join(web, "assets")
     os.makedirs(out, exist_ok=True)
     m = {

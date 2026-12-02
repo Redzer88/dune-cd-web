@@ -5,7 +5,7 @@ Layout (after the open-source decoder at github.com/madmoose/dune, re-implemente
   u16 offsets[n] (first offset = 2n), one per room. Not HSQ-compressed.
   room: u8 position_marker_count, then commands (u16 cmd) until 0xFFFF:
     cmd bit15 = 0 : sprite   -> u8 x_lo, u8 y, u8 pal_offset
-        sprite number = cmd & 0x1FF (1 = a position marker, not drawn; n>1 -> sheet sprite n-2)
+        sprite number = cmd & 0x1FF (1 = a position marker, not drawn; n>1 -> sheet sprite n-1, 0-based; the game's draw_SAL does `dec ax`)
         x = x_lo + 256 if cmd & 0x200; flags = cmd >> 9 (0x20 bit of the byte = flip x)
     cmd 10xxxxxx   : shaded polygon (u8 h_grad, u8 v_grad, u16 x,y start; vertices
                      u16 x,u16 y with bit14 / bit15 marking the end of each side)
@@ -106,7 +106,7 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
             continue
         if it["t"] != "sprite" or it["n"] <= 1:
             continue
-        k = it["n"] - 2
+        k = it["n"] - 1
         if k >= len(sheet) or sheet[k] is None:
             continue
         w, h, po, px, mask = sheet[k]
@@ -132,8 +132,8 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
 
 # Which sprite sheet each room script draws from. PALACE->POR is the pairing the open-source decoder
 # uses (PALACE rooms 0-3 look right). SIET->SIET1 and HARK->HARK are my guesses from sprite counts
-# (largest sprite index fits): with the per-item palette byte and polygon gradients SIET now reads as a
-# cave with rock walls and a lit floor; HARK rooms hold only position markers (blank). VILG: no sheet found yet.
+# (largest sprite index fits). With the sprite index fixed (n-1) both PALACE and SIET compose into
+# recognisable rooms. HARK rooms hold only position markers (blank). VILG: no sheet found yet.
 PAIRS = {"PALACE": "POR", "SIET": "SIET1", "HARK": "HARK"}
 
 

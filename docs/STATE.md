@@ -84,3 +84,14 @@ Instead of more saves, I tallied which **named functions in the OpenRakis listin
 - **`b[0x2F]`, `b[0x30]`, `b[0x32]`** = map cell data for the current position (`map_func`, position code): they gate no speech, which is why dialogue could not name them.
 - Category counts: 42 variables touched mainly by the big room-screen routine (weak signal: that routine reads many things), 22 with no named function, 15 story-phase, 15 communications, 12 map, 7 talking heads.
 Next step that would be quicker than saves: read the functions themselves (`set_game_phase` first) to see what sets each phase.
+
+## Reading `set_game_phase` (seg000:121f) and its neighbours
+```
+set_game_phase(al):  if al > [2A]:  [2A] = al;  [FF] = 0;  call B17A;
+                     if [2A] <= 0x6C:  call handler[phase]   (table of code pointers at cs:11E9, ~27 entries; most are 'ret')
+```
+- **The phase can only go up** (`cmp al,[2A]; jbe skip`): `b[0x2A]` is a monotone story counter with at most 0x6C = 108 steps.
+- **`b[0xFF]` is zeroed whenever the phase advances**, so it is "time since the phase began" (ticks); conditions that need it above 8 mean "a while after the event".
+- The handlers are the phase-entry scripts: they poke the 16-byte place/character table (`DS:0FD8`, `DS:1018`), set flags in `b[0x0A]` (e.g. `|= 1`, `|= 0x10`), and call helpers such as **`increase_charisma_by_al`** (seg000:6f78): **charisma is `b[0x29]`**, capped at 0xC8 = 200, with `decrease_troop_motivation` working on **troop field +0x15 (motivation/morale)** of the 27-byte troop records. Both have the game's own names, so these are confirmed.
+- `loc_0127c` (seg000:127c): a check used by the room drawing and the person placement: for person 4, phases 0x15..0x1F count as "special" (carry flag): one character's state is phase-dependent.
+- Not decoded: each handler's full effect. They are short (about 10 instructions each) and could be listed one by one: `tools` work for a later step.

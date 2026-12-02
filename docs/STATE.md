@@ -20,3 +20,8 @@ From `create_save_cl`, `create_save_in_memory`, `compress_sav` (OpenRakis listin
 
 ## What I could not decide from this
 Names for most of the 117 variables. Reading values from four saves is not enough, because many change together. The reliable way is controlled saves: make a save, do exactly one thing, save again, and diff. Suggested pairs: (1) just before and just after talking to Jessica the first time; (2) before and after enlisting a Fremen troop; (3) before and after a spice shipment; (4) before and after waiting for evening. `tools/statemap.py` and `tools/savegame.py` then show the changed bytes directly.
+
+## Round 2: two saves one hour apart at the game start (S0 day 1 hour 2, S2 day 1 hour 3)
+- Between them the player moved from the throne room (record 10) to the pillared hall (record 4): `[4]` 10 -> 4, and `b[0x0B]` 10 -> 4, so **`b[0x0B]` mirrors the current room record**, `b[0x0C]` = 4 and `b[0x0D]` = 10 (the room you came from) in S2; at S1 `[0xB]=[0xC]=2`, `[0xD]=1`. CONDIT's many `b[0x0B] == n` tests are "you are in room n".
+- Five 6-byte records at `DS:00CA, 00D0, 00D6, 00DC, 00E2` are all `FF FF` in S0 and filled in S2 (for example `0C 00 34 02 02 ...`, `3A 00 1C 01 01 8C`): the first-hour setup creates them. They look like the companions/people tables (`b[0xC2]-1 < 4` is also tested in CONDIT); not decoded.
+- 53 state bytes changed in one hour, 0 in the map plane, 5 in `DS:AA76`. Random state `[0]` changes every time. Most changes are the setup of the first hour, so S0 is a slightly "pre-initialised" state and is not a clean baseline; use S2 or later as the base for diffs.

@@ -14,7 +14,7 @@ def main(tdir, off, n=4):
     off = int(off, 16)
     d = json.load(open(os.path.join(tdir, "dialogue.json")))
     c = {e["index"]: e["expr"] for e in json.load(open(os.path.join(tdir, "condit.json")))}
-    pat = re.compile(r"([bw])\[0x%x\]" % off, re.I)
+    pat = re.compile(r"([bw])\[0x0?%x\]" % off, re.I)
     hits = []
     for sc, recs in enumerate(d):
         for r in recs:

@@ -215,7 +215,7 @@ async function viewText() {
 function viewRooms() {
   const note = { PALACE: 'Atreides palace (sprites from POR)', SIET: 'Sietch (sprites from SIET1: my pairing, looks like a cave)', HARK: 'Harkonnen: blank, only position markers' };
   const body = h('div', { class: 'content' },
-    h('div', { class: 'bar' }, 'Rooms composed from the .SAL scripts. Sprites plus gradient-shaded polygons; no lines or people yet. The bottom 48 rows are the game's control panel, so they are empty here.'),
+    h('div', { class: 'bar' }, 'Rooms composed from the .SAL scripts. Sprites plus gradient-shaded polygons; no lines or people yet. The bottom 48 rows are the control panel of the game, so they are empty here.'),
     M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, note[g.name] ?? '')),
       h('div', { class: 'grid' }, g.files.map((f, i) =>
         h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f) },

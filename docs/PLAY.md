@@ -16,3 +16,6 @@ First version of the new engine, built only from decoded original data. Run `pyt
 - Time passing does not move characters or trigger events.
 
 **Next steps**: (1) decode the line-selection rule with a two-save experiment; (2) the characters' own movement and the hourly updates (`get_ingame_time_of_day`); (3) sietch rooms and the map; (4) troops, spice and the Emperor's calls.
+
+## Observation from the real game (character movement)
+In a fresh game, a few minutes after the start, the pillared hall held Jessica but **not Duncan**, although the start-of-game save places Duncan there. So characters move by themselves as time passes (the hourly update, `get_ingame_time_of_day`, not decoded). The "What?" = topic 4 test needs Duncan (the only person with a true topic-4 line at the start) and is still open.

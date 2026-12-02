@@ -75,3 +75,12 @@ Full list with confidence in `source_assets/text/state_vars.json`. Not named yet
 - `b[0xBF]` (medium): story flags; **bit 0x10 = Stilgar's name is known, bit 0x20 = Stilgar has joined**. Evidence: `(b[0xBF] AND 48)==16` gates "I know of him Leto. That's Stilgar the Fremen leader", and `==48` gates "Now with Stilgar with us, we can really begin to think about attacking...". 0 at the start; 0x81 at day 15 of a game where Stilgar was not yet met (so bit 0x80 and 0x01 are other flags).
 - Candidates (low): `b[0x9F]` = phase 1-3 of the final gathering, `w[0x20]`/`b[0x22]` = a party mask and count (both set at day 15), `b[0xFF]` = a counter that some conditions need above 8.
 - Diminishing returns: most remaining variables gate no speech or only a few lines. Each needs a controlled save pair. Proposed pairs, cheapest first: (1) companions: save with nobody, then with Gurney, then with Gurney and Harah (pins `w[0x20]`, `b[0x22]`, the `DS:00CA` person records); (2) save before and after a spice shipment is delivered; (3) before and after waiting for evening in the desert; (4) before and after recruiting a Fremen troop at a new sietch with a different job.
+
+## Faster route: let the game's own code name things (static analysis)
+Instead of more saves, I tallied which **named functions in the OpenRakis listing** read or write each state offset (`source_assets/text/state_categories.json`: category + functions for all 117 variables). Results:
+- **`b[0x2A]` is the game phase**: the author's own function is `set_game_phase` (also `get_ingame_time_of_day`, a time-driven event function). Confirmed.
+- **`b[0x23]` = talking-head id** (the character shown/talked to): `open_talking_head_resource`, `comm_animate_incoming_call`.
+- **`b[0xBF]` = communications state** (`ui_comm`, `comm_animate_incoming_call`): its bits 0x10/0x20 gate "Wait for the Emperor's reply" lines. **This corrects my earlier "Stilgar flags" reading.** `b[0x9F]` = caller/phase of a call (1 gates the Emperor lines).
+- **`b[0x2F]`, `b[0x30]`, `b[0x32]`** = map cell data for the current position (`map_func`, position code): they gate no speech, which is why dialogue could not name them.
+- Category counts: 42 variables touched mainly by the big room-screen routine (weak signal: that routine reads many things), 22 with no named function, 15 story-phase, 15 communications, 12 map, 7 talking heads.
+Next step that would be quicker than saves: read the functions themselves (`set_game_phase` first) to see what sets each phase.

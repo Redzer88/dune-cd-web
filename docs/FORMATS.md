@@ -106,3 +106,10 @@ Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to th
 - `draw_SAL` (seg000:3b59) takes a room number `n`; layout index = `(n-1) & 0x0F` (pointer table at `[BC6Eh]`), sprite sheet = resource `0x13 + ((n-1) >> 4)` when that high part is non-zero, else the sheet that is already open. Resource numbers 19+: GENERIC(19) PROUGE(20) COMM(21) EQUI(22) BALCON(23) CORR(24) POR(25) SIET1(26) XPLAIN9(27) [28 unused] BUNK(29) FINAL(30) SERRE(31) BOTA(32) PALPLAN(33), from the open-source resource list. So one layout is reused with different art.
 - Confirmed: the green equipment/stillsuit corridor in the real game (`ref_c01_green_corridor.jpg`) is **PALACE layout 09 drawn with the `EQUI` sheet** (SSIM 0.79; the next best combination scores 0.65, PALACE 08 + EQUI = a neighbouring view). My earlier assumption "PALACE always uses POR" was only right for layouts 0-3.
 - Likely, not yet checked against captures: the red throne-room variants (layouts 5-7) with `PROUGE`; `CORR`, `BUNK`, `SERRE`, `BOTA`, `COMM`, `BALCON` for other palace rooms. A tool that renders every (layout, sheet) pair and scores it against a capture (`/tmp` script, not saved yet) finds the pairing in one go.
+
+### Capture log (match_combos.py)
+- `ref_c01_green_corridor`: PALACE 09 + EQUI (0.79), confirmed by eye.
+- `ref_c02_long_hall` (long hall with green blades/stalks, purple floor strip): PALACE 12 + CORR (0.63), next best 0.31.
+- `ref_c03_palace_hall_people`: PALACE 01 + POR (0.58, lower because people stand in it). Jessica (blue cloak) = PERS id 1 by eye.
+- `ref_c04_balcony_red_day2`: the balcony again (a full picture, `BALCON`, not a SAL room). Day counter 2; the sky and ground are now red/pink-red, versus pink/blue on day 1 (`ref_balcony_dusk`): two samples of the time-of-day palette for the same picture, useful to decode the `SKYDN` phase from the game clock.
+- `ref_c05_bedchamber` (library/bedchamber, purple drapes, bed on a dais; command "Look at mirror"): PALACE 02 + POR (0.75), the closest match so far, same as my render.

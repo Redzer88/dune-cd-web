@@ -220,7 +220,7 @@ async function viewText() {
 // ---------- Rooms ----------
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
-  const note = { PALACE: 'Atreides palace', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop, no sprite sheet found' };
+  const note = { PALACE: 'Atreides palace (✓ = pairing matched to the real game)', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop (VIL3), no sprite sheet found' };
   const pers = M.images.find(s => s.name === 'PERS').sprites;
   const PEOPLE = Array.from({ length: 19 }, (_, id) => id);
   const sel = new Set(store.get('people', [0, 1, 2, 3, 4, 5]));
@@ -237,10 +237,10 @@ function viewRooms() {
     h('div', { class: 'bar' }, h('label', {}, dots, ' Show marker dots')),
     h('div', { class: 'bar' }, 'People present (tap numbers):', chips),
     h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names are not known: numbers are the order in the PERS sheet. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
-    M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + (g.sheet ? ' (sheet ' + g.sheet + ')' : ''))),
+    M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + '')),
       h('div', { class: 'grid' }, g.files.map((f, i) => {
         const cell = h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f), style: 'width:480px;height:300px' },
-          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i),
+          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i + ' · ' + (g.sheets[i] ?? 'no sheet') + (g.confirmed[i] ? ' ✓' : ' (guess)')),
           ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` })));
         cells.push({ cell, markers: g.markers[i] });
         return cell;

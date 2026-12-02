@@ -124,8 +124,10 @@ def build_rooms(src, out):
             res.setdefault(fn.rsplit("_", 1)[0], []).append(fn)
     with open(os.path.join(rdir, "rooms.json")) as f:
         meta = json.load(f)
-    return [{"name": n, "files": f, "sheet": meta[n]["sheet"], "backdrop": meta[n]["backdrop"],
-             "markers": [r["markers"] for r in meta[n]["rooms"]]} for n, f in res.items()]
+    return [{"name": n, "files": f, "backdrop": meta[n]["backdrop"],
+             "markers": [r["markers"] for r in meta[n]["rooms"]],
+             "sheets": [r["sheet"] for r in meta[n]["rooms"]],
+             "confirmed": [r["confirmed"] for r in meta[n]["rooms"]]} for n, f in res.items()]
 
 
 def build_text(src, out):

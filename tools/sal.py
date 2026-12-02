@@ -144,13 +144,25 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
     return fb
 
 
-# Which sprite sheet each room script draws from, and which landscape image (if any) the game draws first.
-# PALACE->POR is the pairing the open-source decoder uses. SIET->SIET1 and HARK->HARK are my guesses from
-# sprite counts (largest sprite index fits); with the sprite index fixed (n-1) PALACE and SIET compose into
-# recognisable rooms. Outdoor scenes (HARK, VILG) are drawn by the game over a full-screen landscape
-# (DH0-3 / VIL1-6 are 320x152 images, chosen from game state), so a stand-in is used: DH0 and VIL1.
-# VILG: no matching sprite sheet found (its rooms mostly hold position markers).
-PAIRS = {"PALACE": ("POR", None), "SIET": ("SIET1", None), "HARK": ("HARK", "DH0"), "VILG": (None, "VIL1")}
+# Which sprite sheet each room layout is drawn with (the game picks it from the room number, see docs/FORMATS.md).
+# SHEETS[sal][layout] = sheet name; CONFIRMED = layouts matched to a real-game capture (tools/match_combos.py).
+# Unconfirmed layouts use a guess (flagged in the viewer).
+SHEETS = {
+    "PALACE": {0: "POR", 1: "POR", 2: "POR", 3: "POR", 4: "PROUGE", 5: "COMM", 6: "COMM", 7: "COMM",
+               8: "EQUI", 9: "EQUI", 10: "POR", 11: "POR", 12: "CORR", 13: "CORR", 14: "SERRE"},
+    "SIET": {i: "SIET1" for i in range(14)},
+    "HARK": {i: "HARK" for i in range(8)},
+    "VILG": {i: None for i in range(11)},
+}
+CONFIRMED = {
+    "PALACE": {0, 1, 2, 3, 4, 8, 9, 12, 13},  # 5-7 are COMM but the three can't be told apart
+    "SIET": {1, 2, 4, 6, 8, 10},
+    "HARK": set(),
+    "VILG": set(),
+}
+# Landscape drawn first for outdoor scenes. The game chooses it from game state; these are stand-ins
+# (DH0 for Harkonnen; VIL3 is the smuggler village seen in the real game).
+BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
 def main(raw_dir, unp_dir, out_dir):
@@ -159,43 +171,49 @@ def main(raw_dir, unp_dir, out_dir):
     import png
     os.makedirs(out_dir, exist_ok=True)
     sky = img.load_sky_phase(unp_dir, 9)
-    meta = {}
-    for sal_name, (sheet_name, back_name) in PAIRS.items():
-        pal, sheet = None, []
-        if sheet_name:
-            with open(os.path.join(unp_dir, sheet_name + ".unp"), "rb") as f:
+    cache = {}
+
+    def load(name):
+        if name not in cache:
+            with open(os.path.join(unp_dir, name + ".unp"), "rb") as f:
                 d = f.read()
             pal, st = img.parse_palette(d)
-            sheet = img.parse_sheet(d, st)
+            cache[name] = (pal, img.parse_sheet(d, st))
+        return cache[name]
+
+    meta = {}
+    for sal_name in SHEETS:
+        back_name = BACKDROPS.get(sal_name)
         back = None
         if back_name:
-            with open(os.path.join(unp_dir, back_name + ".unp"), "rb") as f:
-                bd = f.read()
-            bpal, bst = img.parse_palette(bd)
-            bw, bh, _, bpx, _ = img.parse_sheet(bd, bst)[0]
-            back = (bpal or sky, bpx, bw, bh)
+            bpal, bsheet = load(back_name)
+            bw, bh, _, bpx, _ = bsheet[0]
+            back = (bpal or sky, bpx)
         with open(os.path.join(raw_dir, sal_name + ".SAL"), "rb") as f:
             rooms = parse(f.read())
-        meta[sal_name] = {"sheet": sheet_name, "backdrop": back_name, "rooms": []}
+        meta[sal_name] = {"backdrop": back_name, "rooms": []}
         for i, room in enumerate(rooms):
+            sheet_name = SHEETS[sal_name].get(i)
+            pal, sheet = load(sheet_name) if sheet_name else (None, [])
             mask = bytearray(320 * 200)
             fb = compose(room, sheet, mask_out=mask)
             rgba = bytearray(320 * 200 * 4)
             if back:
-                bp, bpx, bw, bh = back
+                bp, bpx = back
                 for k in range(min(len(bpx), 320 * 200)):
                     rgba[k * 4:k * 4 + 3] = bytes(bp[bpx[k]])
                     rgba[k * 4 + 3] = 255
             for k in range(320 * 200):
                 if mask[k]:
-                    c = (pal or sky)[fb[k]]
-                    rgba[k * 4:k * 4 + 4] = bytes(c) + b"\xff"
+                    rgba[k * 4:k * 4 + 4] = bytes((pal or sky)[fb[k]]) + b"\xff"
                 elif not back:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
-            meta[sal_name]["rooms"].append({"markers": [{"x": it["x"], "y": it["y"], "f": it["flags"]} for it in room["items"]
-                                                         if it["t"] == "sprite" and it["n"] == 1]})
-        print(f"{sal_name} (sheet {sheet_name}, backdrop {back_name}): {len(rooms)} rooms")
+            meta[sal_name]["rooms"].append({
+                "sheet": sheet_name, "confirmed": i in CONFIRMED[sal_name],
+                "markers": [{"x": it["x"], "y": it["y"], "f": it["flags"]} for it in room["items"]
+                            if it["t"] == "sprite" and it["n"] == 1]})
+        print(f"{sal_name}: {len(rooms)} rooms, backdrop {back_name}")
     with open(os.path.join(out_dir, "rooms.json"), "w") as f:
         json.dump(meta, f, separators=(",", ":"))
 

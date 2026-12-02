@@ -139,3 +139,6 @@ Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to th
 - `ref_c30_desert_fortress_distance` (day 11, dunes with a fortress-like village in the middle distance): matches `DV2` (SSIM 0.81; next 0.44). With c29 (DV1): DV1-4 are desert views with a village at different distances/angles.
 - `ref_c31_desert_far_village` (day 11, empty dunes with a tiny rock formation far away): `DV4` (0.76) and `DN24` (0.76) tie. Likely DV4 is DN24 with a village added, so the DV pictures may be 'DN desert + village overlay' variants; not resolved.
 - `ref_c32_desert_plain` (day 11, long dune ridge, nothing else): `DN26` (0.81; next 0.54). DN2x-DN3x are plain desert pictures.
+
+## Viewer pairings (from the captures above)
+`tools/sal.py` now draws each layout with its own sheet (tables `SHEETS`, `CONFIRMED`, `BACKDROPS`): PALACE 0-3 POR, 4 PROUGE, 5-7 COMM, 8-9 EQUI, 10-11 POR (guess), 12-13 CORR, 14 SERRE (guess); SIET all SIET1 (layouts 1, 2, 4, 6, 8, 10 confirmed); HARK/VILG over stand-in landscapes (DH0, VIL3). The Rooms tab labels each room with its sheet and a check mark when matched to the real game, "(guess)" otherwise. Comm layouts 5-7 are COMM but not told apart, so they show as guesses.

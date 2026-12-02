@@ -78,3 +78,6 @@ Recruiting = fly there, contact (the Fremen chief), assign a job. Each new troop
 - Weapons: only Carthag-Tabr (2/2/2) and Carthag-Harg (2 guns, 1 weirding) are armed. Collect knives and guns from Oxtyn, Ergsun and Sihaya sietches; add weirding modules. Atomics (0 today) must be looted from the Haga fortresses.
 - "Move troop" relocates a troop to another sietch (use it to bring army troops next to the fortresses).
 - If a sietch has none: buy at villages or from the smuggler with spice (prices not yet measured).
+
+## 7. CORRECTION (day 24): read the globe colours correctly
+Red = Atreides (us), blue = Harkonnens. On day 24 our spice PRODUCTION is 0 (Harkonnens 4350), our men 30,020 (theirs 77,930), our areas 14% (theirs 21%). Section 3's "keep 6 to 8 on spice" is not enough on its own: a spice troop only mines a PROSPECTED field. So: (1) use "See spice density" to find grey (unprospected) fields next to spice troops; (2) find out how prospecting is assigned (Find prospectors, ornithopter equipment, a prospecting occupation); (3) only then count spice troops as producers; (4) the stock of 8,260 kg must cover shipments until production restarts, so do not Argue or Refuse in a way that delays other things, and keep shipments at the minimum Duncan accepts.

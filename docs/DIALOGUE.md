@@ -21,3 +21,12 @@ Fresh game, day 1, throne room, subtitles on (Mixer Panel): clicking Duke Leto -
 
 ## Topics (from `seg000:9472-94d8`)
 Clicking a person starts at `[47BE] = 8n` and speaks the first true line of script `8n`; if the script has nothing true (carry) it moves to the next script (`[47BE]++`, only while `([47BE] & 3) != 0`), so **topics 0-3 are the greeting chain** tried in order; after a line is spoken the pointer `[47BA]` remembers the next record, so each further "Talk" continues in the same script and then moves on. Topic 5 = "Come with me" (verified with Leto). Topic 4 is probably "What?" and topics 6-7 are other replies (not verified): at the start Duncan (person 3) has true lines in topics 1, 2 and 4, so choosing "What?" with him should give topic 4's "Paul! don't forget we have to go together..." if the guess is right.
+
+## Topic numbers, from the menu handlers (`seg000:9533-9719`)
+- **0-3**: the "Talk" chain (greeting; tried in order, see above).
+- **4**: handler at `seg000:96f1-9716` builds the script as `person*8 | 4` = **"What?"** (by elimination and code shape; not yet confirmed with a voiced line).
+- **5**: "Come with me" (handler at `95e5`, `mov ax,5`; **verified**: Leto "No, I have to stay here!").
+- **6**: handler at `9533` (`mov ax,6`) = the reverse request, **"Stay here"** (probable: Gurney's topic-6 line at the start is "OK, but I think you're wrong. I still...", a reply to being told to stay). Once a person is with you the menu should offer this instead of "Come with me".
+- 7: not located.
+- `b[0x23]` is **not** simply the person id (my earlier reading is withdrawn): the "Come with me" handler writes 0 or 2 into it before running topic 5 and clears it afterwards, so it is a conversation-context code that several routines set. Its values still gate many lines.
+- Tool: `tools/lines_for.py <save> [person]` prints, for any save, the line each person would say per topic.

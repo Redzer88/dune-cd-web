@@ -119,3 +119,4 @@ Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to th
 - `ref_c09_sietch_arches` (cave tunnel with three nested root arches, dark passage at the end): SIET 10 + SIET1 (0.41, the best Sietch score so far; next best 0.25). My render of layout 10 also shows nested arches (seen in the contact sheet).
 - `ref_c10_sietch_spiral_stairs` (spiral stairs, big pale light shaft, green Fremen): 0.337  SIET_08 + SIET1;0.229  PALACE_13 + CORR;
 - `ref_c11_sietch_exterior_orange_day4`: same exterior as c07 (rock sietch + ornithopter), day 4, orange/amber palette (c07 was purple night, day 3). Not a SAL room.
+- `ref_c12_sietch_exterior_dusk_day4`: same exterior again a moment after c11 (day 4): darker, deep red-orange sky: the palette is moving through phases within minutes.

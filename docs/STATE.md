@@ -56,3 +56,11 @@ The "Dune Editor" site (sites.google.com/site/duneeditor, page "Savegame Hex edi
 - **Troop table: 27-byte records at `DS:08AA`**: id, next-troop-in-the-same-place, ?, job byte (column D; initial 0x80; my test: 0x04 = army), 2-byte position, ... ; the byte that went up by one for 13 troops between two saves (`+23`) is a per-troop counter.
 - The first-hour setup of the 5 six-byte records at `DS:00CA` etc. and the spice stocks (Atreides and Harkonnen amounts, 16-bit, in `DS:AA76`'s neighbourhood) are described in the same notes; I have not matched them yet.
 **Correction to my earlier notes:** `b[0x2A]` is not "sietches visited": it reads 92 in a save with 24 visited and 31 discovered sietches. It is a counter that rises with progress; meaning unresolved. The early-game values 1, 2, 3, 4 may have been a coincidence with the number of visits.
+
+## Naming variables from the dialogue they gate (and corrections)
+**Confirmed: `DIALOGUE` tags index `CONDIT`.** Printing each dialogue record next to its condition makes sense line by line (Leto's first script: tag 1 = `b[0x2A]==1 and nobody present...` "What have you done with Gurney?"; tag 3 = `b[0x2A]==1 and b[0x28]<2` "We don't have enough people working for us. Go out and search for more Fremen!"; tag 6 = `b[0x28]==2` the stillsuit speech; tags 7-14 step `b[0x2A]` through 4-7, 12-17, 20, 22-28...). That makes every dialogue line a witness for the variables in its condition.
+- **`b[0x2A]` is the story stage** (my first guess was right; the "sietches visited" idea was a coincidence of the early beats). 0 at the start, about 92 by day 15 of the long game.
+- **`b[0x28]` = Fremen troops working for Paul** (rallied; rose when a troop was put on spice).
+- **Spice stocks: `w[0xA0]` Atreides and `w[0xA8]` Harkonnen, in units of 10 kg** (Atreides 12,930 kg and Harkonnen 4,130 kg at day 15; start 0 and 3,900).
+- `b[0x0B]` = current room record (179 lines gated on it); `[0x0D]` the previous one.
+Full list with confidence in `source_assets/text/state_vars.json`. Not named yet (they need their lines read): `b[0x23]`, `b[0x2F]`, `b[0x30]`, `w[0x4E]`, `b[0x19]`, `b[0x51]`, `w[0x32]`, `b[0x18]` and about 100 more. Method: for each, list the lines it gates (a script is in the notes: gate -> text) and test with a paired save.

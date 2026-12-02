@@ -25,3 +25,5 @@ A3. "See Dune map" (first line of the command list) from inside the cave: the **
 A4. After "Take an ornithopter" on the Dune Map, pointing at a sietch (here Carthag-Timin, equipment: none) shows its info box and the command list changes to "Go there flying an orni" / "Cancel". Pointer sits on the sietch icon.
 
 A5. Flying via the Dune Map works from the keyboard: with the pointer on the sietch icon, press Down about 4 times (each press jumps the pointer; it lands on the command list), "Go there flying an orni" highlights, then Return. The screen fades to the flight view (desert, minimap top right, command list: "Skip to destination" / "Change destination"). Not yet tried: Skip to destination.
+
+A6. "Skip to destination" (Return on the first flight option) lands the ornithopter at the target sietch (Carthag-Timin): outside view with the sietch entrance and the orni, command list: See Dune map / Take an ornithopter / Mixer Panel / Gurney Halleck. Use Skip to speed up, except when searching for a sietch by directional information (not yet on the map).

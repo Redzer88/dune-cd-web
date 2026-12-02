@@ -411,9 +411,9 @@ async function viewPlay() {
     // The game's own rule: person n has scripts 8n .. 8n+7 (one per topic); it speaks the first line of the script whose condition holds.
     const firstTrue = sc => (dialogue[sc] ?? []).find(r => (r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st));
     const topics = talkTo === null ? null : h('div', {}, h('h3', {}, `${PEOPLE_NAMES[talkTo] ?? 'Person ' + talkTo}: topics (scripts ${8 * talkTo}-${8 * talkTo + 7})`),
-      h('div', { class: 'note' }, 'Each topic is one script; the game says the first line in it whose condition is true right now. Clicking a person plays the first true line among talk 0-3 (checked: Leto at the start); \"Come with me\" is topic 5 (checked); topic 4 is probably \"What?\" (not yet checked).'),
+      h('div', { class: 'note' }, 'Each topic is one script; the game says the first line in it whose condition is true right now. Clicking a person plays the first true line among talk 0-3 (checked: Leto at the start); \"Come with me\" is topic 5 (checked); topic 4 is not \"What?\" (it looks like remarks made while a companion walks with you).'),
       [0, 1, 2, 3, 4, 5, 6, 7].map(c => { const r = firstTrue(8 * talkTo + c); const n = (dialogue[8 * talkTo + c] ?? []).length;
-        return h('div', { class: 'line', style: r ? 'cursor:pointer' : 'opacity:.4', onclick: r ? () => say(r) : null }, h('i', {}, c < 4 ? 'talk ' + c : c === 4 ? 'What? (probable)' : c === 5 ? 'Come with me' : c === 6 ? 'Stay here (probable)' : 'topic ' + c),
+        return h('div', { class: 'line', style: r ? 'cursor:pointer' : 'opacity:.4', onclick: r ? () => say(r) : null }, h('i', {}, c < 4 ? 'talk ' + c : c === 4 ? 'while walking together (probable)' : c === 5 ? 'Come with me' : c === 6 ? 'Stay here' : 'topic ' + c),
           r ? ((r.flags_a & 15) ? h('b', { class: 'who' }, '[' + ({ 11: 'step', 12: 'NEXT CHAPTER' }[r.flags_a & 15] ?? 'act ' + (r.flags_a & 15)) + '] ') : '') : '', r ? (r.text ? r.text.slice(0, 120) : '(special event ' + r.phrase + ')') : (n ? 'nothing to say right now' : '(empty)')); }));
     const avail = [];
     dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.text && r.tag in conds && evalCond(conds[r.tag], st)) avail.push({ sc, r }); }));

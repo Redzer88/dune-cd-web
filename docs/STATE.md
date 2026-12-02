@@ -1,0 +1,22 @@
+# Game state (DS:0000-1260) — what is decoded so far
+
+## Save game format (confirmed, `tools/savegame.py`)
+From `create_save_cl`, `create_save_in_memory`, `compress_sav` (OpenRakis listing, seg000:b389-b4ea). File = `u16 game time`, then a compressed image: 4-byte header (`F7`, unused, `u16` length), stream where `F7 count value` = `count` copies of `value`. The decompressed image is 22,138 bytes in four blocks: a 2-bit packed map plane (0x317F bytes, from bits 4-5 of a 0xC5FC-byte array), 0xA2 bytes of code-segment data, 0x11F8 bytes from `DS:AA76`, and the **game state `DS:0000-1260`** (the last 0x1261 bytes). Checked: all four of your saves decode to exactly 22,138 bytes.
+
+## What the saves show
+| | S0 (13:03) | S1 / S3 / S4 (14:31-32) |
+|---|---|---|
+| game time `[2]` | 2: day 1, hour 2 | 0xBF = 191: day 12, hour 15 |
+| location `[4]`,`[5]` (dl, dh) | 10, 0x20: palace, record 10 = throne room (per the room table) | S1: 2, 2; S3: 1, 1; S4: 1, 1: a Sietch area and room (dh 1-2, dl 1-2) |
+
+## Variables (evidence level in brackets)
+- `w[0x00]` random number state [high]: changes on every save; CONDIT uses its bits as chance rolls (`AND 48 == 48` = 1 in 4; `AND 4` = 1 in 2).
+- `w[0x02]` game time [confirmed]: hours since start (`day = (t>>4)+1`, `hour = t & 15`), see the sky palette notes.
+- `[4]`,`[5]` location: `dl` = room record (1-based), `dh` = area [confirmed from the room table: the start value 10, 0x20 is the throne room].
+- `[7]` place id [medium]: compared with a byte of each 16-byte record at `DS:0FD8` (a table of 16 places). S0 = 1, S1 = 0x1C.
+- `w[0x10]`, `w[0x12]` [medium]: `[12h] xor [10h]` has bit `n` set when person `n` is in the room (`sal_read_position_markers`); both were 0xA0 in S1 (nobody extra). CONDIT uses them as `((w10 OR w12) AND 16)`.
+- `b[0x2A]` [medium]: used 217 times by CONDIT, compared with 0, 1, > 3 and ranges like 49-52; 0 at day 1 and 72 at day 12: it looks like the **story/event counter** that advances as the plot moves on. Meaning of each value is not known.
+- The first 0xBF bytes of values, the table at `DS:0FD8` (16 places), troop/sietch arrays near `DS:0C2`-`1260`, and `DS:AA76` (4,600 bytes) are all in the saves; `source_assets/text/state_map.json` lists every variable CONDIT reads with its value in each save (117 variables).
+
+## What I could not decide from this
+Names for most of the 117 variables. Reading values from four saves is not enough, because many change together. The reliable way is controlled saves: make a save, do exactly one thing, save again, and diff. Suggested pairs: (1) just before and just after talking to Jessica the first time; (2) before and after enlisting a Fremen troop; (3) before and after a spice shipment; (4) before and after waiting for evening. `tools/statemap.py` and `tools/savegame.py` then show the changed bytes directly.

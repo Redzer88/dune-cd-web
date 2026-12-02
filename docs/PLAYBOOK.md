@@ -29,3 +29,5 @@ A5. Flying via the Dune Map works from the keyboard: with the pointer on the sie
 A6. "Skip to destination" (Return on the first flight option) lands the ornithopter at the target sietch (Carthag-Timin): outside view with the sietch entrance and the orni, command list: See Dune map / Take an ornithopter / Mixer Panel / Gurney Halleck. Use Skip to speed up, except when searching for a sietch by directional information (not yet on the map).
 
 B1. Standard route, first step: the screen is the first cave room of the sietch (a Fremen standing in the passage), command list: See Dune map / Mixer Panel / Fremen / Gurney Halleck. There is no "Take an ornithopter" line inside the cave, so the standard route starts from the outside view (where the list shows "Take an ornithopter"). Waiting for the next step to see how the user gets back out / takes the orni.
+
+B2. Back outside the sietch (leaving the first cave room returns to the outside view, daytime sky): orni parked beside the entrance. Command list: See Dune map / Take an ornithopter / Mixer Panel / Gurney Halleck. This is the starting point for the standard orni route: choose "Take an ornithopter".

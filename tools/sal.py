@@ -68,8 +68,10 @@ def parse(d):
 SCALE = (0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280)  # 8.8 fixed point divisors
 
 
-def _poly(fb, it, W=320, H=200):
-    """Flat fill (colour = cmd & 0xFF). The real game also applies h/v gradients and noise: not done."""
+def _poly(fb, it, W=320, H=200, gradient=False):
+    """Fill (base colour = cmd & 0xFF). With gradient=True the colour changes by hg/16 per pixel across
+    and vg/16 per row down from the polygon's start (8.8 fixed point, my reading of the open-source
+    decoder's TODO notes); noise is not done."""
     pts = [it["start"]] + it["a"] + list(reversed(it["b"]))
     col = it["cmd"] & 0xFF
     ys = [y for _, y in pts]
@@ -84,18 +86,23 @@ def _poly(fb, it, W=320, H=200):
         xs.sort()
         for a, b in zip(xs[::2], xs[1::2]):
             for x in range(max(0, int(round(a))), min(W, int(round(b)))):
-                fb[y * W + x] = col
+                if gradient:
+                    c = (col * 256 + it["vg"] * 16 * (y - it["start"][1]) + it["hg"] * 16 * (x - int(round(a)))) >> 8
+                    fb[y * W + x] = c & 255
+                else:
+                    fb[y * W + x] = col
 
 
-def compose(room, sheet, fb=None, W=320, H=200, polygons=True):
+def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gradient=True):
     """Draw a room into an indexed 320x200 buffer, in script order.
     Sprites: draw flags = cmd >> 9: 0x20 flip x, bits 2-4 scale level (SCALE table).
-    The per-item palette byte is ignored (the open-source decoder ignores it too)."""
+    use_pal: a non-zero per-item palette byte replaces the sprite's own palette offset (4bpp sprites). The
+    open-source decoder ignores that byte, but SIET needs it: without it the rocks have no depth shading."""
     fb = fb if fb is not None else bytearray(W * H)
     for it in room["items"]:
         if it["t"] == "poly":
             if polygons:
-                _poly(fb, it, W, H)
+                _poly(fb, it, W, H, gradient)
             continue
         if it["t"] != "sprite" or it["n"] <= 1:
             continue
@@ -116,14 +123,17 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True):
                 X = it["x"] + (dw - 1 - dx if flip else dx)
                 Y = it["y"] + dy
                 if 0 <= X < W and 0 <= Y < H:
-                    fb[Y * W + X] = px[i]
+                    v = px[i]
+                    if use_pal and it["pal"] and po < 254:
+                        v = ((v - po) + it["pal"]) & 255
+                    fb[Y * W + X] = v
     return fb
 
 
 # Which sprite sheet each room script draws from. PALACE->POR is the pairing the open-source decoder
 # uses (PALACE rooms 0-3 look right). SIET->SIET1 and HARK->HARK are my guesses from sprite counts
-# (largest sprite index fits): SIET shows rock-like pieces but looks wrong/scattered, HARK rooms hold only
-# position markers (blank). VILG has no matching sheet found yet.
+# (largest sprite index fits): with the per-item palette byte and polygon gradients SIET now reads as a
+# cave with rock walls and a lit floor; HARK rooms hold only position markers (blank). VILG: no sheet found yet.
 PAIRS = {"PALACE": "POR", "SIET": "SIET1", "HARK": "HARK"}
 
 

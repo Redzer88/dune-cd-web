@@ -206,10 +206,27 @@ def main(raw_dir, unp_dir, out_dir):
                 elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
-            meta[sal_name]["rooms"].append({
-                "sheet": sheet_name, "confirmed": i in CONFIRMED[sal_name],
-                "markers": [{"x": it["x"], "y": it["y"], "f": it["flags"]} for it in room["items"]
-                            if it["t"] == "sprite" and it["n"] == 1]})
+            # People are drawn where the position marker (sprite 1) sits in the script, so everything AFTER the marker
+            # covers them (pillars, tables, railings). For each marker export those later items as a transparent overlay.
+            markers = []
+            os.makedirs(os.path.join(out_dir, "ov"), exist_ok=True)
+            for idx, it in enumerate(room["items"]):
+                if not (it["t"] == "sprite" and it["n"] == 1):
+                    continue
+                m = {"x": it["x"], "y": it["y"], "f": it["flags"], "ov": None}
+                later = {"items": room["items"][idx + 1:]}
+                omask = bytearray(320 * 200)
+                ofb = compose(later, sheet, mask_out=omask)
+                if any(omask):
+                    orgba = bytearray(320 * 200 * 4)
+                    for k in range(320 * 200):
+                        if omask[k]:
+                            orgba[k * 4:k * 4 + 4] = bytes((pal or sky)[ofb[k]]) + b"\xff"
+                    name = f"{sal_name}_{i:02d}_{len(markers)}.png"
+                    png.write_rgba(os.path.join(out_dir, "ov", name), 320, 200, bytes(orgba))
+                    m["ov"] = "ov/" + name
+                markers.append(m)
+            meta[sal_name]["rooms"].append({"sheet": sheet_name, "confirmed": i in CONFIRMED[sal_name], "markers": markers})
         print(f"{sal_name}: {len(rooms)} rooms, backdrop {back_name}")
     with open(os.path.join(out_dir, "rooms.json"), "w") as f:
         json.dump(meta, f, separators=(",", ":"))

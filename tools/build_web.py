@@ -124,6 +124,8 @@ def build_rooms(src, out):
         if fn.endswith(".png"):
             shutil.copy2(os.path.join(rdir, fn), os.path.join(odir, fn))
             res.setdefault(fn.rsplit("_", 1)[0], []).append(fn)
+    if os.path.isdir(os.path.join(rdir, "ov")):
+        shutil.copytree(os.path.join(rdir, "ov"), os.path.join(odir, "ov"))
     with open(os.path.join(rdir, "rooms.json")) as f:
         meta = json.load(f)
     return [{"name": n, "files": f, "backdrop": meta[n]["backdrop"],

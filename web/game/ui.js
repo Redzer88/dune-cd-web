@@ -60,9 +60,10 @@ function peopleHere(s, rec, recIdx) {
 }
 function placePeople(sc, sheet, layout, who) {
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
-  who.forEach((w, i) => { let k = (w.id % (n || 1)); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
+  who.forEach((w, i) => { let k = (w.id + (g.st[0xc5] & 15)) % (n || 1);   // game rule: slot = (person + low nibble of [C5h]) mod markers; if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   slots.forEach((w, k) => { if (!w) return; const m = markers[k], sp = w.sprite, f = SCALE[(m.f & 0x1C) >> 2];
-    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` })); });
+    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 function talk(w) { V.msg = `${w.name}: (the real dialogue is in the viewer's Play tab; it is not wired into this page yet)`; render(); }
 

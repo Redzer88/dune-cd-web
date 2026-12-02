@@ -13,8 +13,10 @@ const M = await (await fetch('assets/manifest.json')).json();
 const SKY = await (await fetch('assets/' + M.sky)).json();
 const skyPix = {};
 const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE'), hark = M.rooms.find(r => r.name === 'HARK');
-const fort = s => s.k !== 0 && s.area >= 33;                       // fortress interiors (areas 33+): HARK.SAL with the BUNK sheet
-const salOf = s => s.k === 0 ? palaceRooms : fort(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 32 : fort(s) ? 33 : s.area], firstRec = s => s.k === 0 ? 6 : fort(s) ? 3 : 2;
+const ours = k => g.troops.some(t => t.atreides && t.at?.k === k);
+const fort = s => s.k !== 0 && s.area >= 33 && !ours(s.k);   // a Harkonnen fort; an area byte of 40+ on a sietch with our troop is its old cave type + 40 (Carthag-Tabr: 2 -> 42)
+const caveType = s => s.area >= 40 ? s.area - 40 : s.area;                       // fortress interiors (areas 33+): HARK.SAL with the BUNK sheet
+const salOf = s => s.k === 0 ? palaceRooms : fort(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 32 : fort(s) ? 33 : caveType(s)], firstRec = s => s.k === 0 ? 6 : fort(s) ? 3 : 2;
 const ROOMS = await (await fetch('assets/text/room_table.json')).json();
 const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
@@ -101,7 +103,7 @@ async function render() {
   const sc = h('div', { id: 'scene' }); let cmds = [], info = null;
   const s = here();
   if (V.kind === 'outside') {
-    const pic = s.k === 0 ? 'DV1' : s.area >= 33 ? 'DH0' : 'DS0';
+    const pic = s.k === 0 ? 'DV1' : fort(s) ? 'DH0' : 'DS0';
     sc.append(await skyCanvas(pic));
     if (pic === 'DS0') { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w * 3 * 0.62}px;height:auto;image-rendering:pixelated;object-fit:fill` })); }
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));

@@ -165,25 +165,33 @@ CONFIRMED = {
 BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
-def fill_cave(rgba, mask, W=320, H=152, shade=0.55):
-    """The real cave pictures are continuous rock where my composed script leaves holes (docs/FORMATS.md, sietch comparison):
-    fill uncovered pixels of the room view with the nearest rock colour (left, else right, else above), darkened. A stand-in
-    for whatever the game paints first."""
-    src = {}
+def fill_cave(rgba, mask, W=320, H=152, shade=0.55, sky=True):
+    """The real cave pictures (docs/FORMATS.md; ref_c19/c20) show the desert through the root openings: a pale sky-to-sand
+    gradient up to a flat horizon, dark sand below. My composed script leaves those spots empty, so uncovered pixels get that
+    gradient (a stand-in for the polygons I do not draw correctly yet). sky=False: nearest-colour fill (fort rooms)."""
+    HOR = 100
     for y in range(H):
-        row = [x for x in range(W) if mask[y * W + x]]
+        row = [x for x in range(W) if mask[y * W + x]] if not sky else None
         for x in range(W):
             if mask[y * W + x]:
                 continue
-            left = [a for a in row if a < x]; right = [a for a in row if a > x]
-            if left or right:
-                a = left[-1] if left and (not right or x - left[-1] <= right[0] - x) else right[0]
-                c = rgba[(y * W + a) * 4:(y * W + a) * 4 + 3]
-            elif y > 0:
-                c = rgba[((y - 1) * W + x) * 4:((y - 1) * W + x) * 4 + 3]
+            if sky:
+                if y < HOR:
+                    t = (y / HOR) ** 1.6
+                    c = (int(45 + 190 * t), int(28 + 185 * t), int(18 + 175 * t))
+                else:
+                    c = (78, 52, 36)
             else:
-                continue
-            rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(int(v * shade) for v in c) + b"\xff"
+                left = [a for a in row if a < x]; right = [a for a in row if a > x]
+                if left or right:
+                    a = left[-1] if left and (not right or x - left[-1] <= right[0] - x) else right[0]
+                    c = rgba[(y * W + a) * 4:(y * W + a) * 4 + 3]
+                elif y > 0:
+                    c = rgba[((y - 1) * W + x) * 4:((y - 1) * W + x) * 4 + 3]
+                else:
+                    continue
+                c = tuple(int(v * shade) for v in c)
+            rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(c) + b"\xff"
 
 
 def main(raw_dir, unp_dir, out_dir):
@@ -229,7 +237,7 @@ def main(raw_dir, unp_dir, out_dir):
             if sal_name == "SIET" and i > 0:
                 fill_cave(rgba, mask)
             if sal_name == "HARK" and i in (5, 6):
-                fill_cave(rgba, mask, shade=1.0)
+                fill_cave(rgba, mask, shade=1.0, sky=False)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
             # People are drawn where the position marker (sprite 1) sits in the script, so everything AFTER the marker
             # covers them (pillars, tables, railings). For each marker export those later items as a transparent overlay.

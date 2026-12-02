@@ -11,4 +11,4 @@ t=$(osascript -e 'tell application "System Events" to tell process "DOSBox Stagi
 if [[ "$t" != *"mouse captured"* ]]; then osascript -e 'tell application "System Events" to key code 111 using {command down}'; sleep 0.6; fi
 "$DIR/dmove" -2500 -2500 120 2 >/dev/null; sleep 0.15
 "$DIR/dmove" $cx $cy 40 6 >/dev/null
-if [[ "$3" == "click" ]]; then sleep 0.3; osascript -e 'tell application "System Events" to key code 36'; fi
+if [[ "$3" == "click" ]]; then sleep 0.7; osascript -e 'tell application "System Events" to key code 36'; fi

@@ -68,3 +68,9 @@ Format from the open-source decoder at github.com/madmoose/dune (`room.cpp`), re
 - Position markers (`n == 1`): the game draws a person there from `PERS.HSQ` (resource 38); which person (and facing) comes from a small table built from game state in `sal_read_position_markers` (seg000:3d83). The viewer shows where people stand as dots; it does not draw them.
 - Each room is drawn with a sprite sheet: `draw_SAL` opens resource `0x13 + (room_id-1)>>4` when that is non-zero; otherwise it uses the sheet already open. So the sheet per room is decided elsewhere; my pairings (`POR`, `SIET1`, `HARK`) are inferred.
 - All landscapes are 320x152: the game area is 152 rows high, the rest is the control panel.
+
+## People in rooms (read from `DNCDPRG.EXE`; placement rule confirmed, who-is-present not)
+- `PERS.HSQ` (resource 38, 39 sprites) = people. Person id n = sprite pair `2n` (full body, about 30-75 px wide, 75 px tall) and `2n+1` (a tiny 4x3 detail sprite, likely eyes/mouth, drawn at the same point; not drawn by the viewer). Ids 0-18 exist in the sheet. I have no names for the ids (the resource list's order LETO, JESS, HAWA, IDAH... does not obviously match the sprites).
+- At a position marker the game draws the person at the marker's `x, y` (top-left), using the marker command's flags like any other sprite (flip x, perspective scale), so far-away people are smaller.
+- Who stands where: `sal_read_position_markers` (seg000:3d83) builds a table with one byte per marker, filled with FF. For every set bit `n` in the word `[12h] xor [10h]` (a bitmask in the game state: bit n = person n present), the person goes to slot `(n + k) mod markers` (k = low nibble of game byte `[C5h]`), or the first free slot if taken. Ids 15 and above are generic people (variant in `[476Ch]`) and are not modelled. What sets those bits (story, location) is not decoded.
+- The viewer's Rooms tab lets you toggle person ids and applies that placement with k = 0.

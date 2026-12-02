@@ -31,6 +31,11 @@ main{flex:1;min-height:0;display:flex}
 .cell span{position:absolute;left:0;top:0;background:#000a;color:#fff;font-size:10px;padding:0 3px}
 .note{color:var(--dim);font-size:12px}
 .hidden,#lightbox.hidden{display:none}
+.cell{overflow:hidden}
+.person{position:absolute;image-rendering:pixelated;pointer-events:none}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{padding:2px 6px;border:1px solid var(--line);border-radius:4px;cursor:pointer;color:var(--dim);font-size:12px}
+.chip.on{background:#3a2a14;color:var(--accent);border-color:var(--accent)}
 .dot{position:absolute;width:6px;height:6px;border-radius:50%;background:#f0f;border:1px solid #fff;pointer-events:none}
 .nodots .dot{display:none}
 video{max-width:100%;background:#000;image-rendering:pixelated}
@@ -213,21 +218,56 @@ async function viewText() {
 }
 
 // ---------- Rooms ----------
+const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
   const note = { PALACE: 'Atreides palace', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop, no sprite sheet found' };
+  const pers = M.images.find(s => s.name === 'PERS').sprites;
+  const PEOPLE = Array.from({ length: 19 }, (_, id) => id);
+  const sel = new Set(store.get('people', [0, 1, 2, 3, 4, 5]));
   const dots = h('input', { type: 'checkbox' });
-  dots.checked = store.get('dots', true);
+  dots.checked = store.get('dots', false);
+  const chips = h('div', { class: 'chips' }, PEOPLE.map(id => {
+    const sp = pers[2 * id];
+    const c = h('div', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: 'person ' + id }, id);
+    c.addEventListener('click', () => { sel.has(id) ? sel.delete(id) : sel.add(id); c.classList.toggle('on'); store.set('people', [...sel]); place(); });
+    return c;
+  }));
+  const cells = [];
   const body = h('div', { class: 'content' },
-    h('div', { class: 'bar' }, h('label', {}, dots, ' Show where people stand'),
-      h('span', { class: 'note' }, 'Rooms composed from the .SAL scripts. People themselves are not drawn (the game picks them from state). Outdoor backdrops are stand-ins: the game chooses them from state. Bottom 48 rows are the control panel.')),
+    h('div', { class: 'bar' }, h('label', {}, dots, ' Show marker dots')),
+    h('div', { class: 'bar' }, 'People present (tap numbers):', chips),
+    h('div', { class: 'note' }, 'People are placed with the rule from the game code: person n goes to marker n mod (number of markers), or the first free marker. The game picks who is present from game state, and its start offset is not modelled. People are drawn on top of the room, so they can hide behind nothing. Names are not known: numbers are the order in the PERS sheet. Outdoor backdrops are stand-ins. Bottom 48 rows are the control panel.'),
     M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + (g.sheet ? ' (sheet ' + g.sheet + ')' : ''))),
-      h('div', { class: 'grid' }, g.files.map((f, i) =>
-        h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f) },
+      h('div', { class: 'grid' }, g.files.map((f, i) => {
+        const cell = h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f), style: 'width:480px;height:300px' },
           h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i),
-          ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` }))))))));
+          ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` })));
+        cells.push({ cell, markers: g.markers[i] });
+        return cell;
+      })))));
+  function place() {
+    for (const { cell, markers } of cells) {
+      cell.querySelectorAll('.person').forEach(e => e.remove());
+      const n = markers.length;
+      if (!n) continue;
+      const slots = new Array(n).fill(null);
+      for (const id of [...sel].sort((a, b) => a - b)) {
+        let k = id % n;
+        if (slots[k] != null) k = slots.indexOf(null);
+        if (k >= 0) slots[k] = id;
+      }
+      slots.forEach((id, k) => {
+        if (id == null) return;
+        const m = markers[k], sp = pers[2 * id], f = SCALE[(m.f & 0x1C) >> 2];
+        const w = sp.w * 1.5 * 256 / f, hh = sp.h * 1.5 * 256 / f;
+        cell.append(h('img', { class: 'person', src: 'assets/img/' + sp.f, style: `left:${m.x * 1.5}px;top:${m.y * 1.5}px;width:${w}px;height:${hh}px;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+      });
+    }
+  }
   const apply = () => { store.set('dots', dots.checked); body.classList.toggle('nodots', !dots.checked); };
   dots.addEventListener('change', apply); apply();
   main.replaceChildren(body);
+  place();
 }
 
 const TABS = { Images: viewImages, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };

@@ -183,7 +183,7 @@ def main(raw_dir, unp_dir, out_dir):
                 elif not back:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
-            meta[sal_name]["rooms"].append({"markers": [{"x": it["x"], "y": it["y"]} for it in room["items"]
+            meta[sal_name]["rooms"].append({"markers": [{"x": it["x"], "y": it["y"], "f": it["flags"]} for it in room["items"]
                                                          if it["t"] == "sprite" and it["n"] == 1]})
         print(f"{sal_name} (sheet {sheet_name}, backdrop {back_name}): {len(rooms)} rooms")
     with open(os.path.join(out_dir, "rooms.json"), "w") as f:

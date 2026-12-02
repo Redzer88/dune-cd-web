@@ -81,3 +81,6 @@ Recruiting = fly there, contact (the Fremen chief), assign a job. Each new troop
 
 ## 7. CORRECTION (day 24): read the globe colours correctly
 Red = Atreides (us), blue = Harkonnens. On day 24 our spice PRODUCTION is 0 (Harkonnens 4350), our men 30,020 (theirs 77,930), our areas 14% (theirs 21%). Section 3's "keep 6 to 8 on spice" is not enough on its own: a spice troop only mines a PROSPECTED field. So: (1) use "See spice density" to find grey (unprospected) fields next to spice troops; (2) find out how prospecting is assigned (Find prospectors, ornithopter equipment, a prospecting occupation); (3) only then count spice troops as producers; (4) the stock of 8,260 kg must cover shipments until production restarts, so do not Argue or Refuse in a way that delays other things, and keep shipments at the minimum Duncan accepts.
+
+## 8. Spice loop (user rules, day 26)
+Prospect first (prospector troop: Move troop -> pick 3 grey sietches -> Done; reach limited, so fly close). Read the SPICE DENSITY map: lighter = more spice, darker = less. Move spice troops/harvesters from depleted or never-prospected fields onto prospected light ones. Ask each mining troop for its production; recheck the globe's spice production (ours was 0 on day 24).

@@ -30,3 +30,6 @@ Clicking a person starts at `[47BE] = 8n` and speaks the first true line of scri
 - 7: not located.
 - `b[0x23]` is **not** simply the person id (my earlier reading is withdrawn): the "Come with me" handler writes 0 or 2 into it before running topic 5 and clears it afterwards, so it is a conversation-context code that several routines set. Its values still gate many lines.
 - Tool: `tools/lines_for.py <save> [person]` prints, for any save, the line each person would say per topic.
+
+## More verification (Duncan, phase 1, pillared hall)
+Predicted from the rule and checked in the real game: click Duncan -> "I'm Duncan Idaho. The Duke asked me to supervise the production of spice." (match); "Come with me" -> "I can't now, I have some work left here." (match). So the rule (first true line of script 8n+topic) is now confirmed in two situations and four lines. **"What?" produced no new line**, with Leto and with Duncan (twice), although my approximate state predicted a topic-4 line for Duncan ("Paul! don't forget we have to go together to the communication room."). Either "What?" is not topic 4 (it may replay/repeat the last line or do something else), or the real state differs from my approximation. A save at this moment (`tools/lines_for.py`) will tell which.

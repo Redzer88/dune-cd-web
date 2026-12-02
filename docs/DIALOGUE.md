@@ -15,3 +15,6 @@
 
 ## Variable names corrected by the fix
 `b[0x23]` = talking head id (person n) is now high confidence (Jessica's lines need `==1`, Thufir's `==2`, Stilgar's `==5`). `b[0xBF]`/`b[0x9F]` belong to Duncan's **spice shipment talk** (script 26: "let's go to the communication room and send this ship", "What about half of our stocks?", "Maybe three-quarters then"), not to Stilgar flags: `b[0x9F]` = step of the negotiation (1-3), `b[0xBF]` bits = the shipment state. The names in `source_assets/text/state_vars.json` are updated.
+
+## Verified in the real game
+Fresh game, day 1, throne room, subtitles on (Mixer Panel): clicking Duke Leto -> "My son, we must mine the spice as soon as possible or the Emperor will recall us from Dune." (script 1, first true record, `cond 4`); "Come with me" -> "No, I have to stay here!" (script 5); "What?" -> no new line (scripts 2-4 have nothing true at stage 0). Topic 1 is the greeting; topic 5 is "Come with me".

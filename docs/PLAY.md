@@ -19,3 +19,6 @@ First version of the new engine, built only from decoded original data. Run `pyt
 
 ## Observation from the real game (character movement)
 In a fresh game, a few minutes after the start, the pillared hall held Jessica but **not Duncan**, although the start-of-game save places Duncan there. So characters move by themselves as time passes (the hourly update, `get_ingame_time_of_day`, not decoded). The "What?" = topic 4 test needs Duncan (the only person with a true topic-4 line at the start) and is still open.
+
+## "How to progress" panel (Save tab)
+For the chosen save it lists every dialogue line that advances the story (action 11 sub-step or 12 next chapter) and can be said at the current phase: who says it, which topic, whether its condition holds right now ("NOW") or what it still needs. At the start of the game it shows: Gurney Halleck (in a sietch, topic 1: the first greeting moves the story to phase 1: this is how Duncan appears), and Jessica (topic 1, next chapter). It is derived entirely from `DIALOGUE`, `CONDIT` and the character table, so it covers story steps that are triggered by talking; it does not cover steps triggered by events (visiting or enlisting sietches, spice shipments, the Emperor's calls, time of day).

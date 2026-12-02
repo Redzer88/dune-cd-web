@@ -267,6 +267,34 @@ function viewSky() {
   $('#clkHour').addEventListener('input', () => body.isConnected && show(), { once: false });
 }
 
+// ---------- How to progress (from the dialogue actions and conditions) ----------
+async function progressPanel(st) {
+  const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
+  const [acts, condit] = await Promise.all([get('dialogue_actions'), get('condit')]);
+  const conds = condit.map(c => Uint8Array.from(c.raw.split(' ').map(x => parseInt(x, 16))));
+  const phase = st[0x2a], rows = [];
+  for (const l of acts.lines) {
+    if (l.action !== 11 && l.action !== 12) continue;
+    const m = (l.condition ?? '').match(/b\[0x2a\]/); if (!m) continue;
+    // keep lines whose phase window contains the current phase (or the next chapter)
+    const w = (l.condition.match(/\(b\[0x2a\] - (\d+)\) < (\d+)/) ?? []);
+    const lo = w[1] ? +w[1] : null, hi = w[1] ? +w[1] + +w[2] - 1 : null;
+    const eq = (l.condition.match(/b\[0x2a\] == (\d+)/) ?? [])[1], lt = (l.condition.match(/b\[0x2a\] < (\d+)/) ?? [])[1];
+    const ok = lo !== null ? phase >= lo && phase <= hi : eq !== undefined ? phase === +eq : lt !== undefined ? phase < +lt : false;
+    if (!ok) continue;
+    rows.push({ l, now: evalCond(conds[l.tag], st) });
+  }
+  const person = sc => PEOPLE_NAMES[sc >> 3] ?? 'person ' + (sc >> 3), topic = sc => sc & 7;
+  const where = k => { const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16); return r[3] === 0xff && r[1] === 0x20 ? 'not here' : r[1] === 0x20 ? 'palace: ' + (PALACE_ROOMS[r[0]] ?? 'room ' + r[0]) : 'away (area 0x' + r[1].toString(16) + ')'; };
+  rows.sort((a, b) => b.now - a.now);
+  return h('div', {}, h('h3', {}, `How to progress from story phase ${phase} (chapter ${phase >> 2}.${phase & 3})`),
+    h('div', { class: 'note' }, 'Lines that advance the story (a sub-step or the next chapter) and can be said at this phase. Green = their condition holds right now: talk to that person on that topic. The rest still need something else to be true (the condition is shown). Several can lead on; this does not say which the game expects first.'),
+    rows.length ? rows.map(({ l, now }) => h('div', { class: 'line', style: now ? 'border-left:3px solid #6c6;padding-left:8px' : 'opacity:.7' },
+      h('b', { class: 'who' }, (now ? 'NOW: ' : 'later: ') + person(l.script)), ` (${where(l.script >> 3)}), topic ${topic(l.script)} → `, l.action === 12 ? 'NEXT CHAPTER' : 'next step',
+      h('div', {}, '“' + (l.text ?? 'special event').replace(/\n/g, ' ').slice(0, 100) + '”'),
+      now ? null : h('div', { class: 'note' }, 'needs: ' + l.condition.slice(0, 150)))) : h('div', { class: 'note' }, 'No story-advancing line is available at this exact phase (the story is moved on by events, such as visiting or enlisting).'));
+}
+
 // ---------- Save ----------
 const FIRST = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 const LAST = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
@@ -285,7 +313,7 @@ async function viewSave() {
   const pick = h('select', {}, h('option', { value: '' }, 'Choose a save…'), M.saves.map(n => h('option', { value: n }, n)));
   const file = h('input', { type: 'file', accept: '.sav,.SAV' });
   const slot = n => n.endsWith('S0.SAV') ? 'Restart game' : n.endsWith('S3.SAV') ? 'auto: last place visited' : n.endsWith('S4.SAV') ? 'auto: last new sietch explored' : 'manual slot ' + n.slice(-5, -4);
-  function show(name, buf) {
+  async function show(name, buf) {
     const s = decodeSave(buf), st = s.state, w = o => st[o] | st[o + 1] << 8;
     const day = (s.time >> 4) + 1, hour = s.time & 15;
     const head = h('div', { class: 'bar' }, h('b', {}, name), `day ${day}, hour ${hour} (${HOURNAME(hour)})`,
@@ -304,19 +332,21 @@ async function viewSave() {
       const where = area === 0x20 ? 'Atreides palace: ' + (PALACE_ROOMS[dl] ?? 'room ' + dl) : 'area 0x' + area.toString(16) + ', room ' + dl;
       people.push(h('tr', { style: r[3] === 0xff && area === 0x20 ? 'opacity:.45' : '' }, h('td', {}, k), h('td', {}, PEOPLE_NAMES[k] ?? '?'), h('td', {}, where + (r[3] === 0xff && area === 0x20 ? ' (not present yet / gone)' : '')), h('td', {}, '0x' + r[15].toString(16))));
     }
+    const progress = await progressPanel(st);
     const TJOB = { 0x80: 'none yet', 0x04: 'army', 0x10: 'earlier job (spice?)' };
     const troops = [];
     for (let k = 0; k < 68; k++) { const r = st.subarray(0x8aa + 27 * k, 0x8aa + 27 * k + 27); if (r[0]) troops.push(h('tr', {}, h('td', {}, r[0]), h('td', {}, '0x' + r[3].toString(16)), h('td', {}, TJOB[r[3]] ?? ''))); }
     const named = vars.filter(v => v.width === 'byte' || v.width === 'word').map(v => { const o = parseInt(v.offset, 16); return h('tr', {}, h('td', {}, v.offset), h('td', {}, v.name), h('td', {}, v.width === 'word' ? w(o) : st[o]), h('td', { class: 'note' }, v.confidence)); });
     const tbl = (title, head, rows) => h('div', {}, h('h3', {}, title), h('table', { style: 'border-collapse:collapse;font-size:12px' }, h('tr', {}, head.map(x => h('th', { style: 'text-align:left;padding:2px 10px 2px 0;color:var(--dim)' }, x))), rows));
     body.replaceChildren(head, h('div', { class: 'note' }, 'Decoded in the page from the real save file (format: docs/STATE.md). Names marked low/medium are guesses.'),
+      progress,
       tbl('Named variables', ['offset', 'name', 'value', 'confidence'], named),
       tbl('People (character table at DS:0FD8)', ['id', 'name', 'where', 'flags'], people),
       tbl('Sietches (70)', ['name', 'status', 'spice', 'water', 'harv/orni/knife/gun/weird/atom/bulb'], sietch),
       tbl('Troops with a job byte', ['id', 'job byte', 'meaning'], troops));
   }
-  pick.addEventListener('change', async () => { if (pick.value) show(pick.value, await (await fetch('assets/saves/' + pick.value)).arrayBuffer()); });
-  file.addEventListener('change', async () => { if (file.files[0]) show(file.files[0].name, await file.files[0].arrayBuffer()); });
+  pick.addEventListener('change', async () => { if (pick.value) await show(pick.value, await (await fetch('assets/saves/' + pick.value)).arrayBuffer()); });
+  file.addEventListener('change', async () => { if (file.files[0]) await show(file.files[0].name, await file.files[0].arrayBuffer()); });
   main.replaceChildren(h('div', { class: 'content' }, h('div', { class: 'bar' }, 'Save game ', pick, 'or open a file ', file), body));
   if (M.saves.length) { pick.value = M.saves[0]; pick.dispatchEvent(new Event('change')); }
 }

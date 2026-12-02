@@ -11,3 +11,5 @@ Reliable macros (verify with a screenshot of the bottom panel, region [0,560,960
 - Movement: the up/down/left/right arrows of the icon are separate hops: from the list `dk R` reaches the icon; from there the arrow keys move between its arrows; `E` goes that way.
 - Dune Map: `dk E` on "See Dune map"; menu lines Exit maps / Contact Fremen troops / See spice density / Take an ornithopter / Find prospectors.
 Limits: hops depend on where the pointer is, so check the pointer after each hop at first; some key presses are dropped if sent faster than the redraw (hence the 0.35 s default pause).
+
+Verified macros (day 22): from a SCENE (pointer anywhere above the panel) `dk D` jumps to the FIRST command-list line; inside a list, U/D move the highlight one line (reliable); `dk E` selects. Flight: `dk D E` = Skip to destination. Dune Map: highlight lines with U/D, E selects. The pointer is drawn late after a redraw, so wait 0.7 s before reading the highlight.

@@ -53,6 +53,7 @@ function enter(s) { V.kind = 'cave'; V.rec = s.k === 0 ? 6 : 2; V.msg = ''; rend
 function peopleHere(s, rec, recIdx) {
   if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
     const out = []; const dl = recIdx;
+    for (let n = 0; n < 14; n++) { const o = 0xfd8 + 16 * n; if (g.st[o + 15] & 0x40 && g.st[o + 3] !== 0xff) { g.st[o] = dl; g.st[o + 1] = 0x20; } }   // companions walk with Paul
     for (let n = 0; n < 14; n++) { const r = g.st.subarray(0xfd8 + 16 * n, 0xfd8 + 16 * n + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
     return out;
   }
@@ -67,12 +68,16 @@ function placePeople(sc, sheet, layout, who) {
     sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
+const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
 function talk(w, topic) {
   const st = g.st, ev = [];
   st[0xe] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;
   const order = topic != null ? [topic] : [0, 1, 2, 3];
   let r = null; for (const c of order) { r = lineFor(st, w.id, c); if (r) break; }
-  if (r) { say(st, r, e => ev.push(e)); V.msg = `${w.name}: ${r.text || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
+  if (r) { say(st, r, e => ev.push(e));
+    const o = 0xfd8 + 16 * w.id;
+    if (topic === 5 && !REFUSAL.test(r.text || '')) { st[o + 15] |= 0x40; ev.push(w.name + ' comes with you'); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
+    if (topic === 6) { st[o + 15] &= ~0x40; ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${r.text || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
   else V.msg = `${w.name} has nothing to say right now.`;
   persist(); render();
 }
@@ -107,7 +112,7 @@ async function render() {
     placePeople(sc, palace ? palaceRooms : siet, layout, who);
     sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
-    for (const w of who) if (V.talkTo?.id === w.id) for (const [c, label] of [[5, 'Come with me'], [6, 'Stay here']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
+    for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
     for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push([label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
@@ -245,3 +250,4 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 window.dune = { get g() { return g; }, V, render, start };
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
+window.dune = { get g() { return g; }, get V() { return V; }, render };

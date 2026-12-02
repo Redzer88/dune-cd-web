@@ -35,3 +35,6 @@ The first build picked sietch rooms and landscape pictures at random. Now they f
 
 ## Dialogue (wired)
 web/game/story.js evaluates the real condition bytecode; talking to someone plays the first true line among topics 0-3 and applies its story action; "Come with me"/"Stay here" appear after talking. Checked: Leto at game start says the real opening line.
+
+## Companions
+Character record byte 15 bit 0x40 = with Paul (from the menu code: that bit swaps "Come with me" for "Stay here"). The prototype sets it when the topic-5 line is not a refusal (MODEL: the real accept rule is not decoded; refusal = text heuristic), clears it on "Stay here", and moves every flagged person to Paul room on each palace move. Companions do not yet follow into sietches or flights.

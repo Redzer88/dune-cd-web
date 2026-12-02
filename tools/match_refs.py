@@ -5,7 +5,7 @@ A capture is a scaled JPEG of the whole DOSBox window (0.6 scale: 576x449; title
 game area = top 328 rows = the 152-row room view). Both images are cropped to the room view and
 scaled to 320x152 before comparing, so people (not drawn in my rooms) lower the score a little.
 
-Usage: python3 -I tools/match_refs.py <capture_dir> <rooms_dir> [prefix=SIET]
+Usage: python3 -I tools/match_refs.py <capture_dir> <rooms_dir> [prefix=ALL] [only_capture_file]
 """
 import os
 import re
@@ -23,13 +23,14 @@ def ssim(real, mine):
     return float(m.group(1)) if m else -1.0
 
 
-def main(cap_dir, rooms_dir, prefix="SIET"):
-    rooms = sorted(f for f in os.listdir(rooms_dir) if f.startswith(prefix + "_") and f.endswith(".png"))
+def main(cap_dir, rooms_dir, prefix="ALL", only=None):
+    """prefix: SIET / PALACE / HARK / VILG, or ALL. only: restrict to one capture file name."""
+    rooms = sorted(f for f in os.listdir(rooms_dir) if f.endswith(".png") and (prefix == "ALL" or f.startswith(prefix + "_")))
     for ref in sorted(os.listdir(cap_dir)):
-        if not ref.startswith("ref_") or not ref.endswith(".jpg"):
+        if not ref.startswith("ref_") or not ref.endswith(".jpg") or (only and ref != only):
             continue
         scores = sorted(((ssim(os.path.join(cap_dir, ref), os.path.join(rooms_dir, r)), r) for r in rooms), reverse=True)
-        top = ", ".join(f"{r[len(prefix) + 1:-4]}={s:.3f}" for s, r in scores[:3])
+        top = ", ".join(f"{r[:-4]}={s:.3f}" for s, r in scores[:3])
         print(f"{ref}: best {top}")
 
 

@@ -8,7 +8,7 @@
 - Navigation/automation tools: goto.sh, dk.sh, snap.sh (reusable for any future capture).
 
 ## Gaps (need more play or targeted code reading)
-1. Occupation byte layout: only seen 0x00/0x10 spice, 0x04 army, 0x26 ordered army, 0x18 ecology, 0x11/0x01 prospectors; skill and motivation fields not located in the 27-byte troop record.
+1. DONE day 29 (see STATE.md round 7): troop record layout (pointer, men/10, motivation, abilities, day, output). Still open: skill NAME thresholds (Novice..Expert), the +10/+12 equipment bit meanings, the job nibble table. Previously: only seen 0x00/0x10 spice, 0x04 army, 0x26 ordered army, 0x18 ecology, 0x11/0x01 prospectors; skill and motivation fields not located in the 27-byte troop record.
 2. Production formula: spice per troop, per harvester, depletion rate (we saw production 0 -> 30 only).
 3. Combat: no fortress attack done yet (espionage report, battle resolution, atomics, the assault trigger at phase 100).
 4. Prospecting: how a field turns "prospected" and the spice density values per field (the density map is drawn from data I have not decoded).

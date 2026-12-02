@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Export DIALOGUE.unp (136 conversation scripts) with phrase text resolved.
 
-Layout: `u16` offset list; each script is 4-byte records ended by FF FF:
-    u8 flags_a | u16 word | u8 tag
-word & 0x3FFF = phrase number into PHRASE{n}1 (0..478) followed by PHRASE{n}2
-(479..948); word >> 14 = two flag bits (0x4000, 0x8000). `tag` increases along a
-script and looks like a game-condition/state id. Meanings of the flag bits and
-`flags_a` are NOT decoded; they are exported raw.
+Layout: `u16` offset list; each script is 4-byte records ended by FF FF: b0 b1 b2 b3.
+Read from the game's own code (seg000:9fab-9fcd, `evaluate_condition_ax`; CORRECTED: my first version had the
+fields swapped):
+    b0 = flags (low nibble = ACTION run when the line is spoken, see dialogue_actions.py; 0x80/0x40/0x20/0x10 bits
+         control repeats and who says it)
+    condition number = b1 | ((b2 >> 6) & 3) << 8   -> entry of CONDIT; the line can only be said when it holds
+    phrase number    = b3 | (b2 & 0x3F) << 8        -> PHRASE{n}1 (0..478) followed by PHRASE{n}2 (479..948);
+                       numbers above 948 (b2 bit 3 set, e.g. 0x805) have no text: special events.
+`tag` is kept as an alias of the condition number so older tools keep working.
 
 Usage: python3 -I tools/dialogue.py <unpacked_dir> <text_json_en> <out.json>
 """
@@ -26,11 +29,12 @@ def main(unp, text_json, out):
         e = d[offs[k]:offs[k + 1]]
         recs, p = [], 0
         while e[p:p + 2] != b"\xff\xff":
-            a, w, tag = struct.unpack_from("<BHB", e, p)
+            b0, b1, b2, b3 = e[p:p + 4]
             p += 4
-            i = w & 0x3FFF
-            recs.append({"flags_a": a, "word_flags": w >> 14, "phrase": i,
-                         "tag": tag, "text": phrases[i] if i < len(phrases) else None})
+            cond = b1 | ((b2 >> 6) & 3) << 8
+            i = b3 | (b2 & 0x3F) << 8
+            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i,
+                         "text": phrases[i] if i < len(phrases) else None})
         scripts.append(recs)
     json.dump(scripts, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     tot = sum(len(s) for s in scripts)

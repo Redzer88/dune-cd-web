@@ -162,3 +162,5 @@ Day and Hour sliders in the header apply to every tab. Palette-less 320x152 pict
 
 ## Viewer: Save tab
 The Save tab (web/index.html) decodes a save game in the browser (the same compression and tables as `tools/savegame.py`): clock, story phase/chapter, charisma, both spice stocks, the 70 sietches (status flags, spice, water, inventory), the troops with a job byte, and every named variable with its confidence. It lists the saves that `tools/build_web.py` copied from `source_assets/dosbox/c/DUNECD` (local only, gitignored) and accepts any `.SAV` file picked by the user.
+
+> **Correction (see docs/DIALOGUE.md):** the DIALOGUE field layout described above is wrong after the first eight records of each script. Correct: condition = `b1 | (b2>>6)<<8`, phrase = `b3 | (b2&0x3F)<<8`; script number = 8 x person + topic.

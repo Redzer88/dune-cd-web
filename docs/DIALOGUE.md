@@ -1,0 +1,17 @@
+# DIALOGUE: corrected format and the line-selection rule
+
+**Correction.** My first decoding (docs/FORMATS.md, "DIALOGUE") had two fields swapped. Reading the game's own code (`seg000:9f9e-9fd8`, `evaluate_condition_ax` at `a396`) gives, for each 4-byte record `b0 b1 b2 b3`:
+- `b0` flags: the low nibble is the **action** run when the line is spoken (docs/PHASES.md, `tools/dialogue_actions.py`); bit 0x80 (with 0x40 clear) marks a record that is skipped when its low bits match the conversation-mode mask `[47C2]`; 0x40 and the others are not decoded.
+- **Condition number = `b1 | ((b2 >> 6) & 3) << 8`**, an index into CONDIT (the line can only be said when it holds).
+- **Phrase number = `b3 | (b2 & 0x3F) << 8`**, an index into `PHRASE{n}1` (0-478) then `PHRASE{n}2` (479-948); numbers above 948 (`b2` bit 3, e.g. 0x805) have no text: special events.
+`tools/dialogue.py` now exports this (`cond`, `phrase`, `text`; `tag` is an alias of `cond`). The old reading happened to agree for the first eight records of each script, which is why it looked right; after that the texts were shifted by one. With the corrected fields the scripts read as continuous conversations, e.g. Leto's script 1 now runs: Jessica's sounding talent (stage 12-15) -> "This communication room will be of great use to us" -> Duncan and spice (17) -> "a Fremen girl" (needs Harah met, `w[0x0E]` bit 256) -> "something she wants you to do" (20) -> "Gurney Halleck has disappeared!" (22-27) -> "Try to find Gurney with your mother" (24, **next chapter**) -> "Gurney Halleck unconscious" (28-32).
+
+## Which script, which line
+- `click on person n` -> `seg000:93aa`: `[47C4] = n`, `[47BE] = n*8`, bits `[0E]`/`[14]` |= `1 << n` (**`w[0x0E]` = persons met**).
+- The script for topic `c` (0-7) is entry `n*8 + c` of the DIALOGUE offset table (`seg000:9f31-9f3c`: `si = [ (([47BE] & 0xF8) + c) * 2 + 0xAA76 ]`). **136 scripts = 17 persons x 8 topics**: Leto 0-7, Jessica 8-15, Thufir 16-23, Duncan 24-31, Gurney 32-39, Stilgar 40-47, Kynes 48-55, Chani 56-63, Harah 64-71, Baron 72-79, Feyd 80-87, Emperor 88-95, and so on (names by the person ids in docs/STATE.md).
+- `seg000:9f9e` walks the script from its first record, skips records as above, evaluates the condition and **speaks the first record whose condition holds** (then runs its action). The Play tab implements this; at the start of the game Leto's topic 1 gives "My son, we must mine the spice as soon as possible or the Emperor will recall us from Dune." (the real opening line).
+- What each topic number means in the conversation menu ("Talk to me", "Come with me", "What?", ...) is not mapped yet.
+- Not decoded: the `[47C2]` mask, the other `b0` bits (0x40, 0x20, 0x10), and what a "special" (phrase > 948) record does.
+
+## Variable names corrected by the fix
+`b[0x23]` = talking head id (person n) is now high confidence (Jessica's lines need `==1`, Thufir's `==2`, Stilgar's `==5`). `b[0xBF]`/`b[0x9F]` belong to Duncan's **spice shipment talk** (script 26: "let's go to the communication room and send this ship", "What about half of our stocks?", "Maybe three-quarters then"), not to Stilgar flags: `b[0x9F]` = step of the negotiation (1-3), `b[0xBF]` bits = the shipment state. The names in `source_assets/text/state_vars.json` are updated.

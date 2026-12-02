@@ -401,10 +401,17 @@ async function viewPlay() {
       scene = h('div', {}, h('h3', {}, `Atreides palace: ${PALACE_ROOMS[dl] ?? 'room ' + dl} (room ${dl})`), cell,
         h('div', { class: 'bar' }, 'Go: ', exits), h('div', { class: 'bar' }, people.length ? people : 'Nobody is here.'));
     }
+    // The game's own rule: person n has scripts 8n .. 8n+7 (one per topic); it speaks the first line of the script whose condition holds.
+    const firstTrue = sc => (dialogue[sc] ?? []).find(r => (r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st));
+    const topics = talkTo === null ? null : h('div', {}, h('h3', {}, `${PEOPLE_NAMES[talkTo] ?? 'Person ' + talkTo}: topics (scripts ${8 * talkTo}-${8 * talkTo + 7})`),
+      h('div', { class: 'note' }, 'Each topic is one script. The game says the first line in it whose condition is true right now: that is what you would hear.'),
+      [0, 1, 2, 3, 4, 5, 6, 7].map(c => { const r = firstTrue(8 * talkTo + c); const n = (dialogue[8 * talkTo + c] ?? []).length;
+        return h('div', { class: 'line', style: r ? 'cursor:pointer' : 'opacity:.4', onclick: r ? () => say(r) : null }, h('i', {}, 'topic ' + c),
+          r ? ((r.flags_a & 15) ? h('b', { class: 'who' }, '[' + ({ 11: 'step', 12: 'NEXT CHAPTER' }[r.flags_a & 15] ?? 'act ' + (r.flags_a & 15)) + '] ') : '') : '', r ? (r.text ? r.text.slice(0, 120) : '(special event ' + r.phrase + ')') : (n ? 'nothing to say right now' : '(empty)')); }));
     const avail = [];
     dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.text && r.tag in conds && evalCond(conds[r.tag], st)) avail.push({ sc, r }); }));
-    const lines = h('div', {}, h('h3', {}, `Lines the game could say now: ${avail.length}`),
-      h('div', { class: 'note' }, 'Prototype: the list is every dialogue line whose condition holds in the current state. The game picks one from the person you talk to by a rule I have not decoded, so any line can be chosen here. Choosing a line applies its story action, so you can follow how the story gates and advances.'),
+    const lines = h('div', {}, topics, h('h3', {}, `All lines whose condition holds now: ${avail.length}`),
+      h('div', { class: 'note' }, 'Debug list: every dialogue line whose condition holds in the current state, from any person. Choosing one applies its story action.'),
       said ? h('div', { class: 'line', style: 'background:#2a2014;padding:8px' }, h('b', { class: 'who' }, 'Spoken: '), said.text) : null,
       h('div', { style: 'max-height:420px;overflow:auto;margin-top:8px' }, avail.slice(0, 120).map(({ sc, r }) => h('div', { class: 'line', style: 'cursor:pointer', onclick: () => say(r) }, h('i', {}, '#' + sc), (r.flags_a & 15) ? h('b', { class: 'who' }, '[' + ({ 11: 'step', 12: 'NEXT CHAPTER' }[r.flags_a & 15] ?? 'act ' + (r.flags_a & 15)) + '] ') : '', r.text.slice(0, 110)))),
       h('h3', {}, 'What happened'), h('div', { class: 'note' }, log.slice(-12).reverse().map(l => h('div', {}, l))));

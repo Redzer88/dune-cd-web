@@ -68,7 +68,7 @@ def parse(d):
 SCALE = (0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280)  # 8.8 fixed point divisors
 
 
-def _poly(fb, it, W=320, H=200, gradient=False):
+def _poly(fb, it, W=320, H=200, gradient=False, mask=None):
     """Fill (base colour = cmd & 0xFF). With gradient=True the colour changes by hg/16 per pixel across
     and vg/16 per row down from the polygon's start (8.8 fixed point, my reading of the open-source
     decoder's TODO notes); noise is not done."""
@@ -91,9 +91,11 @@ def _poly(fb, it, W=320, H=200, gradient=False):
                     fb[y * W + x] = c & 255
                 else:
                     fb[y * W + x] = col
+                if mask is not None:
+                    mask[y * W + x] = 1
 
 
-def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gradient=True):
+def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gradient=True, mask_out=None):
     """Draw a room into an indexed 320x200 buffer, in script order.
     Sprites: draw flags = cmd >> 9: 0x20 flip x, bits 2-4 scale level (SCALE table).
     use_pal: a non-zero per-item palette byte replaces the sprite's own palette offset (4bpp sprites). The
@@ -102,7 +104,7 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
     for it in room["items"]:
         if it["t"] == "poly":
             if polygons:
-                _poly(fb, it, W, H, gradient)
+                _poly(fb, it, W, H, gradient, mask_out)
             continue
         if it["t"] != "sprite" or it["n"] <= 1:
             continue
@@ -127,31 +129,65 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
                     if use_pal and it["pal"] and po < 254:
                         v = ((v - po) + it["pal"]) & 255
                     fb[Y * W + X] = v
+                    if mask_out is not None:
+                        mask_out[Y * W + X] = 1
     return fb
 
 
-# Which sprite sheet each room script draws from. PALACE->POR is the pairing the open-source decoder
-# uses (PALACE rooms 0-3 look right). SIET->SIET1 and HARK->HARK are my guesses from sprite counts
-# (largest sprite index fits). With the sprite index fixed (n-1) both PALACE and SIET compose into
-# recognisable rooms. HARK rooms hold only position markers (blank). VILG: no sheet found yet.
-PAIRS = {"PALACE": "POR", "SIET": "SIET1", "HARK": "HARK"}
+# Which sprite sheet each room script draws from, and which landscape image (if any) the game draws first.
+# PALACE->POR is the pairing the open-source decoder uses. SIET->SIET1 and HARK->HARK are my guesses from
+# sprite counts (largest sprite index fits); with the sprite index fixed (n-1) PALACE and SIET compose into
+# recognisable rooms. Outdoor scenes (HARK, VILG) are drawn by the game over a full-screen landscape
+# (DH0-3 / VIL1-6 are 320x152 images, chosen from game state), so a stand-in is used: DH0 and VIL1.
+# VILG: no matching sprite sheet found (its rooms mostly hold position markers).
+PAIRS = {"PALACE": ("POR", None), "SIET": ("SIET1", None), "HARK": ("HARK", "DH0"), "VILG": (None, "VIL1")}
 
 
 def main(raw_dir, unp_dir, out_dir):
+    import json
     import img
     import png
     os.makedirs(out_dir, exist_ok=True)
-    for sal_name, sheet_name in PAIRS.items():
-        with open(os.path.join(unp_dir, sheet_name + ".unp"), "rb") as f:
-            d = f.read()
-        pal, st = img.parse_palette(d)
-        sheet = img.parse_sheet(d, st)
+    sky = img.load_sky_phase(unp_dir, 9)
+    meta = {}
+    for sal_name, (sheet_name, back_name) in PAIRS.items():
+        pal, sheet = None, []
+        if sheet_name:
+            with open(os.path.join(unp_dir, sheet_name + ".unp"), "rb") as f:
+                d = f.read()
+            pal, st = img.parse_palette(d)
+            sheet = img.parse_sheet(d, st)
+        back = None
+        if back_name:
+            with open(os.path.join(unp_dir, back_name + ".unp"), "rb") as f:
+                bd = f.read()
+            bpal, bst = img.parse_palette(bd)
+            bw, bh, _, bpx, _ = img.parse_sheet(bd, bst)[0]
+            back = (bpal or sky, bpx, bw, bh)
         with open(os.path.join(raw_dir, sal_name + ".SAL"), "rb") as f:
             rooms = parse(f.read())
+        meta[sal_name] = {"sheet": sheet_name, "backdrop": back_name, "rooms": []}
         for i, room in enumerate(rooms):
-            fb = compose(room, sheet)
-            png.write_indexed(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(fb), pal)
-        print(f"{sal_name} ({sheet_name}): {len(rooms)} rooms")
+            mask = bytearray(320 * 200)
+            fb = compose(room, sheet, mask_out=mask)
+            rgba = bytearray(320 * 200 * 4)
+            if back:
+                bp, bpx, bw, bh = back
+                for k in range(min(len(bpx), 320 * 200)):
+                    rgba[k * 4:k * 4 + 3] = bytes(bp[bpx[k]])
+                    rgba[k * 4 + 3] = 255
+            for k in range(320 * 200):
+                if mask[k]:
+                    c = (pal or sky)[fb[k]]
+                    rgba[k * 4:k * 4 + 4] = bytes(c) + b"\xff"
+                elif not back:
+                    rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
+            png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
+            meta[sal_name]["rooms"].append({"markers": [{"x": it["x"], "y": it["y"]} for it in room["items"]
+                                                         if it["t"] == "sprite" and it["n"] == 1]})
+        print(f"{sal_name} (sheet {sheet_name}, backdrop {back_name}): {len(rooms)} rooms")
+    with open(os.path.join(out_dir, "rooms.json"), "w") as f:
+        json.dump(meta, f, separators=(",", ":"))
 
 
 if __name__ == "__main__":

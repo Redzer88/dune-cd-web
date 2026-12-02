@@ -31,6 +31,8 @@ main{flex:1;min-height:0;display:flex}
 .cell span{position:absolute;left:0;top:0;background:#000a;color:#fff;font-size:10px;padding:0 3px}
 .note{color:var(--dim);font-size:12px}
 .hidden,#lightbox.hidden{display:none}
+.dot{position:absolute;width:6px;height:6px;border-radius:50%;background:#f0f;border:1px solid #fff;pointer-events:none}
+.nodots .dot{display:none}
 video{max-width:100%;background:#000;image-rendering:pixelated}
 .tune{display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
 .tune h3{margin:0;width:120px}
@@ -210,16 +212,21 @@ async function viewText() {
   render();
 }
 
-// ---------- tabs ----------
 // ---------- Rooms ----------
 function viewRooms() {
-  const note = { PALACE: 'Atreides palace (sprites from POR)', SIET: 'Sietch (sprites from SIET1: my pairing, looks right)', HARK: 'Harkonnen: blank, only position markers' };
+  const note = { PALACE: 'Atreides palace', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop, no sprite sheet found' };
+  const dots = h('input', { type: 'checkbox' });
+  dots.checked = store.get('dots', true);
   const body = h('div', { class: 'content' },
-    h('div', { class: 'bar' }, 'Rooms composed from the .SAL scripts. Sprites plus gradient-shaded polygons; no lines or people yet. The bottom 48 rows are the control panel of the game, so they are empty here.'),
-    M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, note[g.name] ?? '')),
+    h('div', { class: 'bar' }, h('label', {}, dots, ' Show where people stand'),
+      h('span', { class: 'note' }, 'Rooms composed from the .SAL scripts. People themselves are not drawn (the game picks them from state). Outdoor backdrops are stand-ins: the game chooses them from state. Bottom 48 rows are the control panel.')),
+    M.rooms.map(g => h('div', {}, h('h3', {}, g.name, ' ', h('span', { class: 'note' }, (note[g.name] ?? '') + (g.sheet ? ' (sheet ' + g.sheet + ')' : ''))),
       h('div', { class: 'grid' }, g.files.map((f, i) =>
         h('div', { class: 'cell', onclick: () => lightbox('assets/rooms/' + f) },
-          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i)))))));
+          h('img', { src: 'assets/rooms/' + f, width: 480, height: 300, loading: 'lazy' }), h('span', {}, i),
+          ...g.markers[i].map(m => h('b', { class: 'dot', style: `left:${m.x * 1.5 - 3}px;top:${m.y * 1.5 - 3}px` }))))))));
+  const apply = () => { store.set('dots', dots.checked); body.classList.toggle('nodots', !dots.checked); };
+  dots.addEventListener('change', apply); apply();
   main.replaceChildren(body);
 }
 

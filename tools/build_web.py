@@ -122,7 +122,10 @@ def build_rooms(src, out):
         if fn.endswith(".png"):
             shutil.copy2(os.path.join(rdir, fn), os.path.join(odir, fn))
             res.setdefault(fn.rsplit("_", 1)[0], []).append(fn)
-    return [{"name": n, "files": f} for n, f in res.items()]
+    with open(os.path.join(rdir, "rooms.json")) as f:
+        meta = json.load(f)
+    return [{"name": n, "files": f, "sheet": meta[n]["sheet"], "backdrop": meta[n]["backdrop"],
+             "markers": [r["markers"] for r in meta[n]["rooms"]]} for n, f in res.items()]
 
 
 def build_text(src, out):

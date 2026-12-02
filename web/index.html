@@ -36,6 +36,7 @@ main{flex:1;min-height:0;display:flex}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{padding:2px 6px;border:1px solid var(--line);border-radius:4px;cursor:pointer;color:var(--dim);font-size:12px}
 .chip.on{background:#3a2a14;color:var(--accent);border-color:var(--accent)}
+.bar button{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:4px 10px;border-radius:4px;cursor:pointer;font:inherit}.bar button:disabled{opacity:.35;cursor:default}.bar button.on{border-color:var(--accent);color:var(--accent)}
 .dot{position:absolute;width:6px;height:6px;border-radius:50%;background:#f0f;border:1px solid #fff;pointer-events:none}
 .nodots .dot{display:none}
 video{max-width:100%;background:#000;image-rendering:pixelated}
@@ -323,6 +324,96 @@ async function viewSave() {
 const PEOPLE_NAMES = ['Leto', 'Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor Shaddam IV', 'Harkonnen', 'Smuggler'];
 const PALACE_ROOMS = { 1: 'balcony', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony (side)', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
 const PALACE_LAYOUT_OF_DL = { 1: 11, 2: 9, 3: 14, 4: 1, 5: 10, 6: 4, 7: 12, 8: 5, 9: 2, 10: 0, 11: 3, 12: 13 };
+// ---------- Play (prototype) ----------
+function evalCond(raw, st) {
+  let p = 0;
+  const operand = () => {
+    const t = raw[p];
+    if (t < 0x80) { const a = raw[p + 1]; p += 2; return t === 1 ? st[a] : st[a] | st[a + 1] << 8; }
+    if (t === 0x80) { const v = raw[p + 1]; p += 2; return v; }
+    const v = raw[p + 1] | raw[p + 2] << 8; p += 3; return v;
+  };
+  const s16 = v => v << 16 >> 16, T = 0xffff;
+  const op = (o, a, b) => {
+    switch (o & 0x1f) {
+      case 0x00: return a === b ? T : 0; case 0x02: return a < b ? T : 0; case 0x04: return a > b ? T : 0;
+      case 0x06: return a !== b ? T : 0; case 0x08: return s16(a) <= s16(b) ? T : 0; case 0x0a: return s16(a) >= s16(b) ? T : 0;
+      case 0x0c: return (a + b) & T; case 0x0e: return (a - b) & T; case 0x10: return a & b; case 0x12: return a | b; default: return 0;
+    }
+  };
+  const expr = () => { let v = operand(); while (raw[p] !== 0xff && raw[p] < 0x80) { const o = raw[p]; p++; v = op(o, v, operand()); } return v; };
+  let v = expr();
+  while (raw[p] !== 0xff) { const o = raw[p]; p++; v = op(o, v, expr()); }
+  return v !== 0;
+}
+async function viewPlay() {
+  const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
+  const [condit, dialogue, table, reveals, effects] = await Promise.all(['condit', 'dialogue', 'room_table', 'phase_reveals', 'phase_effects'].map(get));
+  const conds = condit.map(c => Uint8Array.from(c.raw.split(' ').map(x => parseInt(x, 16))));
+  const palace = M.rooms.find(r => r.name === 'PALACE'), pal = table['32'].rooms;
+  let st = null, log = [], talkTo = null, said = null;
+  const w = o => st[o] | st[o + 1] << 8;
+  const root = h('div', { class: 'content' });
+  const pickSave = h('select', {}, M.saves.map(n => h('option', { value: n }, n + (n.endsWith('S0.SAV') ? ' (start of the game)' : ''))));
+  async function load() { st = decodeSave(await (await fetch('assets/saves/' + pickSave.value)).arrayBuffer()).state.slice(); st = Uint8Array.from(st); log = []; talkTo = null; said = null; draw(); }
+  pickSave.addEventListener('change', load);
+
+  function setPhase(ph) {
+    if (ph <= st[0x2a]) return;
+    st[0x2a] = ph; st[0xff] = 0; log.push(`story phase -> ${ph} (chapter ${ph >> 2}.${ph & 3})`);
+    for (const [, idx, name] of reveals[ph] ?? []) { const o = 0x100 + 28 * idx; if (st[o + 10] & 0x80) { st[o + 10] &= 0x7f; st[o + 11] = 0; if (st[o + 8] < 0x20) st[0x27]++; log.push('revealed sietch ' + name); } }
+    for (const e of (effects.find(x => x.phase === ph)?.effects) ?? []) { const m = e.match(/charisma \+([0-9a-f]+)h/i); if (m) { st[0x29] = Math.min(200, st[0x29] + parseInt(m[1], 16)); log.push('charisma +' + parseInt(m[1], 16)); } }
+  }
+  function say(r) {
+    said = r; const a = r.flags_a & 15, off = r.flags_a & 0x80;
+    log.push(`line spoken (action ${a || 'none'})`);
+    if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; log.push('story sub-step +1 -> ' + st[0x2a]); }
+    if (a === 12 && !off) setPhase((st[0x2a] & 0xfc) + 4);
+    if (a === 14) st[0xc2]++;
+    draw();
+  }
+  function move(nb) {
+    const dl = nb & 0x7f; if (!dl) return;
+    st[0xd] = st[0xb]; st[4] = dl; st[0xb] = dl; st[0xc] = dl; talkTo = null; said = null; log.push('moved to room ' + dl); draw();
+  }
+  function placePeople(cell, layout, ids) {
+    const markers = palace.markers[layout], n = markers.length, slots = new Array(n).fill(null);
+    for (const id of ids) { let k = id % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = id; }
+    const pers = M.images.find(s => s.name === 'PERS').sprites;
+    slots.forEach((id, k) => {
+      if (id == null) return; const m = markers[k], sp = pers[2 * id], f = SCALE[(m.f & 0x1C) >> 2];
+      cell.append(h('img', { class: 'person', src: 'assets/img/' + sp.f, style: `left:${m.x * 1.5}px;top:${m.y * 1.5}px;width:${sp.w * 1.5 * 256 / f}px;height:${sp.h * 1.5 * 256 / f}px;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    });
+  }
+  function draw() {
+    const day = (w(2) >> 4) + 1, hour = w(2) & 15, dh = st[5], dl = st[4];
+    const head = h('div', { class: 'bar' }, `Day ${day}, hour ${hour} (${HOURNAME(hour)})`, `story phase ${st[0x2a]}`, `charisma ${st[0x29]}`, `spice ${w(0xa0) * 10} kg`,
+      h('button', { onclick: () => { st[2]++; st[3] = (w(2) >> 8) & 255; log.push('an hour passes'); draw(); } }, 'Wait one hour'));
+    let scene;
+    if (dh !== 0x20) scene = h('div', { class: 'note' }, `This save is in area 0x${dh.toString(16)}, room ${dl} (a sietch or the desert): only the palace is playable in this prototype. Load a save that is inside the palace, for example the start of the game.`);
+    else {
+      const rec = pal[dl - 1], layout = PALACE_LAYOUT_OF_DL[dl];
+      const here = []; for (let k = 0; k < 14; k++) { const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16); if (r[1] === 0x20 && r[0] === dl) here.push(k); }
+      const cell = h('div', { class: 'cell', style: 'width:480px;height:300px;cursor:default' }, h('img', { src: 'assets/rooms/' + palace.files[layout], width: 480, height: 300 }));
+      placePeople(cell, layout, here);
+      const exits = ['up', 'right', 'down', 'left'].map(d => h('button', { ...((rec.neighbours[d] & 0x7f) ? {} : { disabled: '' }), onclick: () => move(rec.neighbours[d]) }, d));
+      const people = here.map(k => h('button', { class: talkTo === k ? 'on' : '', onclick: () => { talkTo = k; st[0xe] |= 1 << k; st[0x23] = k; log.push('talking to ' + PEOPLE_NAMES[k]); draw(); } }, 'Talk to ' + (PEOPLE_NAMES[k] ?? k)));
+      scene = h('div', {}, h('h3', {}, `Atreides palace: ${PALACE_ROOMS[dl] ?? 'room ' + dl} (room ${dl})`), cell,
+        h('div', { class: 'bar' }, 'Go: ', exits), h('div', { class: 'bar' }, people.length ? people : 'Nobody is here.'));
+    }
+    const avail = [];
+    dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.text && r.tag in conds && evalCond(conds[r.tag], st)) avail.push({ sc, r }); }));
+    const lines = h('div', {}, h('h3', {}, `Lines the game could say now: ${avail.length}`),
+      h('div', { class: 'note' }, 'Prototype: the list is every dialogue line whose condition holds in the current state. The game picks one from the person you talk to by a rule I have not decoded, so any line can be chosen here. Choosing a line applies its story action, so you can follow how the story gates and advances.'),
+      said ? h('div', { class: 'line', style: 'background:#2a2014;padding:8px' }, h('b', { class: 'who' }, 'Spoken: '), said.text) : null,
+      h('div', { style: 'max-height:420px;overflow:auto;margin-top:8px' }, avail.slice(0, 120).map(({ sc, r }) => h('div', { class: 'line', style: 'cursor:pointer', onclick: () => say(r) }, h('i', {}, '#' + sc), (r.flags_a & 15) ? h('b', { class: 'who' }, '[' + ({ 11: 'step', 12: 'NEXT CHAPTER' }[r.flags_a & 15] ?? 'act ' + (r.flags_a & 15)) + '] ') : '', r.text.slice(0, 110)))),
+      h('h3', {}, 'What happened'), h('div', { class: 'note' }, log.slice(-12).reverse().map(l => h('div', {}, l))));
+    root.replaceChildren(head, h('div', { style: 'display:flex;gap:24px;flex-wrap:wrap' }, h('div', {}, scene), h('div', { style: 'flex:1;min-width:360px' }, lines)));
+  }
+  main.replaceChildren(h('div', { class: 'content' }, h('div', { class: 'bar' }, 'Start from ', pickSave, h('span', { class: 'note' }, 'First playable prototype: palace rooms, people from the real character table, real conditions, real story actions.')), root));
+  load();
+}
+
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 function viewRooms() {
   const note = { PALACE: 'Atreides palace (✓ = pairing matched to the real game)', SIET: 'Sietch', HARK: 'Harkonnen: stand-in landscape backdrop', VILG: 'Village: stand-in landscape backdrop (VIL3), no sprite sheet found' };
@@ -391,7 +482,7 @@ function viewRooms() {
   place();
 }
 
-const TABS = { Images: viewImages, Sky: viewSky, Save: viewSave, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };
+const TABS = { Play: viewPlay, Images: viewImages, Sky: viewSky, Save: viewSave, Rooms: viewRooms, Video: viewVideo, Music: viewMusic, Text: viewText };
 const nav = $('#tabs');
 function go(name) {
   store.set('tab', name);

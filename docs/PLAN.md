@@ -80,7 +80,7 @@ to dialogue lines (filenames `PA001I.VOC` suggest speaker/line IDs). Web Audio h
 |---|---|---|
 | 0 | Finish decoding | map data (`MAP`, `MAP2`), `GLOBDATA`, `ICONES`, speech-to-line mapping, text control codes, game-state variable names |
 | 1 | Viewer (first version done) | `web/` page that shows every background, sprite, cutscene and plays the music, from the exported data; one `tools/` command builds `web/assets/` |
-| 2 | The "room" game | Palace/sietch rooms, characters, dialogue and conditions working, so you can talk through the opening |
+| 2 | The "room" game (first prototype: palace, see docs/PLAY.md) | Palace/sietch rooms, characters, dialogue and conditions working, so you can talk through the opening |
 | 3 | The "world" game | Globe/map view, travel, spice, troops, economy, the Harkonnen/Imperial turns — the hardest part, needs the EXE logic |
 | 4 | Polish | Resolution/UI, controller, saves, audio remastering, language selection |
 | 5 | Stretch | Re-made cutscenes, new art, optional rebalancing |

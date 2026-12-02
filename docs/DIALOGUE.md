@@ -18,3 +18,6 @@
 
 ## Verified in the real game
 Fresh game, day 1, throne room, subtitles on (Mixer Panel): clicking Duke Leto -> "My son, we must mine the spice as soon as possible or the Emperor will recall us from Dune." (script 1, first true record, `cond 4`); "Come with me" -> "No, I have to stay here!" (script 5); "What?" -> no new line (scripts 2-4 have nothing true at stage 0). Topic 1 is the greeting; topic 5 is "Come with me".
+
+## Topics (from `seg000:9472-94d8`)
+Clicking a person starts at `[47BE] = 8n` and speaks the first true line of script `8n`; if the script has nothing true (carry) it moves to the next script (`[47BE]++`, only while `([47BE] & 3) != 0`), so **topics 0-3 are the greeting chain** tried in order; after a line is spoken the pointer `[47BA]` remembers the next record, so each further "Talk" continues in the same script and then moves on. Topic 5 = "Come with me" (verified with Leto). Topic 4 is probably "What?" and topics 6-7 are other replies (not verified): at the start Duncan (person 3) has true lines in topics 1, 2 and 4, so choosing "What?" with him should give topic 4's "Paul! don't forget we have to go together..." if the guess is right.

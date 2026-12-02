@@ -1,0 +1,139 @@
+// Dune remaster prototype: game state on top of the real save format (see docs/STATE.md), plus a simulation of the strategy layer.
+// Everything here works on the decoded 0x1261-byte state area; nothing is invented that the saves do not already carry,
+// except the ROUGH MODELS marked "MODEL" (daily update rules not yet decoded from seg000:6c6f).
+
+export const FIRST = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
+export const LAST = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
+export const JOBS = { 0: 'Spice Mining', 1: 'Spice Prospecting', 2: 'Search for Equipment', 4: 'Military Training', 5: 'Espionage', 6: 'Attacks', 8: 'Irrigation & Tree Care', 9: 'Bulb growing' };
+export const SKILL = ['On trial', 'Novice', 'Average', 'Efficient', 'Skilled', 'Expert'];   // names from COMMAND1[208..213]; thresholds are a MODEL (ability >> 4)
+export const skillName = a => SKILL[Math.min(5, a >> 4)];
+export const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
+
+export function decodeSave(buf) {
+  const d = new Uint8Array(buf), marker = d[2], end = 2 + (d[4] | d[5] << 8), out = new Uint8Array(40000);
+  let i = 6, o = 0;
+  while (i < end) { if (d[i] === marker) { out.fill(d[i + 2], o, o + d[i + 1]); o += d[i + 1]; i += 3; } else out[o++] = d[i++]; }
+  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o) };
+}
+
+export class Game {
+  constructor(state) { this.st = Uint8Array.from(state); this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
+  // ---- raw accessors ----
+  w(o) { return this.st[o] | this.st[o + 1] << 8; }
+  setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
+  get time() { return this.w(2); }
+  get day() { return (this.time >> 4) + 1; }
+  get hour() { return this.time & 15; }
+  get phase() { return this.st[0x2a]; }
+  get charisma() { return this.st[0x29]; }
+  get spice() { return this.w(0xa0) * 10; }
+  set spice(kg) { this.setw(0xa0, Math.max(0, Math.round(kg / 10))); }
+  get harkSpice() { return this.w(0xa8) * 10; }
+  say(m) { this.log.push(`day ${this.day} h${this.hour}: ${m}`); if (this.log.length > 200) this.log.shift(); }
+
+  // ---- sietches (70 records of 28 bytes at DS:0100) ----
+  sietch(k) {
+    const o = 0x100 + 28 * k, r = this.st.subarray(o, o + 28);
+    return { k, o, name: `${FIRST[r[0]] ?? r[0]}-${LAST[r[1]] ?? r[1]}`, x: r[3], y: r[4] > 127 ? r[4] - 256 : r[4], status: r[10],
+      discovered: !(r[10] & 0x80), visited: !!(r[10] & 0x10), prospected: !!(r[10] & 0x40), windtrap: !!(r[10] & 0x20), density: r[18],
+      inv: { harvesters: r[20], ornithopters: r[21], knives: r[22], guns: r[23], weirding: r[24], atomics: r[25], bulbs: r[26] }, water: r[27] };
+  }
+  get sietches() { return Array.from({ length: 70 }, (_, k) => this.sietch(k)); }
+  sietchByPtr(p) { const k = (p - 0x100) / 28; return Number.isInteger(k) && k >= 0 && k < 70 ? this.sietch(k) : null; }
+
+  // ---- troops (68 records of 27 bytes at DS:08AA) ----
+  troop(i) {            // i = 0-based index (id = i+1)
+    const o = 0x8aa + 27 * i, r = this.st.subarray(o, o + 27), w = a => r[a] | r[a + 1] << 8;
+    return { i, o, id: r[0], job: r[3], nib: r[3] & 15, atreides: i < 26, rallied: !(r[3] & 0x80), moving: !!(r[3] & 0x40), harkonnen: (r[3] & 0xfc) === 0x8c,
+      at: this.sietchByPtr(w(4)), dest: this.sietchByPtr(w(0xc)), startDay: r[0x14], motivation: r[0x15], abil: [r[0x16], r[0x17], r[0x18]], flags: r[0x19], men: r[0x1a] * 10, output: w(0xe) };
+  }
+  get troops() { return Array.from({ length: 68 }, (_, i) => this.troop(i)); }
+  setTroop(i, patch) {
+    const o = 0x8aa + 27 * i, st = this.st;
+    if ('job' in patch) st[o + 3] = patch.job;
+    if ('at' in patch) { const s = patch.at, p = 0x100 + 28 * s.k; st[o + 4] = p & 255; st[o + 5] = p >> 8; st.copyWithin(o + 6, s.o + 2, s.o + 6); }
+    if ('dest' in patch) { const p = patch.dest ? 0x100 + 28 * patch.dest.k : 0; st[o + 0xc] = p & 255; st[o + 0xd] = p >> 8; }
+    if ('startDay' in patch) st[o + 0x14] = patch.startDay & 255;
+    if ('motivation' in patch) st[o + 0x15] = Math.max(0, Math.min(100, patch.motivation));
+    if ('abil' in patch) patch.abil.forEach((v, n) => { if (v != null) st[o + 0x16 + n] = Math.max(0, Math.min(255, v)); });
+    if ('men' in patch) st[o + 0x1a] = Math.max(0, Math.min(255, Math.round(patch.men / 10)));
+    if ('output' in patch) { st[o + 0xe] = patch.output & 255; st[o + 0xf] = patch.output >> 8 & 255; }
+  }
+
+  // ---- distances and travel ----
+  dist(a, b) { return Math.hypot(a.x - b.x, (a.y - b.y) * 1.25); }   // map units; y is drawn 1.25x stretched like the game's map
+  travelHours(a, b) { return Math.max(1, Math.round(this.dist(a, b) / 6)); }  // MODEL: ornithopter ~6 units/hour; troops on foot slower (x3)
+  palace() { return this.sietch(0); }
+
+  // ---- derived statistics (the globe screen) ----
+  yieldOf(t) {   // spice troop output per day, from the game's loc_0348a: ((2*motivation-factor + ability) * men/10 / 16) / 256
+    const al = Math.min(255, 2 * t.motivation + t.abil[0]);
+    return Math.floor(al * (t.men / 10) / 4096);   // = (al*men10 >> 4) >> 8, as the game does (33 for the day-29 save vs the globe's 30)
+  }
+  miners() { return this.troops.filter(t => t.atreides && t.rallied && !t.moving && t.nib === 0 && t.at?.prospected && t.at.density > 0); }
+  production() { return this.miners().reduce((s, t) => s + this.yieldOf(t), 0); }
+  menTotals() {
+    const T = this.troops; return { atreides: T.filter(t => t.atreides && t.rallied).reduce((s, t) => s + t.men, 0), harkonnen: T.filter(t => t.harkonnen).reduce((s, t) => s + t.men, 0) + 0 };
+  }
+  controlled() { return { atreides: this.sietches.filter(s => s.discovered).length }; }
+
+  // ---- player orders ----
+  setJob(i, nib, { harvester = false } = {}) {
+    const t = this.troop(i); if (!t.rallied) return false;
+    this.setTroop(i, { job: nib === 0 ? 0 : nib | (nib === 8 ? 0 : 0), startDay: this.day });
+    this.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[nib] ?? nib}`); return true;
+  }
+  rally(i) { const t = this.troop(i); if (t.rallied) return false; this.setTroop(i, { job: 0, startDay: this.day, motivation: Math.max(t.motivation, 30) }); this.st[0x28]++; this.st[0x29] = Math.min(200, this.st[0x29] + 1); this.say(`troop ${t.id} at ${t.at?.name} rallied`); return true; }
+  moveTroop(i, dests) {  // army/spice: one destination; prospectors: up to three (queue)
+    const t = this.troop(i); const list = (Array.isArray(dests) ? dests : [dests]).filter(Boolean); if (!list.length || !t.rallied) return false;
+    this.extra.queues[i] = list.slice(1).map(s => s.k);
+    this.setTroop(i, { job: t.job | 0x40, dest: list[0] }); this.extra.prospectDays[i] = 0;
+    this.say(`troop ${t.id} leaves ${t.at?.name} for ${list[0].name}`); return true;
+  }
+
+  // ---- time ----
+  advanceHours(n) { for (let k = 0; k < n; k++) this.tick(); }
+  tick() {
+    this.setw(2, this.time + 1);
+    if ((this.time & 15) === 0) this.dailyUpdate();
+  }
+  dailyUpdate() {
+    const day = this.day, T = this.troops;
+    // MODEL: movement. Troops travel at 1/3 ornithopter speed in whole days.
+    for (const t of T.filter(t => t.atreides && t.rallied && t.moving && t.dest)) {
+      const need = Math.max(1, Math.ceil(this.travelHours(t.at, t.dest) * 3 / 16));
+      this.extra.prospectDays[t.i] = (this.extra.prospectDays[t.i] ?? 0) + 1;
+      if (this.extra.prospectDays[t.i] >= need) {
+        const nib = t.nib, dest = t.dest;
+        this.setTroop(t.i, { job: t.job & ~0x40, at: dest, dest: null, startDay: day }); this.extra.prospectDays[t.i] = 0;
+        this.say(`troop ${t.id} arrives at ${dest.name}`);
+      }
+    }
+    let output = 0;
+    for (const t of this.troops.filter(t => t.atreides && t.rallied && !t.moving)) {
+      const s = t.at; if (!s) continue;
+      if (t.nib === 0 && s.prospected && s.density > 0) {                   // spice mining (needs the field prospected; density depletes while mined)
+        const y = this.yieldOf(t); output += y;
+        this.setTroop(t.i, { output: t.output + y });
+        const o = s.o; this.st[o + 18] = Math.max(0, s.density - (y > 6 ? 2 : 1) * 1);   // MODEL: about 1.3 density per day per miner (Carthag-Tuek 52 -> 34 in 14 days)
+        this.setTroop(t.i, { motivation: t.motivation + (y ? 0 : 0) });
+      } else if (t.nib === 1) {                                              // prospecting: 3 days per field, then next in the queue
+        const d = this.extra.prospectDays[t.i] = (this.extra.prospectDays[t.i] ?? 0) + 1;
+        if (d >= 3) {
+          this.st[s.o + 10] |= 0x40; this.say(`${s.name} prospected (density ${s.density})`); this.extra.prospectDays[t.i] = 0;
+          const q = this.extra.queues[t.i] ?? []; if (q.length) { const next = this.sietch(q.shift()); this.setTroop(t.i, { job: 1 | 0x40, dest: next }); this.say(`prospectors head for ${next.name}`); }
+        }
+      } else if (t.nib === 4) {                                              // military training: ability grows, morale drifts to 60 (Gurney present x2)
+        const gain = this.extra.gurneyAt === s.k ? 2 : 1;
+        this.setTroop(t.i, { abil: [null, t.abil[1] + gain], motivation: t.motivation + Math.sign(60 - t.motivation) });
+      }
+    }
+    // spice stock: output units are 10 kg-ish per day (MODEL; the day-27 -> 29 saves show +100 kg for a production of 30)
+    this.spice += Math.round(output * 1.6);
+    // Harkonnens grow slowly (+285 men/day observed)
+    const hk = this.troops.filter(t => t.harkonnen && t.men < 2500); if (hk.length) { const t = hk[(day * 7) % hk.length]; this.setTroop(t.i, { men: t.men + 280 }); }
+    this.extra.lastOutput = output;
+  }
+}
+
+export async function loadGame(url) { return new Game(decodeSave(await (await fetch(url)).arrayBuffer()).state); }

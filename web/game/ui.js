@@ -1,0 +1,206 @@
+// Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
+import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
+
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+};
+const root = document.getElementById('game');
+const M = await (await fetch('assets/manifest.json')).json();
+const SKY = await (await fetch('assets/' + M.sky)).json();
+const skyPix = {};
+const siet = M.rooms.find(r => r.name === 'SIET');
+
+let g = null;                       // the Game
+const V = { kind: 'outside', k: 0, chamber: 0, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
+
+// ---------- persistence ----------
+const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber } })); } catch {} }
+async function start(name) {
+  V.saveName = name;
+  g = new Game(decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()).state);
+  const st = g.st; V.k = (st[4] === 0 || st[5] !== 0x20) ? 0 : 0; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; V.msg = 'A new game is loaded from ' + name + '.';
+  g.extra.gurneyAt = null; render();
+}
+function restore() {
+  try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
+    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16))); g.extra = s.extra; Object.assign(V, s.V); return true; } catch { return false; }
+}
+
+// ---------- scene pictures ----------
+const skyPhase = () => SKY.table[g.hour] - 8 + 4 * ((g.day - 1) & 7);
+async function skyCanvas(name) {
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
+  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin')).arrayBuffer());
+  const pal = SKY.palettes[skyPhase()], img = new ImageData(320, 152);
+  for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
+  cv.getContext('2d').putImageData(img, 0, 0); return cv;
+}
+const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
+
+// ---------- helpers ----------
+const here = () => g.sietch(V.k);
+const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && t.at?.k === k && pred(t));
+const chiefTroop = k => troopsAt(k)[0];
+const reach = () => g.charisma * 1.1;                               // MODEL: how far Paul can contact troops
+const inReach = s => g.dist(here(), s) <= reach();
+const fmt = n => n.toLocaleString('en');
+
+function gotoSietch(k, hours) { V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
+
+// ---------- rendering ----------
+async function render() {
+  if (!g) return;
+  const sc = h('div', { id: 'scene' }); let cmds = [], info = null;
+  const s = here();
+  if (V.kind === 'outside') {
+    sc.append(await skyCanvas(SKYPICS[(s.k + g.day) % 4]), h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`),
+      h('div', { class: 'cap' }, V.msg || 'An ornithopter waits near the entrance of the sietch.'));
+    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => { V.kind = 'cave'; V.chamber = 0; V.msg = ''; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    info = infoSietch(s);
+  } else if (V.kind === 'cave') {
+    const file = siet.files[[2, 4, 6, 9][V.chamber % 4]];
+    const tr = V.chamber === 0 ? chiefTroop(s.k) : null;
+    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, `${s.name} · chamber ${V.chamber + 1}`),
+      h('div', { class: 'cap' }, V.msg || (tr ? 'A Fremen waits here.' : V.chamber === 0 ? 'The cave is empty.' : 'The passage goes on.')));
+    cmds = [['See Dune map', () => go('map')]];
+    if (tr) { cmds.push([tr.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk', () => chief(tr)]); }
+    cmds.push(['Go deeper', () => { V.chamber++; V.msg = ''; render(); }, V.chamber >= 3]);
+    cmds.push([V.chamber ? 'Go back' : 'Leave the sietch', () => { if (V.chamber) V.chamber--; else V.kind = 'outside'; V.msg = ''; render(); }]);
+    info = infoSietch(s);
+  } else if (V.kind === 'map') { return renderMap(sc); }
+  else if (V.kind === 'flight') { return renderMap(sc, true); }
+  else if (V.kind === 'globe') {
+    const men = g.menTotals();
+    sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, `${g.day}th day on Dune`), h('div', { class: 'stat' }, h('span', { class: 'r' }, 'ATREIDES'), h('span', { class: 'bl' }, 'HARKONNENS')),
+      h('div', { class: 'stat' }, h('span', {}, `spice production ${g.production()}`), h('span', {}, `${fmt(g.harkSpice / 10)}`)),
+      h('div', { class: 'stat' }, h('span', {}, `men ${fmt(men.atreides)}`), h('span', {}, fmt(men.harkonnen))),
+      h('div', { class: 'stat' }, h('span', {}, `charisma ${g.charisma >> 1}`), h('span', {}, `story phase ${g.phase}`)),
+      h('p', { class: 'dim' }, 'Red = Atreides, blue = Harkonnens (as in the game). Production here uses the game\'s own yield formula; the stock is in kg.')));
+    cmds = [['Exit globe', () => go('outside')], ['Save game', () => { persist(); V.msg = 'Saved in this browser.'; render(); }], ['Export save (JSON)', exportSave]];
+  }
+  show(sc, cmds, info);
+}
+function go(kind) { V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); }
+
+function infoSietch(s) {
+  const trs = troopsAt(s.k);
+  return h('div', {}, h('h4', {}, s.name), h('div', { class: 'dim' }, `field: ${s.prospected ? 'spice density ' + s.density : 'unprospected'} · water: ${s.windtrap ? 'wind-trap' : 'no wind-trap'}`),
+    h('div', {}, 'Equipment here: ' + (Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
+    trs.length ? h('div', {}, 'Troops: ' + trs.map(t => `${t.id} (${t.rallied ? JOBS[t.nib] ?? 'job ' + t.nib : 'waiting'})`).join(', ')) : h('div', { class: 'dim' }, 'No troop here.'));
+}
+
+function show(sc, cmds, info) {
+  const m = g.menTotals();
+  const hud = h('div', { class: 'hud' }, h('span', {}, h('b', {}, `Day ${g.day}`), ` · hour ${g.hour} (${HOURNAME(g.hour)})`), h('span', {}, 'spice ', h('b', {}, fmt(g.spice)), ' kg'), h('span', {}, 'production ', h('b', {}, g.production())),
+    h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
+    h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
+  const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
+  const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
+  root.replaceChildren(hud, sc, panel, news);
+}
+
+// ---------- the Fremen chief ----------
+function chief(tr) {
+  V.msg = tr.rallied ? `"My troop is settled in ${tr.at.name}. We've been doing ${JOBS[tr.nib]} for ${g.day - tr.startDay} days."` : `"We saw you coming from the other sietch."`;
+  V.kind = 'chief'; V.sel = tr.i; render2chief(tr);
+}
+function render2chief(tr) {
+  const s = tr.at, sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + siet.files[2] }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
+  let cmds;
+  if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
+  else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
+  show(sc, cmds, infoTroop(tr));
+}
+
+// ---------- troops ----------
+function infoTroop(t) {
+  const stars = (v) => h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, v)}%` }));
+  return h('div', {}, h('h4', {}, `Troop ${t.id} · ${t.at?.name ?? '?'}`), h('div', {}, `${fmt(t.men)} men · motivation ${t.motivation}%`), stars(t.motivation),
+    h('div', {}, `${skillName(t.abil[0])} in spice · ${skillName(t.abil[1])} in army · ${skillName(t.abil[2])} in other`),
+    h('div', {}, t.moving ? `going to ${t.dest?.name}` : t.rallied ? `${JOBS[t.nib] ?? 'job ' + t.nib}, for ${g.day - t.startDay} days` : 'waiting to be rallied'),
+    t.nib === 0 && t.rallied && !t.moving ? h('div', { class: 'dim' }, !t.at.prospected ? 'The area has to be prospected for spice before we start mining it.' : t.at.density <= 0 ? 'We\'ve extracted all of the spice that has been prospected.' : `Yield ${g.yieldOf(t)} per day (field density ${t.at.density}).`) : null);
+}
+function troopMenu(i) {
+  const t = g.troop(i), s = t.at;
+  V.sel = i;
+  const sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + siet.files[2] }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
+  const occ = (nib, label) => [label, () => { g.setJob(i, nib); V.msg = ({ 0: 'Ahh, spice.', 4: 'Ahh! There\'s nothing like military training.', 8: s.inv.bulbs ? 'We will start vegetation.' : 'We need bulbs to start vegetation.' }[nib]) ?? 'It shall be done.'; persist(); troopMenu(i); }, t.nib === nib];
+  const cmds = [occ(0, 'Specialize in spice'), occ(4, 'Specialize in army'), occ(8, 'Specialize in ecology'),
+    ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
+  show(sc, cmds, infoTroop(t));
+}
+function equipment(i) {
+  const t = g.troop(i), s = t.at, eq = (g.extra.equip ??= {})[i] ??= {};
+  const kinds = ['knives', 'guns', 'weirding', 'harvesters', 'bulbs', 'atomics'];
+  const sc = h('div', { id: 'scene' }, h('div', { style: 'padding:24px;font-size:15px' }, h('h3', {}, `Equipment · troop ${t.id} · ${s.name}`),
+    h('div', {}, 'Troop has: ' + (Object.entries(eq).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
+    h('div', {}, 'Sietch (unused): ' + (Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
+    h('p', { class: 'dim' }, 'Ornithopters are not offered here: keep at least one for travelling (user rule). Equipment effects are not modelled yet.')));
+  const cmds = [...kinds.flatMap(a => [[`Take ${a}`, () => { const idx = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 }[a]; if (g.st[s.o + idx] > 0) { g.st[s.o + idx]--; eq[a] = (eq[a] ?? 0) + 1; equipment(i); } }, !s.inv[a]]]), ['Done', () => troopMenu(i)]];
+  show(sc, cmds, infoTroop(t));
+}
+
+// ---------- the Dune Map / flight map ----------
+const BOUNDS = () => { const S = g.sietches; return { x0: Math.min(...S.map(s => s.x)) - 12, x1: Math.max(...S.map(s => s.x)) + 12, y0: Math.min(...S.map(s => s.y)) - 10, y1: Math.max(...S.map(s => s.y)) + 10 }; };
+function renderMap(sc, flight = false) {
+  const B = BOUNDS(), W = 960, H = 456, sx = W / (B.x1 - B.x0), sy = H / (B.y1 - B.y0);
+  const X = x => (x - B.x0) * sx, Y = y => (y - B.y0) * sy;
+  const S = g.sietches, T = g.troops;
+  const cv = h('canvas', { class: 'map', width: W / 3, height: H / 3 }); cv.style.imageRendering = 'pixelated';
+  const c = cv.getContext('2d'), img = c.createImageData(W / 3, H / 3);
+  for (let py = 0; py < H / 3; py++) for (let px = 0; px < W / 3; px++) {
+    const wx = B.x0 + px * 3 / sx, wy = B.y0 + py * 3 / sy; let best = null, bd = 1e9;
+    for (const s of S) { const d = (s.x - wx) ** 2 + ((s.y - wy) * 1.25) ** 2; if (d < bd) { bd = d; best = s; } }
+    let r, gg, b; const show = flight || V.overlay;
+    if (show && best.prospected) { const v = Math.min(1, best.density / 255); r = 90 + 160 * v; gg = 60 + 130 * v; b = 20 + 20 * v; } else if (show) { r = 52; gg = 50; b = 46; } else { r = 200 - 30 * ((best.k * 7) % 3); gg = 150 - 20 * ((best.k * 5) % 3); b = 60; }
+    const o = (py * (W / 3) + px) * 4; img.data.set([r, gg, b, 255], o);
+  }
+  c.putImageData(img, 0, 0);
+  const layer = h('div', { style: 'position:absolute;inset:0' }); const me = here();
+  const mark = (x, y, color, text, title, onclick, ring) => { const e = h('div', { title, style: `position:absolute;left:${X(x) - 6}px;top:${Y(y) - 6}px;width:12px;height:12px;border-radius:${ring ? '50%' : '3px'};background:${ring ? 'transparent' : color};border:2px solid ${color};cursor:pointer;font-size:9px;color:#fff;text-align:center;line-height:8px`, onclick }, text ?? ''); layer.append(e); return e; };
+  const sel = V.sel != null ? g.troop(V.sel) : null;
+  S.forEach(s => { if (!s.discovered && !flight) return; const trs = T.filter(t => t.atreides && t.rallied && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
+    mark(s.x, s.y, s.k === me.k ? '#fff' : s.discovered ? '#ddd' : '#665', null, `${s.name}${s.prospected ? ' · density ' + s.density : ' · unprospected'}${trs.length ? ' · troops ' + trs.map(t => t.id).join(',') : ''}`, () => clickSietch(s, flight), true);
+    trs.forEach((t, n) => mark(s.x + n * 2.2, s.y - 4, '#d8452c', null, `troop ${t.id}`, ev => { ev.stopPropagation(); clickTroop(t); }));
+    hk.slice(0, 2).forEach((t, n) => mark(s.x + n * 2.2, s.y + 4, '#4a7ad8', null, `Harkonnen troop ${t.id}: ${t.men} men, ability ${t.abil[1]}`)); });
+  if (!flight) { const R = reach(); layer.append(h('div', { style: `position:absolute;left:${X(me.x) - R * sx}px;top:${Y(me.y) - R * 1.0 * sy}px;width:${2 * R * sx}px;height:${2 * R * sy}px;border:1px dashed #fff6;border-radius:50%;pointer-events:none` })); }
+  const title = flight ? 'SELECT DESTINATION ON MAP' : V.order ? `Show me ${V.order.max === 3 ? '3 sietches where you want me to go next' : 'where you want me to go'}…` : 'DUNE MAP';
+  sc.append(cv, layer, h('div', { class: 'tag' }, title), h('div', { class: 'tip' }, V.tip || (flight ? 'Click a sietch to fly there (costs time).' : 'Red = your troops, blue = Harkonnen. Dashed circle = how far Paul can reach now.')));
+  const cmds = flight ? [['Cancel', () => go('outside')]] : [['Exit maps', () => go('outside')], [V.overlay ? 'Hide spice density' : 'See spice density', () => { V.overlay = !V.overlay; render(); }], ['Take an ornithopter', () => go('flight')],
+    ['Find prospectors', () => { const p = T.find(t => t.atreides && t.nib === 1 && t.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]];
+  if (V.order) cmds.push(['Cancel order', () => { V.order = null; V.sel = null; render(); }]);
+  if (V.order && V.order.picked.length) cmds.push(['Done', () => doneOrder()]);
+  show(sc, cmds, sel ? infoTroop(sel) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, 'Click a red marker to contact a troop within reach, or a sietch for details.'), h('div', { class: 'dim' }, 'Spice density: lighter = more spice. Grey fields have not been prospected: send the prospectors there.')));
+}
+function clickSietch(s, flight) {
+  if (flight) { const hrs = g.travelHours(here(), s); g.say(`flew to ${s.name} (${hrs} hours)`); gotoSietch(s.k, hrs); render(); return; }
+  if (V.order) { const o = V.order; if (!o.picked.includes(s.k)) o.picked.push(s.k); V.tip = `Destination: ${s.name}`; if (o.picked.length >= o.max) return doneOrder(); return render(); }
+  V.tip = `${s.name}: ${s.prospected ? 'spice density ' + s.density : 'unprospected'}`; render();
+}
+function clickTroop(t) {
+  if (V.order) return clickSietch(t.at, false);
+  if (!inReach(t.at)) { V.msg = ''; V.tip = 'TOO FAR TO BE CONTACTED (Paul\'s powers too low)'; V.sel = null; return render(); }
+  V.sel = t.i; V.tip = `Contacted troop ${t.id}.`;
+  render(); mapTroopMenu(t.i);
+}
+function mapTroopMenu(i) {
+  const t = g.troop(i); if (!t.rallied) return;
+  const cmds = [['Ask for more information', () => { V.tip = `${t.men} men. Motivation ${t.motivation}%. ${skillName(t.abil[t.nib === 4 ? 1 : 0])} in ${t.nib === 4 ? 'army' : 'spice'}.`; render(); mapTroopMenu(i); }],
+    ['Change troop occupation', () => { troopMenu(i); V.kind = 'cave'; }], ['Move troop', () => { V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.tip = ''; render(); }], ['Cut contact', () => { V.sel = null; V.tip = ''; render(); }]];
+  const panel = document.querySelector('.cmds'); if (panel) panel.replaceChildren(...cmds.map(([l, f]) => h('button', { onclick: f }, l)));
+}
+function doneOrder() {
+  const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }
+  V.order = null; V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
+}
+function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
+
+// ---------- boot ----------
+window.dune = { get g() { return g; }, V, render, start };
+if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
+render();

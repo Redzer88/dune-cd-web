@@ -84,3 +84,6 @@ Red = Atreides (us), blue = Harkonnens. On day 24 our spice PRODUCTION is 0 (Har
 
 ## 8. Spice loop (user rules, day 26)
 Prospect first (prospector troop: Move troop -> pick 3 grey sietches -> Done; reach limited, so fly close). Read the SPICE DENSITY map: lighter = more spice, darker = less. Move spice troops/harvesters from depleted or never-prospected fields onto prospected light ones. Ask each mining troop for its production; recheck the globe's spice production (ours was 0 on day 24).
+
+## 9. Equipment loop (user rules, day 26)
+Check each region's unused equipment and have nearby troops take it (right item to the right job; ornithopters stay with us). Buy missing items in villages and settle the bill with Duncan in the palace (it costs spice, so keep the stock up).

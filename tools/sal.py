@@ -165,6 +165,27 @@ CONFIRMED = {
 BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
+def fill_cave(rgba, mask, W=320, H=152):
+    """The real cave pictures are continuous rock where my composed script leaves holes (docs/FORMATS.md, sietch comparison):
+    fill uncovered pixels of the room view with the nearest rock colour (left, else right, else above), darkened. A stand-in
+    for whatever the game paints first."""
+    src = {}
+    for y in range(H):
+        row = [x for x in range(W) if mask[y * W + x]]
+        for x in range(W):
+            if mask[y * W + x]:
+                continue
+            left = [a for a in row if a < x]; right = [a for a in row if a > x]
+            if left or right:
+                a = left[-1] if left and (not right or x - left[-1] <= right[0] - x) else right[0]
+                c = rgba[(y * W + a) * 4:(y * W + a) * 4 + 3]
+            elif y > 0:
+                c = rgba[((y - 1) * W + x) * 4:((y - 1) * W + x) * 4 + 3]
+            else:
+                continue
+            rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(int(v * 0.55) for v in c) + b"\xff"
+
+
 def main(raw_dir, unp_dir, out_dir):
     import json
     import img
@@ -205,6 +226,8 @@ def main(raw_dir, unp_dir, out_dir):
                     rgba[k * 4:k * 4 + 4] = bytes((pal or sky)[fb[k]]) + b"\xff"
                 elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
+            if sal_name == "SIET" and i > 0:
+                fill_cave(rgba, mask)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
             # People are drawn where the position marker (sprite 1) sits in the script, so everything AFTER the marker
             # covers them (pillars, tables, railings). For each marker export those later items as a transparent overlay.

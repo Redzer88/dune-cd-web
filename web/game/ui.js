@@ -64,10 +64,10 @@ function peopleHere(s, rec, recIdx) {
 }
 // slot = (person + low nibble of [C5h]) mod markers, as in the game
 function placePeople(sc, sheet, layout, who) {
-  const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
+  const markers = sheet.markers[layout] ?? [], n = Math.min(markers.length, 4), slots = new Array(n).fill(null);   // MODEL: a real pillared-hall capture (7 markers) fits only if people use the first 4 slots
   who.forEach((w, i) => { let k = (w.id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   slots.forEach((w, k) => { if (!w) return; const m = markers[k], sp = w.sprite, f = SCALE[(m.f & 0x1C) >> 2];
-    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 256 / f / 320 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;

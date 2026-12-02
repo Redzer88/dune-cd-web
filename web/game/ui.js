@@ -11,14 +11,19 @@ const root = document.getElementById('game');
 const M = await (await fetch('assets/manifest.json')).json();
 const SKY = await (await fetch('assets/' + M.sky)).json();
 const skyPix = {};
-const siet = M.rooms.find(r => r.name === 'SIET');
+const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE');
+const ROOMS = await (await fetch('assets/text/room_table.json')).json();
+const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
+const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
+const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor', 'Harkonnen', 'Smuggler'];
+const PALACE_NAMES = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
-const V = { kind: 'outside', k: 0, chamber: 0, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
+const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
 async function start(name) {
   V.saveName = name;
   g = new Game(decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()).state);
@@ -42,6 +47,25 @@ async function skyCanvas(name) {
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 // ---------- helpers ----------
+const roomImg = s => (s.k === 0 ? palaceRooms : siet).files[ROOMS[s.area].rooms[(s.k === 0 ? 6 : 2) - 1].layout];
+function enter(s) { V.kind = 'cave'; V.rec = s.k === 0 ? 6 : 2; V.msg = ''; render(); }
+function peopleHere(s, rec, recIdx) {
+  if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
+    const out = []; const dl = recIdx;
+    for (let n = 0; n < 14; n++) { const r = g.st.subarray(0xfd8 + 16 * n, 0xfd8 + 16 * n + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
+    return out;
+  }
+  if (recIdx !== 2) return [];
+  const tr = chiefTroop(s.k); return tr ? [{ id: 100, name: 'A Fremen', troop: tr, sprite: PERS[30] }] : [];
+}
+function placePeople(sc, sheet, layout, who) {
+  const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
+  who.forEach((w, i) => { let k = (w.id % (n || 1)); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
+  slots.forEach((w, k) => { if (!w) return; const m = markers[k], sp = w.sprite, f = SCALE[(m.f & 0x1C) >> 2];
+    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` })); });
+}
+function talk(w) { V.msg = `${w.name}: (the real dialogue is in the viewer's Play tab; it is not wired into this page yet)`; render(); }
+
 const here = () => g.sietch(V.k);
 const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && t.at?.k === k && pred(t));
 const chiefTroop = k => troopsAt(k)[0];
@@ -57,19 +81,24 @@ async function render() {
   const sc = h('div', { id: 'scene' }); let cmds = [], info = null;
   const s = here();
   if (V.kind === 'outside') {
-    sc.append(await skyCanvas(SKYPICS[(s.k + g.day) % 4]), h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`),
-      h('div', { class: 'cap' }, V.msg || 'An ornithopter waits near the entrance of the sietch.'));
-    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => { V.kind = 'cave'; V.chamber = 0; V.msg = ''; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    const pic = s.k === 0 ? 'DV1' : s.area >= 33 ? 'DH0' : 'DS0';
+    sc.append(await skyCanvas(pic));
+    if (pic === 'DS0') { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w * 3 * 0.62}px;height:auto;image-rendering:pixelated;object-fit:fill` })); }
+    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || 'An ornithopter waits near the entrance.'));
+    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => enter(s)], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
-    const file = siet.files[[2, 4, 6, 9][V.chamber % 4]];
-    const tr = V.chamber === 0 ? chiefTroop(s.k) : null;
-    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, `${s.name} · chamber ${V.chamber + 1}`),
-      h('div', { class: 'cap' }, V.msg || (tr ? 'A Fremen waits here.' : V.chamber === 0 ? 'The cave is empty.' : 'The passage goes on.')));
+    const area = ROOMS[s.area], rec = area?.rooms[V.rec - 1];
+    if (!rec) { V.kind = 'outside'; return render(); }
+    const palace = s.k === 0, layout = rec.layout, file = (palace ? palaceRooms : siet).files[layout];
+    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[rec.number] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
+    const who = peopleHere(s, rec, V.rec);
+    placePeople(sc, palace ? palaceRooms : siet, layout, who);
+    sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
-    if (tr) { cmds.push([tr.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk', () => chief(tr)]); }
-    cmds.push(['Go deeper', () => { V.chamber++; V.msg = ''; render(); }, V.chamber >= 3]);
-    cmds.push([V.chamber ? 'Go back' : 'Leave the sietch', () => { if (V.chamber) V.chamber--; else V.kind = 'outside'; V.msg = ''; render(); }]);
+    for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
+    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push([label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
   } else if (V.kind === 'map') { return renderMap(sc); }
   else if (V.kind === 'flight') { return renderMap(sc, true); }
@@ -110,7 +139,7 @@ function chief(tr) {
   V.kind = 'chief'; V.sel = tr.i; render2chief(tr);
 }
 function render2chief(tr) {
-  const s = tr.at, sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + siet.files[2] }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
+  const s = tr.at, sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
   let cmds;
   if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
   else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
@@ -128,7 +157,7 @@ function infoTroop(t) {
 function troopMenu(i) {
   const t = g.troop(i), s = t.at;
   V.sel = i;
-  const sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + siet.files[2] }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
+  const sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
   const occ = (nib, label) => [label, () => { g.setJob(i, nib); V.msg = ({ 0: 'Ahh, spice.', 4: 'Ahh! There\'s nothing like military training.', 8: s.inv.bulbs ? 'We will start vegetation.' : 'We need bulbs to start vegetation.' }[nib]) ?? 'It shall be done.'; persist(); troopMenu(i); }, t.nib === nib];
   const cmds = [occ(0, 'Specialize in spice'), occ(4, 'Specialize in army'), occ(8, 'Specialize in ecology'),
     ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];

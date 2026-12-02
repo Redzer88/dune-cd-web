@@ -149,14 +149,14 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
 # Unconfirmed layouts use a guess (flagged in the viewer).
 SHEETS = {
     "PALACE": {0: "POR", 1: "POR", 2: "POR", 3: "POR", 4: "PROUGE", 5: "COMM", 6: "COMM", 7: "COMM",
-               8: "EQUI", 9: "EQUI", 10: "POR", 11: "POR", 12: "CORR", 13: "CORR", 14: "SERRE"},
+               8: "EQUI", 9: "EQUI", 10: "BALCON", 11: "BALCON", 12: "CORR", 13: "CORR", 14: "SERRE"},
     "SIET": {i: "SIET1" for i in range(14)},
     "HARK": {i: "HARK" for i in range(8)},
     "VILG": {i: None for i in range(11)},
 }
 CONFIRMED = {
-    "PALACE": {0, 1, 2, 3, 4, 8, 9, 12, 13},  # 5-7 are COMM but the three can't be told apart
-    "SIET": {1, 2, 4, 6, 8, 10},
+    "PALACE": {0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14},  # real captures and/or the game's room table; 6-7: COMM by capture only
+    "SIET": set(range(1, 13)),  # the game's room table gives SIET1 for layouts 1-12 (tools/roomtable.py)
     "HARK": set(),
     "VILG": set(),
 }

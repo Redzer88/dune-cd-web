@@ -38,3 +38,31 @@ def load(path):
 if __name__ == "__main__":
     s = load(sys.argv[1])
     print(f"time {s['time']:#x} (day {(s['time'] >> 4) + 1}, hour {s['time'] & 15}); image {len(s['image'])} bytes")
+
+
+# --- record tables inside the state area (layout from the community "Dune Editor" savegame notes, checked on our saves) ---
+FIRST = ["", "Arrakeen", "Carthag", "Tuono", "Habbanya", "Oxtyn", "Tsympo", "Bledan", "Ergsun", "Haga", "Cielago", "Sihaya", "Celimyn"]
+LAST = ["", "Atreides", "Harkonnen", "Tabr", "Timin", "Tuek", "Harg", "Clam", "Tsymyn", "Siet", "Pyons", "Pyort"]
+
+
+def sietches(state):
+    """70 records of 28 bytes at DS:0100: name pair, GPS(6), appearance, housed troop, status, ..., spice, inventory, water."""
+    out = []
+    for k in range(70):
+        r = state[0x100 + 28 * k:0x100 + 28 * (k + 1)]
+        out.append({"index": k, "name": f"{FIRST[r[0]] if r[0] < 13 else r[0]}-{LAST[r[1]] if r[1] < 12 else r[1]}",
+                    "status": r[10], "discovered": not r[10] & 0x80, "visited": bool(r[10] & 0x10),
+                    "prospected": bool(r[10] & 0x40), "windtrap": bool(r[10] & 0x20),
+                    "housed_troop": r[9], "spice_field": r[16], "spice_density": r[18],
+                    "inventory": {"harvesters": r[20], "ornithopters": r[21], "knives": r[22], "guns": r[23],
+                                  "weirding": r[24], "atomics": r[25], "bulbs": r[26]}, "water": r[27]})
+    return out
+
+
+def troops(state, n=68):
+    """27-byte records at DS:08AA: id, next-in-place, ?, job (D), 2-byte position, ..."""
+    out = []
+    for k in range(n):
+        r = state[0x8AA + 27 * k:0x8AA + 27 * (k + 1)]
+        out.append({"id": r[0], "next": r[1], "job": r[3], "raw": r.hex()})
+    return out

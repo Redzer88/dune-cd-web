@@ -25,3 +25,9 @@ Names for most of the 117 variables. Reading values from four saves is not enoug
 - Between them the player moved from the throne room (record 10) to the pillared hall (record 4): `[4]` 10 -> 4, and `b[0x0B]` 10 -> 4, so **`b[0x0B]` mirrors the current room record**, `b[0x0C]` = 4 and `b[0x0D]` = 10 (the room you came from) in S2; at S1 `[0xB]=[0xC]=2`, `[0xD]=1`. CONDIT's many `b[0x0B] == n` tests are "you are in room n".
 - Five 6-byte records at `DS:00CA, 00D0, 00D6, 00DC, 00E2` are all `FF FF` in S0 and filled in S2 (for example `0C 00 34 02 02 ...`, `3A 00 1C 01 01 8C`): the first-hour setup creates them. They look like the companions/people tables (`b[0xC2]-1 < 4` is also tested in CONDIT); not decoded.
 - 53 state bytes changed in one hour, 0 in the map plane, 5 in `DS:AA76`. Random state `[0]` changes every time. Most changes are the setup of the first hour, so S0 is a slightly "pre-initialised" state and is not a clean baseline; use S2 or later as the base for diffs.
+
+## Round 3: four saves in time order (new game, 15:58-16:00)
+S0 (hour 2) -> S4 (hour 6) -> S3 (hour 8) -> S2 (hour 8, 14 s after S3).
+- `b[0x2A]` = 0, 1, 2, 3 in that order: it steps up by one between consecutive saves, so it is a counter that advances as the player does things (the "story/event counter"; high confidence it is monotonic, what triggers each step is unknown). `b[0x28]`, `b[0x29]` go 0, 1, 2, 2 in the same saves (related counters).
+- S3 -> S2 (same hour, 14 s apart): the room record `[4]`/`b[0x0B]`/`b[0x0C]` changed 1 -> 2 (moved to the next room), `b[0x2A]` 2 -> 3, `b[0x23]` 0 -> 5, `b[0xFB]` 3 -> 253, plus a few tables: only 33 bytes changed, so this pair isolates "one step". What the player did between them was not recorded.
+- In the first hours many bytes in `0x2C-0x5E` fill in (S0 -> S4: 114 bytes): setup of people/sietch records, not decoded.

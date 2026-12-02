@@ -50,6 +50,7 @@ const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 // ---------- helpers ----------
 const roomImg = s => (s.k === 0 ? palaceRooms : siet).files[ROOMS[s.area].rooms[(s.k === 0 ? 6 : 2) - 1].layout];
 function enter(s) { V.kind = 'cave'; V.rec = s.k === 0 ? 6 : 2; V.msg = ''; render(); }
+const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n; if (g.st[r + 15] & 0x40 && g.st[r + 3] !== 0xff) o.push(n); } return o; };
 function peopleHere(s, rec, recIdx) {
   if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
     const out = []; const dl = recIdx;
@@ -57,8 +58,9 @@ function peopleHere(s, rec, recIdx) {
     for (let n = 0; n < 14; n++) { const r = g.st.subarray(0xfd8 + 16 * n, 0xfd8 + 16 * n + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
     return out;
   }
-  if (recIdx !== 2) return [];
-  const tr = chiefTroop(s.k); return tr ? [{ id: 100, name: 'A Fremen', troop: tr, sprite: PERS[30] }] : [];
+  const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
+  if (recIdx !== 2) return out;
+  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[30] }] : out;
 }
 // slot = (person + low nibble of [C5h]) mod markers, as in the game
 function placePeople(sc, sheet, layout, who) {
@@ -100,7 +102,7 @@ async function render() {
     const pic = s.k === 0 ? 'DV1' : s.area >= 33 ? 'DH0' : 'DS0';
     sc.append(await skyCanvas(pic));
     if (pic === 'DS0') { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w * 3 * 0.62}px;height:auto;image-rendering:pixelated;object-fit:fill` })); }
-    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || 'An ornithopter waits near the entrance.'));
+    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => enter(s)], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
@@ -135,6 +137,7 @@ function go(kind) { V.kind = kind; V.sel = null; V.order = null; V.msg = ''; per
 function infoSietch(s) {
   const trs = troopsAt(s.k);
   return h('div', {}, h('h4', {}, s.name), h('div', { class: 'dim' }, `field: ${s.prospected ? 'spice density ' + s.density : 'unprospected'} · water: ${s.windtrap ? 'wind-trap' : 'no wind-trap'}`),
+    h('div', {}, companions().length ? 'Companions: ' + companions().map(n => PEOPLE[n]).join(', ') : 'Alone'),
     h('div', {}, 'Equipment here: ' + (Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
     trs.length ? h('div', {}, 'Troops: ' + trs.map(t => `${t.id} (${t.rallied ? JOBS[t.nib] ?? 'job ' + t.nib : 'waiting'})`).join(', ')) : h('div', { class: 'dim' }, 'No troop here.'));
 }

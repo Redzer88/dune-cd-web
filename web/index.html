@@ -302,7 +302,7 @@ async function viewSave() {
     for (let k = 0; k < 16; k++) {
       const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16), area = r[1], dl = r[0];
       const where = area === 0x20 ? 'Atreides palace: ' + (PALACE_ROOMS[dl] ?? 'room ' + dl) : 'area 0x' + area.toString(16) + ', room ' + dl;
-      people.push(h('tr', {}, h('td', {}, k), h('td', {}, PEOPLE_NAMES[k] ?? '?'), h('td', {}, where), h('td', {}, '0x' + r[15].toString(16))));
+      people.push(h('tr', { style: r[3] === 0xff && area === 0x20 ? 'opacity:.45' : '' }, h('td', {}, k), h('td', {}, PEOPLE_NAMES[k] ?? '?'), h('td', {}, where + (r[3] === 0xff && area === 0x20 ? ' (not present yet / gone)' : '')), h('td', {}, '0x' + r[15].toString(16))));
     }
     const TJOB = { 0x80: 'none yet', 0x04: 'army', 0x10: 'earlier job (spice?)' };
     const troops = [];
@@ -362,12 +362,19 @@ async function viewPlay() {
     if (ph <= st[0x2a]) return;
     st[0x2a] = ph; st[0xff] = 0; log.push(`story phase -> ${ph} (chapter ${ph >> 2}.${ph & 3})`);
     for (const [, idx, name] of reveals[ph] ?? []) { const o = 0x100 + 28 * idx; if (st[o + 10] & 0x80) { st[o + 10] &= 0x7f; st[o + 11] = 0; if (st[o + 8] < 0x20) st[0x27]++; log.push('revealed sietch ' + name); } }
+    for (const wr of (effects.find(x => x.phase === ph)?.writes) ?? []) {
+      const m = wr.replace(/\s+/g, ' ').match(/(mov|or|and) (byte|word) ptr \[([0-9a-f]+)h\], ([0-9a-f]+h?)/i);
+      if (!m) continue; const a = parseInt(m[3], 16); if (a < 0xfd8 || a >= 0x10d8) continue;
+      const val = m[4].toLowerCase().endsWith('h') ? parseInt(m[4], 16) : parseInt(m[4], 10), n = m[2] === 'word' ? 2 : 1;
+      for (let i = 0; i < n; i++) { const b = (val >> (8 * i)) & 255; st[a + i] = m[1] === 'mov' ? b : m[1] === 'or' ? st[a + i] | b : st[a + i] & b; }
+      log.push(`${PEOPLE_NAMES[(a - 0xfd8) >> 4] ?? 'person'} ${m[1]} byte ${(a - 0xfd8) & 15} = 0x${val.toString(16)}`);
+    }
     for (const e of (effects.find(x => x.phase === ph)?.effects) ?? []) { const m = e.match(/charisma \+([0-9a-f]+)h/i); if (m) { st[0x29] = Math.min(200, st[0x29] + parseInt(m[1], 16)); log.push('charisma +' + parseInt(m[1], 16)); } }
   }
   function say(r) {
     said = r; const a = r.flags_a & 15, off = r.flags_a & 0x80;
     log.push(`line spoken (action ${a || 'none'})`);
-    if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; log.push('story sub-step +1 -> ' + st[0x2a]); }
+    if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; log.push('story sub-step +1 -> ' + st[0x2a]); if (st[0x2a] === 1) { st[0x100b] = 1; log.push('Duncan Idaho arrives in the palace'); } }
     if (a === 12 && !off) setPhase((st[0x2a] & 0xfc) + 4);
     if (a === 14) st[0xc2]++;
     draw();
@@ -393,7 +400,7 @@ async function viewPlay() {
     if (dh !== 0x20) scene = h('div', { class: 'note' }, `This save is in area 0x${dh.toString(16)}, room ${dl} (a sietch or the desert): only the palace is playable in this prototype. Load a save that is inside the palace, for example the start of the game.`);
     else {
       const rec = pal[dl - 1], layout = PALACE_LAYOUT_OF_DL[dl];
-      const here = []; for (let k = 0; k < 14; k++) { const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16); if (r[1] === 0x20 && r[0] === dl) here.push(k); }
+      const here = []; for (let k = 0; k < 14; k++) { const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) here.push(k); }
       const cell = h('div', { class: 'cell', style: 'width:480px;height:300px;cursor:default' }, h('img', { src: 'assets/rooms/' + palace.files[layout], width: 480, height: 300 }));
       placePeople(cell, layout, here);
       const exits = ['up', 'right', 'down', 'left'].map(d => h('button', { ...((rec.neighbours[d] & 0x7f) ? {} : { disabled: '' }), onclick: () => move(rec.neighbours[d]) }, d));
@@ -438,7 +445,7 @@ function viewRooms() {
       savePeople = new Map();
       for (let k = 0; k < 14; k++) {
         const r = st.subarray(0xfd8 + 16 * k, 0xfd8 + 16 * k + 16), lay = PALACE_LAYOUT_OF_DL[r[0]];
-        if (r[1] === 0x20 && lay !== undefined) { if (!savePeople.has(lay)) savePeople.set(lay, new Set()); savePeople.get(lay).add(k); }
+        if (r[1] === 0x20 && r[3] !== 0xff && lay !== undefined) { if (!savePeople.has(lay)) savePeople.set(lay, new Set()); savePeople.get(lay).add(k); }
       }
     }
     place();

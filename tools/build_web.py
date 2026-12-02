@@ -138,6 +138,24 @@ def build_sky(src, out):
     return "sky/sky.json"
 
 
+def build_saves(src, out):
+    """Copy the player's own save games and the variable names so the Save tab can show them."""
+    odir = os.path.join(out, "saves")
+    shutil.rmtree(odir, ignore_errors=True)
+    os.makedirs(odir)
+    names = []
+    sdir = os.path.join(src, "dosbox", "c", "DUNECD")
+    if os.path.isdir(sdir):
+        for fn in sorted(os.listdir(sdir)):
+            if fn.upper().endswith(".SAV"):
+                shutil.copy2(os.path.join(sdir, fn), os.path.join(odir, fn))
+                names.append(fn)
+    vp = os.path.join(src, "text", "state_vars.json")
+    if os.path.exists(vp):
+        shutil.copy2(vp, os.path.join(odir, "state_vars.json"))
+    return names
+
+
 def build_text(src, out):
     tdir = os.path.join(src, "text")
     odir = os.path.join(out, "text")
@@ -164,6 +182,7 @@ def main(src=None, web=None):
         "music": build_music(src, out),
         "text": build_text(src, out),
         "sky": build_sky(src, out),
+        "saves": build_saves(src, out),
     }
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))

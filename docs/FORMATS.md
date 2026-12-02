@@ -159,3 +159,6 @@ Window screenshots in `source_assets/dosbox/capture/ref_*.jpg` are cropped to th
 
 ## Time of day in the viewer
 Day and Hour sliders in the header apply to every tab. Palette-less 320x152 pictures (Images tab, Sky tab) and the outdoor backdrops of the Rooms tab (HARK, VILG) are drawn client-side from raw index data plus the 33 palettes (`assets/sky/`). Room PNGs for outdoor scenes are now exported without the landscape (transparent), with the landscape drawn underneath. Not following the clock: the pre-encoded MP4 landscape clips, and palette-less sprite sheets that are not whole 320x152 pictures.
+
+## Viewer: Save tab
+The Save tab (web/index.html) decodes a save game in the browser (the same compression and tables as `tools/savegame.py`): clock, story phase/chapter, charisma, both spice stocks, the 70 sietches (status flags, spice, water, inventory), the troops with a job byte, and every named variable with its confidence. It lists the saves that `tools/build_web.py` copied from `source_assets/dosbox/c/DUNECD` (local only, gitignored) and accepts any `.SAV` file picked by the user.

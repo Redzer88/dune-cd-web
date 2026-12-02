@@ -40,3 +40,12 @@ From the start of the game to slot 2 the player visited 3 sietches, one of them 
 
 ### Round 5 (S3/S4 vs S2, 26 s apart, both day 2 hour 2)
 Player action between them: flew east in search of a sietch, found a new one, landed, entered, spoke to the Fremen and put them to work on spice. Result: `b[0x28], b[0x29], b[0x2A]` went 2,2,3 -> 3,3,4. So all three rose by one for "found a new sietch + rallied its troop for spice". Reading: `b[0x2A]` = sietches found/visited (3 -> 4, consistent with rounds 1-4); `b[0x28]` and `b[0x29]` = two counts that go up when a troop is rallied (e.g. rallied troops / troops on spice); they were 2,2 when 3 sietches were visited but, per the player, the first sietch (Gurney's) had no troop to rally, which fits "troops rallied = 2 then 3". Not separable yet. Other bytes that moved with it: location `[4]` 1->2, `b[0x23]` 0->12, `b[0x27]` 4->6, `b[0x2E]` 1->5, `b[0x31]` 2->3, and the per-place block `0x2C-0x4A` (not decoded: probably the new sietch's record). S3 and S4 differ by only 3 bytes (`b[0x25]` 4 vs 3 and `b[0x26]` 255 vs 0): two saves of the same moment.
+
+## Round 6: controlled pair — one troop's job changed to army (S1 = day 12 base, S2 = same game after the change, day 12 hour 15 both)
+28 state bytes changed, 0 in the map plane. The troop's record sits in an array near `DS:09B0` and a working copy of the selected record at `DS:002C-0036`.
+- **Occupation byte**: `DS:09BB` 0x10 -> 0x04, and the copy `b[0x30]` 0x10 -> 0x04. So `0x10` is what the troop did before (spice, I believe, as the player had set spice) and **`0x04` = army**. Occupations are bit flags (0x04 army, 0x10 spice); the other values (ecology, prospecting, equipment search) are not known yet.
+- A flag bit `0x40` was added in three places: `DS:09CB`, `b[0x35]`, `b[0x5F]` (0x20 -> 0x60): probably "army/changed" state of the troop.
+- `DS:09D1` 0x80 -> 0x00 and `b[0x33]`, `DS:09C9` 0 -> 1: further status bits of the same record (not named).
+- Position/movement noise: `b[0xAA]`, `b[0xAC]`, `0x1166`, `0x1168` (map position of the player, who flew to the sietch), `b[0x23]` 12 -> 10.
+The record shape: `... f4 03 52 f7 1e 00 bf ...` (position/links), occupation at record +0x0B.
+Still needed: the same pair for ecology, prospecting and equipment search to fill the occupation table, and one for "rally a troop" to find the field that marks a sietch as enlisted.

@@ -6,3 +6,4 @@ Known controls (keyboard, background input): arrow keys move the in-game cursor 
 
 ## Steps shown by the player
 1. Bedchamber -> throne room -> pillared hall (room 4). Result: hall with Jessica, Duncan, Gurney Halleck in the command list; pointer at about (236, 496).
+2. Pillared hall -> the compass **down** arrow -> the long corridor with green blades (room 7; layout 12 + CORR). Command list now: See Dune map, Mixer panel, Gurney Halleck (Jessica and Duncan stay in the hall; only the companion Gurney travels with Paul). Compass: up and down arrows only.

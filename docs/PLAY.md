@@ -38,3 +38,6 @@ web/game/story.js evaluates the real condition bytecode; talking to someone play
 
 ## Companions
 Character record byte 15 bit 0x40 = with Paul (from the menu code: that bit swaps "Come with me" for "Stay here"). The prototype sets it when the topic-5 line is not a refusal (MODEL: the real accept rule is not decoded; refusal = text heuristic), clears it on "Stay here", and moves every flagged person to Paul room on each palace move. Companions now also appear in sietch chambers (in the room Paul is in) and are listed outside; they stay with Paul on flights.
+
+## Fortress sietches
+A sietch record byte 8 changes during play: Carthag-Tabr is 2 on day 1 and 42 (= 40 + 2) on day 29; areas 33+ are fortress interiors (room table area 33: BUNK sheet, HARK.SAL layouts 5/6). The page now uses HARK/BUNK rooms for byte 8 >= 33 and the cave rooms otherwise; first chamber for a fortress is record 3. Sietch cave pictures have holes filled with a darkened nearest rock colour (stand-in).

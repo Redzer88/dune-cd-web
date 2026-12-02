@@ -151,7 +151,7 @@ SHEETS = {
     "PALACE": {0: "POR", 1: "POR", 2: "POR", 3: "POR", 4: "PROUGE", 5: "COMM", 6: "COMM", 7: "COMM",
                8: "EQUI", 9: "EQUI", 10: "BALCON", 11: "BALCON", 12: "CORR", 13: "CORR", 14: "SERRE"},
     "SIET": {i: "SIET1" for i in range(14)},
-    "HARK": {i: "HARK" for i in range(8)},
+    "HARK": {i: ("BUNK" if i in (5, 6) else "HARK") for i in range(8)},   # fortress interiors: room numbers 166/167 -> resource 29 BUNK, layouts 5/6
     "VILG": {i: None for i in range(11)},
 }
 CONFIRMED = {
@@ -165,7 +165,7 @@ CONFIRMED = {
 BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
-def fill_cave(rgba, mask, W=320, H=152):
+def fill_cave(rgba, mask, W=320, H=152, shade=0.55):
     """The real cave pictures are continuous rock where my composed script leaves holes (docs/FORMATS.md, sietch comparison):
     fill uncovered pixels of the room view with the nearest rock colour (left, else right, else above), darkened. A stand-in
     for whatever the game paints first."""
@@ -183,7 +183,7 @@ def fill_cave(rgba, mask, W=320, H=152):
                 c = rgba[((y - 1) * W + x) * 4:((y - 1) * W + x) * 4 + 3]
             else:
                 continue
-            rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(int(v * 0.55) for v in c) + b"\xff"
+            rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(int(v * shade) for v in c) + b"\xff"
 
 
 def main(raw_dir, unp_dir, out_dir):
@@ -228,6 +228,8 @@ def main(raw_dir, unp_dir, out_dir):
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             if sal_name == "SIET" and i > 0:
                 fill_cave(rgba, mask)
+            if sal_name == "HARK" and i in (5, 6):
+                fill_cave(rgba, mask, shade=1.0)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
             # People are drawn where the position marker (sprite 1) sits in the script, so everything AFTER the marker
             # covers them (pillars, tables, railings). For each marker export those later items as a transparent overlay.

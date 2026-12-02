@@ -12,7 +12,9 @@ const root = document.getElementById('game');
 const M = await (await fetch('assets/manifest.json')).json();
 const SKY = await (await fetch('assets/' + M.sky)).json();
 const skyPix = {};
-const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE');
+const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE'), hark = M.rooms.find(r => r.name === 'HARK');
+const fort = s => s.k !== 0 && s.area >= 33;                       // fortress interiors (areas 33+): HARK.SAL with the BUNK sheet
+const salOf = s => s.k === 0 ? palaceRooms : fort(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 32 : fort(s) ? 33 : s.area], firstRec = s => s.k === 0 ? 6 : fort(s) ? 3 : 2;
 const ROOMS = await (await fetch('assets/text/room_table.json')).json();
 const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
@@ -48,8 +50,8 @@ async function skyCanvas(name) {
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 // ---------- helpers ----------
-const roomImg = s => (s.k === 0 ? palaceRooms : siet).files[ROOMS[s.area].rooms[(s.k === 0 ? 6 : 2) - 1].layout];
-function enter(s) { V.kind = 'cave'; V.rec = s.k === 0 ? 6 : 2; V.msg = ''; render(); }
+const roomImg = s => salOf(s).files[areaOf(s).rooms[firstRec(s) - 1].layout];
+function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
 const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n; if (g.st[r + 15] & 0x40 && g.st[r + 3] !== 0xff) o.push(n); } return o; };
 function peopleHere(s, rec, recIdx) {
   if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
@@ -59,7 +61,7 @@ function peopleHere(s, rec, recIdx) {
     return out;
   }
   const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
-  if (recIdx !== 2) return out;
+  if (recIdx !== firstRec(s)) return out;
   const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[30] }] : out;
 }
 // slot = (person + low nibble of [C5h]) mod markers, as in the game
@@ -106,17 +108,17 @@ async function render() {
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => enter(s)], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
-    const area = ROOMS[s.area], rec = area?.rooms[V.rec - 1];
+    const area = areaOf(s), rec = area?.rooms[V.rec - 1];
     if (!rec) { V.kind = 'outside'; return render(); }
-    const palace = s.k === 0, layout = rec.layout, file = (palace ? palaceRooms : siet).files[layout];
+    const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
     sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[rec.number] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
-    placePeople(sc, palace ? palaceRooms : siet, layout, who);
+    placePeople(sc, salOf(s), layout, who);
     sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
     for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push([label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push(nb === 1 && s.k !== 0 ? ['Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
   } else if (V.kind === 'map') { return renderMap(sc); }

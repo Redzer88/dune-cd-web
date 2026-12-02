@@ -35,4 +35,4 @@ def main(cap_dir, rooms_dir, prefix="ALL", only=None):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

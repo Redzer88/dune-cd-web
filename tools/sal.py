@@ -68,12 +68,14 @@ def parse(d):
 SCALE = (0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280)  # 8.8 fixed point divisors
 
 
-def _poly(fb, it, W=320, H=200, gradient=False, mask=None):
+def _poly(fb, it, W=320, H=200, gradient=False, mask=None, noise=True):
     """Fill (base colour = cmd & 0xFF). With gradient=True the colour changes by hg/16 per pixel across
     and vg/16 per row down from the polygon's start (8.8 fixed point, my reading of the open-source
     decoder's TODO notes); noise is not done."""
     pts = [it["start"]] + it["a"] + list(reversed(it["b"]))
     col = it["cmd"] & 0xFF
+    noisy = bool(((it["cmd"] >> 8) & 0x3E)) and noise
+    state = 0x1D3
     ys = [y for _, y in pts]
     for y in range(max(0, min(ys)), min(H - 1, max(ys)) + 1):
         xs = []
@@ -88,6 +90,14 @@ def _poly(fb, it, W=320, H=200, gradient=False, mask=None):
             for x in range(max(0, int(round(a))), min(W, int(round(b)))):
                 if gradient:
                     c = (col * 256 + it["vg"] * 16 * (y - it["start"][1]) + it["hg"] * 16 * (x - int(round(a)))) >> 8
+                    if noisy:
+                        # dither: colour += (state & 3) - 1 with a tiny xor-shift register (the game's routine
+                        # does this when (cmd >> 8) & 0x3E is non-zero; seed and exact pattern are my guess)
+                        sh = state & 1
+                        state >>= 1
+                        if sh:
+                            state ^= 0x0B00 | 2
+                        c += (state & 3) - 1
                     fb[y * W + x] = c & 255
                 else:
                     fb[y * W + x] = col

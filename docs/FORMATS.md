@@ -86,3 +86,8 @@ Format from the open-source decoder at github.com/madmoose/dune (`room.cpp`), re
 
 ## Sietch comparison with the real game (one sample)
 - `ref_sietch_entrance_fremen.jpg` (real game, Fremen in blue standing in a cave junction): the same elements as my `SIET` rooms 1-3: a cross-shaped lit floor, bright cave openings left and right, dark back, root-like rock walls. Layout agrees. Difference: the real walls and ceiling are continuous brown rock, while mine have black cut-outs (and the real rock is lighter). So the black parts of my render are wrong: probably colours that the game changes at run time (the in-game palette differs from the `SIET1` file palette, e.g. the sky/time-of-day palette laid over indices 73-239) or polygons using a colour I draw too dark. Not resolved.
+
+## Sietch check against the real game, round 2
+- `ref_sietch_hall_green_fremen.jpg` matches my `SIET` room 4 closely (big rooted trunk on the right, hut in the back, pale rock on the left). The black patches I worried about are real: the real picture has black gaps between the roots at the top too. The sprite sheet pairing `SIET1` for SIET.SAL is now supported by two scenes.
+- Remaining difference: the real floor is a dark, grainy (dithered) brown. The game adds noise to shaded polygons when `(cmd >> 8) & 0x3E` is non-zero (the code sets a flag for its pixel routine; `SAL_polygon` seg000:3c94). `tools/sal.py` now adds a small dither in that case, which looks much closer, but the exact noise pattern/seed and the floor's darkness are my guess.
+- The people: the green-suited Fremen in the real room stands at a marker; blue-suited Fremen at the entrance. Which `PERS` ids those are is not yet matched.

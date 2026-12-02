@@ -1,4 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
+import { lineFor, say } from './story.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -66,7 +67,15 @@ function placePeople(sc, sheet, layout, who) {
     sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 3 * 256 / f / 960 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
-function talk(w) { V.msg = `${w.name}: (the real dialogue is in the viewer's Play tab; it is not wired into this page yet)`; render(); }
+function talk(w, topic) {
+  const st = g.st, ev = [];
+  st[0xe] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;
+  const order = topic != null ? [topic] : [0, 1, 2, 3];
+  let r = null; for (const c of order) { r = lineFor(st, w.id, c); if (r) break; }
+  if (r) { say(st, r, e => ev.push(e)); V.msg = `${w.name}: ${r.text || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
+  else V.msg = `${w.name} has nothing to say right now.`;
+  persist(); render();
+}
 
 const here = () => g.sietch(V.k);
 const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && t.at?.k === k && pred(t));
@@ -98,6 +107,7 @@ async function render() {
     placePeople(sc, palace ? palaceRooms : siet, layout, who);
     sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
+    for (const w of who) if (V.talkTo?.id === w.id) for (const [c, label] of [[5, 'Come with me'], [6, 'Stay here']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
     for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push([label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);

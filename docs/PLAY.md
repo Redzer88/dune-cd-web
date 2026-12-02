@@ -32,3 +32,6 @@ Run `python3 -I tools/build_web.py && python3 -I tools/serve_web.py`, open http:
 
 ### Room and picture mapping fixed (game.html, day 29)
 The first build picked sietch rooms and landscape pictures at random. Now they follow the game's data: a sietch's interior area is **byte 8 of its record** (0-16 = sietch types, `0x10` = the botanical station at Sihaya-Tuek, `0x20` = the palace); the area's records in `room_table.json` give the chambers in order (record 1 = outside, 2 = first chamber ...), each with its layout (the SIET/PALACE room image) and its exits (up/right/down/left = record numbers). Outside pictures: palace `DV1`, sietch `DS0` with the ornithopter sprite, Harkonnen sites `DH0` (the DS0-4 / DV1-4 sets are the approach sequences). People stand on the room's markers (the marker y is the sprite's top). The palace pillared hall now matches the real game (statues, Duncan). Not yet verified against real captures: sietch chamber order for each area, the exact ornithopter placement outside, the Fremen chief's sprite (PERS 30 is a guess).
+
+## Dialogue (wired)
+web/game/story.js evaluates the real condition bytecode; talking to someone plays the first true line among topics 0-3 and applies its story action; "Come with me"/"Stay here" appear after talking. Checked: Leto at game start says the real opening line.

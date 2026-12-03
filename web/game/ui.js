@@ -720,6 +720,7 @@ function origPanel(cmds0) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
+    if ((V.kind === 'map' || V.kind === 'flight') && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
     if (V.kind === 'globe') { const gl = V.gl; const hit = (ax, ay) => x >= ax && x < ax + 11 && y >= ay && y < ay + 11;
       if (hit(39, 9)) gl.tilt = Math.min(88, gl.tilt + 12); else if (hit(39, 33)) gl.tilt = Math.max(-88, gl.tilt - 12); else if (hit(23, 18)) gl.lam = (gl.lam + 350) % 360; else if (hit(55, 18)) gl.lam = (gl.lam + 10) % 360;
       else if (x >= 266 && x < 285 && y >= 19 && y < 32) { gl.tilt = 0; gl.lam = 0; } return; }

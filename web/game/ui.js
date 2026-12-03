@@ -134,6 +134,13 @@ function mouthGroup(sheet, H) {
   const by = {}; H.frames.forEach((f, k) => { if (f.length === 1) (by[f[0][1] + ',' + f[0][2]] ??= []).push(k + 2); });
   return mouthGroups[sheet] = Object.values(by).sort((a, b) => b.length - a.length)[0] || [];
 }
+// the resting mouth: the one the idle lists use most
+const rests = {};
+function restMouth(sheet, H) {
+  if (rests[sheet]) return rests[sheet];
+  const mg = mouthGroup(sheet, H), n = {}; for (const q of H.seqs.slice(0, 4)) for (const l of q) for (const id of l) if (mg.includes(id)) n[id] = (n[id] || 0) + 1;
+  return rests[sheet] = +Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || mg[0];
+}
 let headTimer = null;
 const headSeq = w => w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0;
 const headWho = () => V.conv && HEADS && HEADSHEET[V.conv.n] ? HEADSHEET[V.conv.n] : null;
@@ -164,7 +171,7 @@ async function headCanvas(w) {
     else if (n != null) ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
     else ids = [...list];
     if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
-    else if (talking) { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = mg[Math.floor(Math.random() * mg.length)]; }
+    else { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = talking ? mg[Math.floor(Math.random() * mg.length)] : restMouth(sheet, H); }   // the mouth only moves while a line is spoken (until the voice audio drives it)
     sx.clearRect(0, 0, 320, 152);
     const digits = shownN == null ? '' : String(shownN).padStart(5, ' ');
     for (const id of ids) for (const [s, x, y] of H.frames[id - 2] || []) {

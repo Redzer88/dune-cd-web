@@ -234,8 +234,7 @@ def main(raw_dir, unp_dir, out_dir):
                     rgba[k * 4:k * 4 + 4] = bytes((pal or sky)[fb[k]]) + b"\xff"
                 elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
-            if sal_name == "SIET" and i > 0:
-                fill_cave(rgba, mask)
+            # (no fill: with the flips and scale bits right, the gaps that remain are black in the real game too)
             if sal_name == "HARK" and i in (5, 6):
                 fill_cave(rgba, mask, shade=1.0, sky=False)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))

@@ -490,6 +490,8 @@ function infoSietch(s) {
 }
 
 // ---------- the original control panel ----------
+// the game's clock: 16 units of an hour and a half per day, unit 0 = 4.30 a.m. ... unit 9 = 6 p.m., unit 13 = midnight (COMMAND 278)
+const isNight = () => g.hour >= 10 || g.hour === 0;
 // The panel's 15 colours (240-254) come from the room's own sprite sheet (checked against 27 real captures: error 5-11 of 255): the palace room's
 // sheet (POR, PROUGE, COMM, EQUI, CORR, SERRE), SIET1 in the caves, BUNK in fortress rooms; outdoors (and in the balcony) they are entries 224-238
 // of the time-of-day palette.
@@ -503,7 +505,7 @@ function panelPal() {
 }
 const MOVES = [[/^(Forward|Enter the (palace|sietch|fortress))$/i, 'up'], [/^(Right|Turn right)$/i, 'right'], [/^(Back|Go outside|Leave)/i, 'down'], [/^(Left|Turn left)$/i, 'left']];
 function origPanel(cmds0) {
-  const pal = panelPal(), night = g.hour < 5 || g.hour >= 19;
+  const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
   for (const c of cmds0) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
   let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
@@ -514,11 +516,11 @@ function origPanel(cmds0) {
       let m;
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis || night, key: 1 };   // dimmed at night (the real panel shows it dim in the purple night)
-      if (it.raw === 'Wait one hour') return { label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: 9, fn: () => { const to = night ? 6 : 18; g.advanceHours(((to - g.hour) % 24 + 24) % 24 || 24); persist(); render(); } };
+      if (it.raw === 'Wait one hour') return { label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
-      return { ...it, key: 5 };
+      return { ...it, key: it.raw === 'Smuggler' ? 3 : 5 };
     });
-    if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 3 });
+    if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
@@ -529,7 +531,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: true, down: true, left: n > 1, right: n > 1 }))(views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: true, down: true, left: n > 1, right: n > 1 }))(views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

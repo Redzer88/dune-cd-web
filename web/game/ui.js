@@ -687,15 +687,20 @@ async function renderGlobe(sc) {
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
   sc.append(cv);
   cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
-  cv.addEventListener('mousemove', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152, inside = ((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 <= 1;
-    cv.style.cursor = gameCursor(inside ? 'hand' : 'arrow'); });
+  // over the planet the pointing hand; in a band just outside its edge an arrow pointing that way, and a click there tilts or turns the globe like the panel's arrows
+  const zone = ev => { const r = cv.getBoundingClientRect(), dx = ((ev.clientX - r.left) / r.width * 320 - 160) / 64, dy = ((ev.clientY - r.top) / r.height * 152 - 79.5) / 54.5, d = Math.hypot(dx, dy);
+    return d <= 1 ? 'hand' : d > 1.22 ? 'arrow' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); };
+  cv.addEventListener('mousemove', ev => { cv.style.cursor = gameCursor(zone(ev)); });
+  cv.addEventListener('click', ev => { const z = zone(ev); if (z === 'hand' || z === 'arrow') return; ev.stopImmediatePropagation();
+    if (z === 'up') gl.tilt = Math.max(-98, gl.tilt - 8); else if (z === 'down') gl.tilt = Math.min(98, gl.tilt + 8); else if (z === 'left') gl.rot = (gl.rot + 398 - 32) % 398; else gl.rot = (gl.rot + 32) % 398;
+    drawSphere(x, gl); });
   cv.addEventListener('click', ev => {   // clicking a place on the planet opens the Dune Map there
     const r = cv.getBoundingClientRect(), gx = Math.floor((ev.clientX - r.left) / r.width * 320), gy = Math.floor((ev.clientY - r.top) / r.height * 152), k = (gy * 320 + gx) * 2;
     if (gx < 0 || gx >= 320 || gy < 0 || gy >= 152 || globePick[k] === -999) return;
     const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
     V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); });
   if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
-    if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1) { gl.results = false; render(); } });
+    if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1.22 ** 2) { gl.results = false; render(); } });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
     [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];

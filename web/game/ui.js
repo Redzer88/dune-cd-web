@@ -120,18 +120,32 @@ const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 // ---------- voices (the game's spoken lines, with the lip-sync data stored in each file; tools/voices.py) ----------
 const LIPS = await fetch('assets/voice/lip.json').then(r => r.json()).catch(() => ({}));
-let voice = null;   // { audio, lip }: the line being spoken
-const stopVoice = () => { if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
+let voice = null;   // { audio, lip, name, segs, stop }: the line being spoken
+let voiceWatch = null;
+const stopVoice = () => { clearInterval(voiceWatch); if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
 function voiceName(n, r, inside) {
   const b = phraseBase(n); if (!isFinite(b) || r.phrase == null) return null;
   const base = `P${String.fromCharCode(65 + Math.min(n, 14))}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
   for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
   return null;
 }
+// A line with several pages ({FE}) is one voice file with a silence between the sentences: the longest silences in the lip data are the page breaks
+function voiceSegments(lip, pages) {
+  const runs = []; for (let i = 0; i < lip.length;) { let j = i; while (j < lip.length && lip[j] === 0) j++; if (j - i >= 6 && i > 0 && j < lip.length) runs.push([i, j]); i = Math.max(j, i + 1); }
+  const cuts = runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, pages - 1).sort((a, b) => a[0] - b[0]);
+  if (cuts.length < pages - 1) return null;
+  const segs = []; let a = 0; for (const [s0, e0] of cuts) { segs.push([a, s0]); a = e0; } segs.push([a, null]); return segs;   // [first step, step where it stops]
+}
+function playSegment(k) {
+  if (!voice) return; const seg = voice.segs?.[k]; clearInterval(voiceWatch);
+  const t0 = seg ? seg[0] * 0.04 : 0; voice.audio.currentTime = t0; voice.stop = seg && seg[1] != null ? seg[1] * 0.04 + 0.1 : null;
+  voice.audio.play().catch(() => {});
+  if (voice.stop != null) voiceWatch = setInterval(() => { if (!voice || voice.audio.currentTime >= voice.stop) { try { voice?.audio.pause(); } catch {} clearInterval(voiceWatch); } }, 25);
+}
 function startVoice(w, r) {
   stopVoice(); const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
-  const audio = new Audio(fresh(`assets/voice/${name}.wav`)); voice = { audio, lip: LIPS[name] || [], name };
-  audio.play().catch(() => {});
+  const audio = new Audio(fresh(`assets/voice/${name}.wav`)), pages = (r.text || '').split('{FE}').length, lip = LIPS[name] || [];
+  voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(lip, pages) : null }; playSegment(0);
 }
 
 // ---------- dialogue close-ups (the talking heads, seg000:9197-9c25; data from tools/heads.py) ----------
@@ -279,7 +293,7 @@ function talk(w, topic) {
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
   // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
-  if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; persist(); return render(); }
+  if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
@@ -287,7 +301,7 @@ function talk(w, topic) {
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
-    startVoice(w, r);
+    V.conv.pageNo = 0; startVoice(w, r);
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
@@ -306,7 +320,7 @@ function what(w) {
   if (!r) { V.msg = `${w.name} has said nothing yet.`; return render(); }
   const pages = (r.text || '').split('{FE}'); V.conv.pages = pages.slice(1);
   V.msg = `${w.name}: ${fmtText(pages[0], g.st, placeNames(), ctx())}`;
-  startVoice(w, r); V.talkUntil = Date.now() + 60 * V.msg.length; persist(); render();
+  V.conv.pageNo = 0; startVoice(w, r); V.talkUntil = Date.now() + 60 * V.msg.length; persist(); render();
 }
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];

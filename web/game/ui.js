@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, pageCurl } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -481,7 +481,7 @@ async function render() {
   } else if (V.kind === 'book') {   // the book: the DUNE title picture; a topic shows the lines heard on it, one per page
     sc.className = 'room'; V.topic ??= 0; V.page ??= 0;
     const list = bookLines(g.dlg, g.extra.bookOrder, g.st).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
-    const topics = [226, 228, 229, 230], turn = d => { V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); };
+    const topics = [226, 228, 229, 230], turn = d => { if (V.turning) return; V.turning = true; const seq = d > 0 ? [10, 11] : [11, 10], cur = sc.querySelector('canvas.pic'); let i = 0; const step = () => { sc.querySelector('canvas.curl')?.remove(); if (i < 2) { const c = pageCurl(seq[i++], panelPal()); c.classList.add('curl'); sc.append(c); setTimeout(step, 180); } else { V.turning = false; V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); } }; step(); };
     if (V.topic && l) {
       const intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(q => fmtText(q, g.st, placeNames(), ctx())).join('\n');   // the speaker's intro and the line form one text
       await loadBookArt(); sc.append(drawBookPage(body, l.who >= 12 ? 0 : l.who, pg + 1, crt));

@@ -132,3 +132,6 @@ export function drawBookPage(text, who, page, crt) {
   const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 4, col); px += 6; }
   return cv;
 }
+
+/** The page being turned (seg000:b1af): ICONES sprite 10 or 11 (31x29) drawn at (158, 27) of the picture; forward shows 10 then 11, back 11 then 10, 10 ticks each. */
+export function pageCurl(k, pal) { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; put(cv.getContext('2d'), k, 158, 27, pal); return cv; }

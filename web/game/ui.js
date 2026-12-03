@@ -75,7 +75,7 @@ function restore() {
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)
 function p3Swap(el) {
-  const put = src => { if (!el.isConnected) return; const cv = crtCanvas(src); cv.className = 'p3c'; cv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(cv); };
+  const put = src => { if (!el.isConnected) return; const cv = crtCanvas(src); cv.className = el.classList.contains('pic') ? 'p3c pic' : 'p3c'; cv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(cv); };
   if (el.tagName === 'CANVAS') put(el); else if (el.complete && el.naturalWidth) put(el); else el.addEventListener('load', () => put(el), { once: true });
 }
 
@@ -239,10 +239,13 @@ async function render() {
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
     if (vi === 0) {
       let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
+      // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
+      // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
+      const orn = h('canvas', { class: 'pic', width: 320, height: 152 }), octx = orn.getContext('2d');
       for (let n = 0; n < Math.min(s.inv.ornithopters, 4); n++, x += 70, y += 10)
         for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2, 4, 50], [8, -81, -3]]) { const o = ORNY[i];   // the sheet has no palette: drawn with the scene's time-of-day palette like the landscape
-          const cv = await spriteCanvas('ORNY_' + String(i).padStart(3, '0'), o.w, o.h);
-          cv.setAttribute('style', `position:absolute;inset:auto;left:${(x + dx) / 320 * 100}%;top:${(y + dy) / 152 * 100}%;width:${o.w / 320 * 100}%;height:${o.h / 152 * 100}%;object-fit:fill;image-rendering:pixelated`); sc.append(cv); }
+          octx.drawImage(await spriteCanvas('ORNY_' + String(i).padStart(3, '0'), o.w, o.h), x + dx, y + dy); }
+      sc.append(orn);
     }
     if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));

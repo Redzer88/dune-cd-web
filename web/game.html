@@ -27,6 +27,7 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 /* the DOSBox shader softens the picture (mostly sideways), so the CRT look scales smoothly instead of in hard pixel blocks */
 #scene canvas.p3c{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto;object-fit:fill}
 #scene.room canvas.p3c{height:131.58%}
+#scene.room canvas.p3c.pic{height:100%}   /* 320x152 pictures (sky, ornithopter) are already the game view's height */
 #scene .scan{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 55%,rgba(0,0,0,.28) 55%);background-size:100% calc(100% / 152);z-index:1}
 #scene .cap,#scene .tag,#scene .tip{z-index:2}
 #scene .cap{position:absolute;left:12px;bottom:10px;right:12px;background:#000b;padding:8px 12px;border-radius:4px;font-size:15px}

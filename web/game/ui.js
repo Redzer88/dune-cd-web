@@ -83,7 +83,7 @@ function p3Swap(el) {
 const skyPhase = () => SKY.table[g.hour] - 8 + 4 * ((g.day - 1) & 7);
 async function skyCanvas(name) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
-  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin')).arrayBuffer());
+  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin', { cache: 'no-cache' })).arrayBuffer());
   const pal = SKY.palettes[skyPhase()], img = new ImageData(320, 152);
   for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
   cv.getContext('2d').putImageData(img, 0, 0); return cv;
@@ -91,7 +91,7 @@ async function skyCanvas(name) {
 // an indexed sprite (0 = transparent) with the current time-of-day palette
 async function spriteCanvas(name, sw, sh) {
   const cv = h('canvas', { class: 'pic', width: sw, height: sh });
-  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin')).arrayBuffer());
+  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin', { cache: 'no-cache' })).arrayBuffer());
   const pal = SKY.palettes[skyPhase()], img = new ImageData(sw, sh);
   for (let i = 0; i < px.length; i++) { if (!px[i]) continue; const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
   cv.getContext('2d').putImageData(img, 0, 0); return cv;

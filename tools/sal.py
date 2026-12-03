@@ -18,6 +18,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
+FILL_GAPS = os.environ.get('SAL_FILL', '0') == '1'   # cosmetic gap filling, see fill_gaps; SAL_FILL=0 gives the game's own pixels
+
+
 def parse(d):
     """Return list of rooms; each {'markers': n, 'items': [...]}."""
     cnt = struct.unpack_from("<H", d, 0)[0] // 2
@@ -103,6 +106,31 @@ def _poly(fb, it, W=320, H=200, gradient=False, mask=None, noise=True):
                     fb[y * W + x] = col
                 if mask is not None:
                     mask[y * W + x] = 1
+
+
+def fill_gaps(sp, maxgap=2, tol=4):
+    """Cosmetic choice (the game leaves these gaps): in a 4bpp sprite a transparent run of at most `maxgap` pixels with coloured pixels
+    of nearly the same colour index (within `tol`) on both sides, or one pixel with such pixels above and below, takes the colour of the
+    pixel on its left (or above). Computed from the original, so lines do not grow."""
+    if sp is None or sp[4] is None: return sp
+    w, h, po, px, mask = sp
+    px2, mask2 = bytearray(px), bytearray(mask)
+    for y in range(h):
+        x = 0
+        while x < w:
+            if mask[y * w + x] or x == 0:
+                x += 1; continue
+            x1 = x
+            while x1 < w and not mask[y * w + x1]: x1 += 1
+            if x1 < w and x1 - x <= maxgap and mask[y * w + x - 1] and abs(px[y * w + x - 1] - px[y * w + x1]) <= tol:
+                for xx in range(x, x1): px2[y * w + xx] = px[y * w + x - 1]; mask2[y * w + xx] = 1
+            x = x1 + 1
+    for y in range(1, h - 1):
+        for x in range(w):
+            i = y * w + x
+            if not mask[i] and not mask2[i] and mask[i - w] and mask[i + w] and abs(px[i - w] - px[i + w]) <= tol:
+                px2[i] = px[i - w]; mask2[i] = 1
+    return (w, h, po, bytes(px2), bytes(mask2))
 
 
 def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gradient=True, mask_out=None):
@@ -207,7 +235,7 @@ def main(raw_dir, unp_dir, out_dir):
             with open(os.path.join(unp_dir, name + ".unp"), "rb") as f:
                 d = f.read()
             pal, st = img.parse_palette(d)
-            cache[name] = (pal, img.parse_sheet(d, st))
+            cache[name] = (pal, [fill_gaps(sp) if FILL_GAPS else sp for sp in img.parse_sheet(d, st)])
         return cache[name]
 
     meta = {}

@@ -528,6 +528,7 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null;
   if (V.kind === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
+  if (V.kind === 'book') sheet = 'BOOK';   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];

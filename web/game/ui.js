@@ -622,6 +622,9 @@ const FRESK_PAL = (() => { const P = []; [[36, [222, 12, 0], [242, 52, 8], [230,
   [52, [0, 52, 129], [0, 68, 141], [0, 40, 117], [0, 28, 105], [0, 24, 97], [0, 16, 89], [0, 12, 80], [0, 4, 72], [0, 4, 64], [0, 0, 56], [0, 0, 52], [0, 85, 157]],
   [240, [20, 36, 64], [32, 52, 72], [40, 64, 85], [52, 76, 97], [60, 89, 113], [72, 101, 125], [85, 117, 141], [101, 129, 153], [113, 145, 165], [129, 161, 178], [145, 174, 194], [161, 190, 210], [182, 206, 222], [198, 222, 238], [222, 242, 255]]]
   .forEach(([at, ...cs]) => cs.forEach((c, k) => { P[at + k] = c; })); return P; })();
+// the Globe screen's tone: fitted per channel on the real capture (cell averages, the planet left out) against our background and side panels
+const GLOBE_TONE = [[.882, .6], [.882, -1.5], [.99, -2]], globeTone = c => c.map((v, k) => Math.max(0, Math.min(255, Math.round(v * GLOBE_TONE[k][0] + GLOBE_TONE[k][1]))));
+function toneCanvas(x) { const im = x.getImageData(0, 0, 320, 152), d = im.data; for (let i = 0; i < d.length; i += 4) { const c = globeTone([d[i], d[i + 1], d[i + 2]]); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } x.putImageData(im, 0, 0); }
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
 let globeTimer = null, globePix = null, globePixTilt = null;
 const s8 = b => b > 127 ? b - 256 : b;
@@ -682,6 +685,7 @@ async function renderGlobe(sc) {
   x.fillStyle = 'rgb(14,20,46)'; x.fillRect(0, 0, 320, 152);
   if (gl.results) { x.drawImage(a, -98, 0); x.drawImage(b, 312, 0); await drawResults(x); }   // the side panels slid out to the edges (seg000:b8f3), then the texts and the legend
   else { x.drawImage(a, 0, 0); x.drawImage(b, 214, 0); }
+  toneCanvas(x);   // the background, panels and texts in the real screen's tone (the planet is drawn after, in its own fitted colours)
   drawSphere(x, gl);
   if (gl.results) growBars(x, cv);
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
@@ -711,6 +715,7 @@ async function renderGlobe(sc) {
 }
 // ---------- the results screen (SEE RESULTS on the Globe screen: seg000:be1d results_draw_text_and_icones, bed7 the figures, be57 the bars) ----------
 const fpal = (i, k = 1) => { const c = FRESK_PAL[i]; return `rgb(${Math.round(c[0] * .88 * k)},${Math.round(c[1] * .8 * k)},${Math.round(c[2] * .74 * k)})`; };
+const tfpal = i => { const c = FRESK_PAL[i]; return `rgb(${globeTone([c[0] * .88, c[1] * .8, c[2] * .74]).join(',')})`; };   // drawn after the tone pass
 const lastDigit = t => { for (let j = t.length - 1; j >= 0; j--) if (t[j] >= '0' && t[j] <= '9') return j; return -1; };
 function put3(t, v) {   // string_replace_number_ending_at_es_si: three places ending at the template's last digit, leading zeros blank
   const j = lastDigit(t); v = Math.min(999, v); const H = Math.floor(v / 100), T = Math.floor(v / 10) % 10, U = v % 10;
@@ -747,14 +752,14 @@ async function drawResults(x) {
    [COMMAND1[174], 35, 125, 37], [COMMAND1[175], 35, 139, 63]].forEach(([t, px, py, c]) => smallText(x, t, px, py, fpal(c)));
 }
 function barSprite(x, k, px, py) {   // ICONES 0x37 / 0x38 (the blue and red slabs, 12x4) and 0x39 (12x12 of background colour, wiping above the bar)
-  const b = barBins[k], w = 12; for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; x.fillStyle = v === 240 ? 'rgb(14,20,46)' : fpal(v); x.fillRect(px + i % w, py + Math.floor(i / w), 1, 1); }
+  const b = barBins[k], w = 12; for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; x.fillStyle = v === 240 ? `rgb(${globeTone([14, 20, 46]).join(',')})` : tfpal(v); x.fillRect(px + i % w, py + Math.floor(i / w), 1, 1); }
 }
 function growBars(x, cv) {   // one step a frame for each bar toward its figure (capped at 30), then the trend mark above it (seg000:be57)
   const at = [[26, 62], [54, 62], [252, 54], [280, 54], [252, 125], [280, 125]], cur = [0, 0, 0, 0, 0, 0], want = resultsBars.slice();
   const tm = setInterval(() => { if (!cv.isConnected) return clearInterval(tm); let busy = false;
     for (let k = 0; k < 6; k++) { if (cur[k] === want[k]) continue; busy = true; cur[k] += cur[k] < want[k] ? 1 : -1;
       const hgt = Math.min(30, cur[k]), [dx, by] = at[k], y = by - hgt; barSprite(x, 55 + (k & 1), dx, y); barSprite(x, 57, dx, y - 10);
-      if (cur[k] === want[k]) { const m = g.st[0x116a + k]; if (m) smallText(x, String.fromCharCode(m), dx + 4, y - 10, fpal(k & 1 ? 37 : 63)); } }
+      if (cur[k] === want[k]) { const m = g.st[0x116a + k]; if (m) smallText(x, String.fromCharCode(m), dx + 4, y - 10, tfpal(k & 1 ? 37 : 63)); } }
     if (!busy) clearInterval(tm); }, 50);
 }
 let globeCur = null;
@@ -831,7 +836,7 @@ function origPanel(cmds0) {
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
-  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' || V.kind === 'flight' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
   const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? 6 : 0, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };

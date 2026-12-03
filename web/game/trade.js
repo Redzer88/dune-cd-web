@@ -88,6 +88,6 @@ export function loadOldestBill(g) {
 export function billAnswer(g, which) { g.st[0x9f] = which; }
 export function billSettle(g) {
   const st = g.st, which = st[0x9f], v = w16(st, 0x10b4);
-  if (which === 1) { const amt = w16(st, v + 0xe); put16(st, v + 0xe, 0); st[0x22] = (st[0x22] - 1) & 255; put16(st, 0xa0, Math.max(0, w16(st, 0xa0) - amt)); put16(st, 0x1172, w16(st, 0x1172) + amt); }
+  if (which === 1) { const amt = w16(st, v + 0xe); put16(st, v + 0xe, 0); st[v + 2] &= 0x9f; st[0x22] = (st[0x22] - 1) & 255; put16(st, 0xa0, Math.max(0, w16(st, 0xa0) - amt)); put16(st, 0x1172, w16(st, 0x1172) + amt); }
   else if (which === 2 || which === 3) st[v + 2] = (st[v + 2] & 0x9f) | (which === 2 ? 0x40 : 0x20);
 }

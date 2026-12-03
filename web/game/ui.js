@@ -404,9 +404,10 @@ async function render() {
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
-    const desert = !!V.desert, vs = desert ? SKYPICS : views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
+    const desert = !!V.desert, vs = desert ? views(s).slice(1) : views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
     sc.append(await skyCanvas(pic));
-    const cuW = at && village(s) && headWho() && V.conv.n === 13 ? { id: 13, name: 'Smuggler' } : null;   // a close-up replaces the view while he talks
+    // a close-up replaces the view while the smuggler or a companion talks
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
@@ -433,6 +434,7 @@ async function render() {
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
       else cmds.splice(2, 0, ['Smuggler', () => talk(SMUG)]);
     }
+    if (partner && partner.id !== 13) cmds = convCmds(partner);   // talking to a companion outside
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
@@ -523,10 +525,11 @@ function origPanel(cmds0) {
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis || night, key: 1 };   // dimmed at night (the real panel shows it dim in the purple night)
-      if (it.raw === 'Wait one hour') return { label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
+      if (it.raw === 'Wait one hour') return { raw: 'Wait one hour', label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
       return { ...it, key: it.raw === 'Smuggler' ? 3 : 5 };
     });
+    if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
@@ -538,7 +541,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

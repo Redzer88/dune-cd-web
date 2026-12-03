@@ -9,6 +9,8 @@ const FONT = new Uint8Array(await (await fetch('assets/font/DNCHAR.BIN')).arrayB
 const sprites = {};
 for (let k = 0; k < P.sizes.length; k++) if (P.sizes[k]) sprites[k] = new Uint8Array(await (await fetch(asset(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
 
+// sun x, y, moon x, y (screen coordinates; 0 = not drawn) for each of the 16 times of day (seg000:1a34 ui_draw_date_and_time_indicator, table at DS:1E7E)
+const SUNMOON = [[6, 187, 25, 186], [6, 186, 26, 188], [6, 185, 0, 0], [7, 183, 0, 0], [9, 182, 0, 0], [10, 181, 0, 0], [13, 181, 0, 0], [16, 181, 0, 0], [18, 182, 0, 0], [20, 183, 0, 0], [20, 185, 0, 0], [20, 186, 8, 188], [20, 187, 9, 186], [0, 0, 12, 183], [0, 0, 17, 182], [0, 0, 23, 183]];
 const TOP = 16;   // rows above the panel that the ornament may use
 export const PANELDATA = P;
 export const PANEL = { w: 320, h: 48 + TOP, top: TOP };
@@ -61,11 +63,13 @@ export function drawPanel(cv, o) {
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
   (o.icons || []).forEach((ic, i) => { const px = 34 + i * 25; put(x, ic == null ? 64 : 65 + ic, px, y0 + 29, ic == null ? th : P.pers, ic == null ? 239 : 0); });
   // the dial and the day
-  const d = String(o.day ?? ''); text(x, d, 5 + 15 - Math.floor(width(d) / 2), y0 + 37, rgb(th[15]));
+  const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
   if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
-  if (!o.night) put(x, 74, 9, y0 + 27, th);                                                          // the sun in the dial (the moon phases are not drawn yet)
+  { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
+    const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
+  { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir]) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
   const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);

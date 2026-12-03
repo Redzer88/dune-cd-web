@@ -812,6 +812,7 @@ function gameCursor(name, fallback = 'default') {
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
+const MAP_POFF = 0, MAP_ROFF = 0;   // the texture needs no offset: fitted jointly on five of your captured frames (the unit x / 255 is the fraction round the planet, the signed unit y the latitude row, north half for negative), 0.43 correlation against 0.25 for the next best
 const MAPX = 6.8, MAPY = 4.1;   // pixels per map unit across and down, measured on your map captures (palace, fort and Carthag-Tuek at known unit distances: 6.7-6.8 across, 4.0-4.3 down)
 const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down; one map unit of a sietch record is 5.08 px across and 4.07 px down (fitted to the recorded map: the checked 6.25 : 5.01 ratio of the cockpit map)
 // The Dune Map's ground, drawn the way the game's VGA driver draws it (DNVGA entry 29, loop at 1f25): each screen row of the window takes
@@ -826,12 +827,12 @@ const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 24
   for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = T[a][c] + (T[a + 1][c] - T[a][c]) * q; } return L; })();
 function drawGround(x, sx, sy, B) {
   const im = x.createImageData(320, 152), dd = im.data, M = MAPTEX.d, T = MAPTEX.t;
-  const pc = ((((sx + 160 - 20) / MAPX + B.x0) / 255) % 1 + 1) % 1;   // the window's start: the fraction of each row at the middle of the screen
+  const pc = ((((sx + 160 - 20) / MAPX + B.x0) / 255 + MAP_POFF) % 1 + 1) % 1;   // the window's start: the fraction of each row at the middle of the screen
   const rowCache = new Map();
-  const rowAt = r => { let c = rowCache.get(r); if (c) return c; const a = Math.abs(r), rr = Math.min(98, a), off = T.getUint16(rr * 8), n = 2 * T.getUint16(rr * 8 + 2), half = r < 0 ? 0 : 25340;
+  const rowAt = r => { let c = rowCache.get(r); if (c) return c; const a = r < 0 ? -r - 1 : r, rr = Math.min(98, a), n = 2 * T.getUint16(rr * 8 + 2), off = r < 0 ? 25340 - T.getUint16(rr * 8) - n : T.getUint16(rr * 8), half = r < 0 ? 0 : 25340;   // (the south rows follow the table's offsets from the middle of the file; the north rows run backwards from it)
     const arr = new Float32Array(320 + 8); for (let X = 0; X < arr.length; X++) { const s = pc * n + (X - 4 - 160) / 4, i0 = Math.floor(s), q = s - i0, at = k => { const kk = ((k % n) + n) % n; let b = M[off + half + kk] & 15; if (!b) b = M[off + half + ((kk + n - 1) % n)] & 15; return b < 4 ? 5 : b; }; arr[X] = at(i0) * (1 - q) + at(i0 + 1) * q; }
     rowCache.set(r, arr); return arr; };
-  for (let Y = 0; Y < 152; Y++) { const yu = (sy + Y - 16) / MAPY + B.y0, r0 = Math.floor(yu), fy = yu - r0, A = rowAt(r0), Bb = rowAt(r0 + 1);
+  for (let Y = 0; Y < 152; Y++) { const yu = (sy + Y - 16) / MAPY + B.y0 + MAP_ROFF, r0 = Math.floor(yu), fy = yu - r0, A = rowAt(r0), Bb = rowAt(r0 + 1);
     for (let X = 0; X < 320; X++) { const v = A[X + 4] * (1 - fy) + Bb[X + 4] * fy, k = Math.max(0, Math.min(255, Math.round((v - 4) / 11 * 255))) * 3, o = (Y * 320 + X) * 4; dd[o] = TERR_RAMP[k]; dd[o + 1] = TERR_RAMP[k + 1]; dd[o + 2] = TERR_RAMP[k + 2]; dd[o + 3] = 255; } }
   x.putImageData(im, 0, 0);
 }

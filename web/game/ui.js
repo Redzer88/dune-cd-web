@@ -769,7 +769,7 @@ const BOUNDS = () => { const S = g.sietches; return { x0: Math.min(...S.map(s =>
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
-const WORLD = { w: 1194, h: 420 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down (each texel of the globe texture is 3x3 pixels)
+const WORLD = { w: 1417, h: 700 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down; one map unit of a sietch record is 5.08 px across and 4.07 px down (fitted to the recorded map: the checked 6.25 : 5.01 ratio of the cockpit map)
 async function groundCanvas() {
   if (groundCv) return groundCv;
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
@@ -777,7 +777,7 @@ async function groundCanvas() {
   // the map screen's own palette (ONMAP entries 20-31, yellow to dark purple); the texture holds the entry minus 16 in its low four bits
   const TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
   const ramp = v => TERR[(v & 15) - 4] || [250, 230, 109];   // the high bits (0x20, 0x30) are flags on the same colour
-  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.min(98, Math.abs(Math.floor(Y / 3) - 70)), off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
+  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.min(98, Math.abs(Math.floor(Y / 3) - 116)), off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
     for (let X = 0; X < WORLD.w; X++) { const pos = Math.min(w - 1, Math.floor(X * w / WORLD.w)), v = MAPTEX.d[off + 2 * pos] ?? 4, c = ramp(v), i = (Y * WORLD.w + X) * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255; } }
   x.putImageData(im, 0, 0); return groundCv = cv;
 }
@@ -786,10 +786,23 @@ function boxAt(x, X, Y, W, H, fill, edge) { x.fillStyle = edge; x.fillRect(X, Y,
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, krys: 116, bulbs: 118, atomics: 119 };
 const EQIDX = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 };
+// A troop's figure shows what it is doing (seg000:6770-68ae, tables at DS:16b6, 179c, 18bf): walking in the direction it travels, otherwise its job's loop; standing when it has nothing to do.
+// Sprites are ONMAP numbers. Walking: row = job nibble >> 2, column = direction (north, east, south, west by the larger map difference), four frames each.
+const WALK = [[3, 7, 11, 15], [27, 31, 35, 39], [55, 59, 63, 67], [27, 31, 35, 39]];
+function troopFrames(t, dir) {
+  if (t.moving) return [0, 1, 2, 3].map(k => WALK[(t.nib >> 2) & 3][dir ?? 0] + k);
+  const n = t.nib, mining = g.miners().some(m => m.i === t.i), loop = (a, k = 4) => Array.from({ length: k }, (_, i) => a + i);
+  if (n === 0 || n === 3) { if (!mining) return [79];   // rallied but nothing to mine: stands still
+    const eq = t.flags & 0xc0; return eq === 0x80 ? loop(100) : eq === 0x40 ? [105, 104, 105, 106] : eq ? loop(108) : loop(19); }
+  if (n === 1) return loop(23); if (n === 2 || n === 4) return loop(43, 8); if (n === 5 || n === 7) return [49, 49, 48, 49, 49, 49, 48, 48]; if (n === 6) return [27, 39, 31, 35];
+  if (n === 8) return loop(71, 8); if (n === 9 || n === 10 || n === 11) return loop(75); if (n === 13) return [80, 92];
+  return [79];
+}
+const troopSprite = (t, dir) => { const f = troopFrames(t, dir); return f[Math.floor(Date.now() / 250) % f.length]; };
 const jobText = t => { const days = g.day - t.startDay; return `${JOBS[t.nib] ?? 'job ' + t.nib} ${days < 1 ? COMMAND1[111] : days === 1 ? COMMAND1[113] : 'for ' + days + ' days'}`; };
 async function renderMap(sc, flight = false) {
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
-  const B = BOUNDS(), WX = x => 20 + (x - B.x0) / (B.x1 - B.x0) * (WORLD.w - 40), WY = y => 16 + (y - B.y0) / (B.y1 - B.y0) * (WORLD.h - 32);
+  const B = BOUNDS(), WX = x => 20 + (x - B.x0) * 5.08, WY = y => 16 + (y - B.y0) * 4.07;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
   const X = x => WX(x) - mp.sx, Y = y => WY(y) - mp.sy;
@@ -802,14 +815,15 @@ async function renderMap(sc, flight = false) {
     const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
     if (hk.length && s.k !== me.k) await sprite(123, px, py + 2);
     await sprite(s.discovered ? 122 : 127, px, py);
-    trs.slice(0, 3).forEach((t, n) => { sprite(t.i === V.sel ? 13 : 12, px - 8 + n * 8, py + 11); });
+    for (const [n, t] of trs.slice(0, 3).entries()) await sprite(troopSprite(t), px - 8 + n * 8, py + 11);
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
   // troops on the move (the only Fremen seen walking): a figure on the line from the sietch they left to the one they are going to, by the days travelled
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest && q.at)) {
     const need = Math.max(1, Math.ceil(g.travelHours(q.at, q.dest) * 3 / 16)), f = Math.min(1, (g.extra.prospectDays[q.i] ?? 0) / need);
     const wx = q.at.x + (q.dest.x - q.at.x) * f, wy = q.at.y + (q.dest.y - q.at.y) * f, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
-    await sprite(Math.floor(Date.now() / 400) % 2 ? 13 : 12, px, py);
+    const ddx = (q.dest.x - q.at.x) * 5.08, ddy = (q.dest.y - q.at.y) * 4.07, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
+    await sprite(troopSprite(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
   // ---- the boxes ----

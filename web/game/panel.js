@@ -100,3 +100,33 @@ export function drawPlan(pal, counts, here, crt) {
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic';
   cv.getContext('2d').drawImage(src, 0, 0); return cv;
 }
+
+// The book page (seg000:b039): parchment tile (BOOK sprite 3) with the speaker's film strip, a drop cap (sprites 5-13 = A D E L O P S T U) beginning the text,
+// the text in the tall font justified between x 60 and 268 in lines 10 rows apart, an ornament (sprite 4) and the page number. Measured on a real capture.
+const bookImg = {};
+export async function loadBookArt() {
+  for (let k = 3; k <= 25; k++) if (!bookImg[k]) { const im = new Image(); im.src = asset(`assets/img/BOOK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); bookImg[k] = im; } catch {} }
+}
+const tall = (x, ch, px, py, col) => { const c = ch.charCodeAt(0) & 127; x.fillStyle = col; for (let r = 0; r < 9; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) x.fillRect(px + k, py + r, 1, 1); } };
+const tw = ch => FONT[ch.charCodeAt(0) & 127] || 4;
+const CAPS = 'ADELOPSTU';
+export function drawBookPage(text, who, page, crt) {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  const t = bookImg[3]; if (t) for (let yy = 0; yy < 152; yy += t.height) for (let xx = 0; xx < 320; xx += t.width) x.drawImage(t, xx, yy);
+  const strip = bookImg[14 + Math.min(11, who)]; if (strip) for (let k = 0; k < 3; k++) x.drawImage(strip, 7, 6 + 12 * k);
+  let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 30;
+  const lines = []; let cur = [], w = 0, first = true;
+  if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);
+  let lineStart = capK >= 0 ? left + 38 : left, avail = right - lineStart, line = []; const flush = (last) => { lines.push({ words: line, last, x: lineStart, avail }); line = []; w = 0; lineStart = left; avail = right - left; };
+  for (const wd of body.split(/\s+/).filter(Boolean)) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); }
+  if (line.length) flush(true);
+  const col = 'rgb(24,12,4)';
+  if (capK >= 0 && bookImg[5 + capK]) x.drawImage(bookImg[5 + capK], left, 14);
+  lines.forEach((ln, i) => {
+    const wl = ln.words.map(wd => [...wd].reduce((a, c) => a + tw(c), 0)), tot = wl.reduce((a, b) => a + b, 0), gap = !ln.last && ln.words.length > 1 ? (ln.avail - tot) / (ln.words.length - 1) : 5;
+    let px = ln.x; ln.words.forEach((wd, k) => { let cx = px; for (const c of wd) { tall(x, c, Math.round(cx), y0 + 10 * i, col); cx += tw(c); } px += wl[k] + gap; });
+  });
+  if (bookImg[4]) x.drawImage(bookImg[4], 147, 132);
+  const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 4, col); px += 6; }
+  return cv;
+}

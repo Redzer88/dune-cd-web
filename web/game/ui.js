@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -484,10 +484,7 @@ async function render() {
     const topics = [226, 228, 229, 230], turn = d => { V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); };
     if (V.topic && l) {
       const body = fmtText(l.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx());
-      sc.append(h('div', { style: 'position:absolute;inset:0;background:#d8c090;color:#3a2410;padding:7% 9%;font:italic 18px/1.35 Georgia,serif;overflow:hidden' },
-        h('div', { style: 'font-style:normal;font-size:14px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #3a241088;margin-bottom:10px' }, COMMAND1[258 + l.topic]),
-        h('div', { style: 'font-style:normal;font-weight:bold;margin-bottom:6px' }, COMMAND1[242 + l.who].trim()), body,
-        h('div', { style: 'position:absolute;right:9%;bottom:6%;font-style:normal;font-size:13px' }, `page ${pg + 1} of ${n}`)));
+      await loadBookArt(); sc.append(drawBookPage(body, l.who, pg + 1, crt));
     } else {
       sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));
       if (V.topic) sc.append(h('div', { class: 'cap' }, `${COMMAND1[258 + V.topic]}: nothing heard on this yet`));

@@ -138,6 +138,14 @@ def build_sky(src, out):
     odir = os.path.join(out, "sky")
     shutil.rmtree(odir, ignore_errors=True)
     skypal.main(os.path.join(src, "unpacked"), odir)
+    # Palette-less sprite sheets (the parked ornithopter) are drawn with the scene's time-of-day palette, so they are written as
+    # indexed pixels (0 = transparent) like the landscapes: sky/ORNY_<k>.bin, w*h bytes each
+    d = open(os.path.join(src, "unpacked", "ORNY.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    for k, sp in enumerate(img.parse_sheet(d, start) or []):
+        if sp is None: continue
+        w, h, po, px, mask = sp
+        open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
     return "sky/sky.json"
 
 

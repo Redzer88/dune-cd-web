@@ -88,6 +88,14 @@ async function skyCanvas(name) {
   for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
   cv.getContext('2d').putImageData(img, 0, 0); return cv;
 }
+// an indexed sprite (0 = transparent) with the current time-of-day palette
+async function spriteCanvas(name, sw, sh) {
+  const cv = h('canvas', { class: 'pic', width: sw, height: sh });
+  const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin')).arrayBuffer());
+  const pal = SKY.palettes[skyPhase()], img = new ImageData(sw, sh);
+  for (let i = 0; i < px.length; i++) { if (!px[i]) continue; const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
+  cv.getContext('2d').putImageData(img, 0, 0); return cv;
+}
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 // ---------- helpers ----------
@@ -232,8 +240,9 @@ async function render() {
     if (vi === 0) {
       let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
       for (let n = 0; n < Math.min(s.inv.ornithopters, 4); n++, x += 70, y += 10)
-        for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2, 4, 50], [8, -81, -3]]) { const o = ORNY[i];
-          sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:${(x + dx) / 320 * 100}%;top:${(y + dy) / 152 * 100}%;width:${o.w / 320 * 100}%;height:${o.h / 152 * 100}%;object-fit:fill;image-rendering:pixelated` })); }
+        for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2, 4, 50], [8, -81, -3]]) { const o = ORNY[i];   // the sheet has no palette: drawn with the scene's time-of-day palette like the landscape
+          const cv = await spriteCanvas('ORNY_' + String(i).padStart(3, '0'), o.w, o.h);
+          cv.setAttribute('style', `position:absolute;inset:auto;left:${(x + dx) / 320 * 100}%;top:${(y + dy) / 152 * 100}%;width:${o.w / 320 * 100}%;height:${o.h / 152 * 100}%;object-fit:fill;image-rendering:pixelated`); sc.append(cv); }
     }
     if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));

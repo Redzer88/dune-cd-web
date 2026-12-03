@@ -16,11 +16,12 @@ const root = document.getElementById('game');
 const M = await (await fetch('assets/manifest.json')).json();
 const SKY = await (await fetch('assets/' + M.sky)).json();
 const skyPix = {};
-const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE'), hark = M.rooms.find(r => r.name === 'HARK');
+const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE'), hark = M.rooms.find(r => r.name === 'HARK'), vilg = M.rooms.find(r => r.name === 'VILG');
 // The game's own rule (seg000:40ae, the room table at DS:13C4): a sietch's area is byte 8 of its record. 0x00-0x10 cave types,
 // 0x20 the palace, 0x21-0x27 Harkonnen villages ("Pyons"), 0x28-0x30 a sietch the Harkonnens hold (the game rewrites byte 8 to
 // 0x28 + (type & 7) when they take it, seg000:74c0, and back to the type when it is freed, seg000:6e3c).
 const held = s => s.k !== 0 && s.area >= 0x21;
+const village = s => s.k !== 0 && s.area >= 0x21 && s.area <= 0x27;   // the smuggler villages ("Pyons"): a landscape picture with the village room set's markers for the people
 const salOf = s => s.k === 0 ? palaceRooms : held(s) ? hark : siet, areaOf = s => s.k === 0 ? palaceTable() : ROOMS[s.area], firstRec = s => 2;   // from outside (record 1) the way in is record 2: the palace's equipment room, a sietch's first chamber
 // Palace rooms by record (dl), as named in docs/STATE.md and checked against the playthrough captures (record 1 = outside).
 const PALACE_NAMES = { 1: 'outside', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
@@ -253,7 +254,7 @@ async function render() {
   if (V.kind === 'outside') {
     const vs = views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi];
     sc.append(await skyCanvas(pic));
-    if (vi === 0 && held(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
+    if (vi === 0 && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
     if (vi === 0) {
@@ -267,6 +268,7 @@ async function render() {
       sc.append(orn);
     }
     if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
+    if (vi === 0 && village(s)) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);

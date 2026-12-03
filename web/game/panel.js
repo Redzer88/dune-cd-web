@@ -89,7 +89,15 @@ export function drawPanel(cv, o) {
         const base = ch === 'm' ? [0, 0, 0] : ch === 'n' ? navy(i, j) : MAP_PAL[ch.charCodeAt(0) - 97], capt = inBox && EAGLE[ch];   // (the eagle is a deep red in the capture: its measured colours are used as they are)
         const p = (capt || base).map((v, k) => capt ? Math.max(0, Math.min(255, Math.round((v - [8, 8, 13][k]) / [1.14, 1.11, 1.04][k]))) : Math.max(0, Math.min(255, Math.round((v * [.83, .757, .71][k] - [8, 8, 13][k]) / [1.14, 1.11, 1.04][k]))));   // the capture's colours (the shader dims the palette), put through the inverse of the map panel filter
         x.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; x.fillRect(G.x + i, y0 + G.y - 152 + j, 1, 1); } }); };
-    grid(MAP_PLANET, () => [0, 0, 0]); x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33); grid(MAP_COMPASS, (i, j) => (i > 12 && i < 32 && j > 9 && j < 22) ? [60, 18, 8] : [16, 26, 56]); }
+    grid(MAP_PLANET, () => [0, 0, 0]);
+    if (o.globe) {   // the Globe screen: the compass arrows sit round the planet (left), the red eagle on it, and the compass window holds just the yellow rectangle (it puts the globe back in the middle)
+      const cap = base => base.map((v, k) => Math.max(0, Math.min(255, Math.round((v * [.83, .757, .71][k] - [8, 8, 13][k]) / [1.14, 1.11, 1.04][k]))));
+      MAP_COMPASS.rows.forEach((row, j) => { if (j < 10 || j > 21) return; for (let i = 13; i < 32; i++) { const ch = row[i]; if (!'hik'.includes(ch)) continue; const e = { h: [203, 64, 37], i: [172, 55, 32], k: [150, 42, 26] }[ch]; const c = e.map((v, k) => Math.max(0, Math.min(255, Math.round((v - [8, 8, 13][k]) / [1.14, 1.11, 1.04][k])))); x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(MAP_COMPASS.x + i - 229, y0 + MAP_COMPASS.y + j - 152 + 1, 1, 1); } });
+      for (const [k, ax, ay] of [[29, 39, 9], [30, 55, 18], [31, 39, 33], [32, 23, 18]]) put(x, k, ax, y0 + ay, th);
+      x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33);
+      const box = (gx, gy, w, h, col) => { const c = cap(col); x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(gx, y0 + gy - 152, w, h); };
+      box(266, 171, 19, 13, MAP_PAL[1]); box(266, 171, 19, 2, MAP_PAL[4]); box(266, 182, 19, 2, MAP_PAL[3]); box(266, 171, 1, 13, MAP_PAL[5]); box(284, 171, 1, 13, MAP_PAL[3]);
+    } else { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33); grid(MAP_COMPASS, (i, j) => (i > 12 && i < 32 && j > 9 && j < 22) ? [60, 18, 8] : [16, 26, 56]); } }
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9 && o.left !== 6) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
     const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;

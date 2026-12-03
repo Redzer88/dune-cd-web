@@ -598,16 +598,44 @@ async function render() {
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
-  else if (V.kind === 'globe') {
-    const men = g.menTotals();
-    sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, `${g.day}th day on Dune`), h('div', { class: 'stat' }, h('span', { class: 'r' }, 'ATREIDES'), h('span', { class: 'bl' }, 'HARKONNENS')),
-      h('div', { class: 'stat' }, h('span', {}, `spice production ${g.production()}`), h('span', {}, `${fmt(g.harkSpice / 10)}`)),
-      h('div', { class: 'stat' }, h('span', {}, `men ${fmt(men.atreides)}`), h('span', {}, fmt(men.harkonnen))),
-      h('div', { class: 'stat' }, h('span', {}, `charisma ${g.charisma >> 1}`), h('span', {}, `story phase ${g.phase}`)),
-      h('p', { class: 'dim' }, 'Red = Atreides, blue = Harkonnens (as in the game). Production here uses the game\'s own yield formula; the stock is in kg.')));
-    cmds = [['Exit globe', () => go('outside')], ['Save game', () => { persist(); V.msg = 'Saved in this browser.'; render(); }], ['Export save (JSON)', exportSave]];
-  }
+  else if (V.kind === 'globe') { return await renderGlobe(sc); }
   show(sc, cmds, info);
+}
+// ---------- the Globe screen (the planet turning between the Harkonnen and Atreides panels) ----------
+// FRESK sheet: 000 and 001 the two side panels (106 wide, at x 0 and 214), 002 the globe's frame; the globe is an orthographic sphere (centre 160, 79.4; radii 64 x 53.5 game pixels)
+// of the planet's surface (web/assets/globe/tex.bin: 360 x 180, rebuilt from captures of the real game by tools/globe_tex.py), turning about 1.7 degrees a second; the up and down arrows tilt it
+// north and south, the left and right arrows nudge the spin, and the yellow rectangle in the compass window puts it back in the middle.
+let GLOBETEX = null; const GLOBE_TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
+const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
+let globeTimer = null;
+function drawSphere(x, gl) {
+  const T = GLOBETEX, ph = gl.tilt * Math.PI / 180, sp = Math.sin(ph), cp = Math.cos(ph), cx = 160, cy = 79.4, rx = 64, ry = 53.5;
+  const im = x.getImageData(96, 22, 128, 114), d = im.data;   // the sphere's box: x 96..224, y 22..136
+  for (let yy = 0; yy < 114; yy++) for (let xx = 0; xx < 128; xx++) { const X = xx + 96, Y = yy + 22, u = (X + .5 - cx) / rx, v = -(Y + .5 - cy) / ry, q = 1 - u * u - v * v; if (q <= 0) continue;
+    const z = Math.sqrt(q), lat = Math.asin(Math.max(-1, Math.min(1, v * cp + z * sp))) * 180 / Math.PI, lon = Math.atan2(u, z * cp - v * sp) * 180 / Math.PI + gl.lam;
+    const t = T[Math.min(179, Math.max(0, Math.floor(lat + 90))) * 360 + ((Math.floor(lon) % 360) + 360) % 360], c = GLOBE_TERR[t] || GLOBE_TERR[1], o = (yy * 128 + xx) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+  x.putImageData(im, 96, 22);
+}
+async function renderGlobe(sc) {
+  sc.className = 'room'; const gl = V.gl ??= { lam: 0, tilt: 0, results: false, last: performance.now() };
+  if (!GLOBETEX) GLOBETEX = new Uint8Array(await (await fetch(fresh('assets/globe/tex.bin'))).arrayBuffer());
+  const [a, b] = await Promise.all([fresk(0), fresk(1)]);
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  x.fillStyle = 'rgb(14,20,46)'; x.fillRect(0, 0, 320, 152); x.drawImage(a, 0, 0); x.drawImage(b, 214, 0);
+  drawSphere(x, gl);
+  if (gl.results) { const men = g.menTotals(), L = [`${g.day}th day on Dune`, `Charisma ${g.charisma >> 1}`, `Spice production ${g.production()} · ${fmt(g.harkSpice / 10)}`, `Men ${fmt(men.atreides)} · ${fmt(men.harkonnen)}`]; boxAt(x, 60, 34, 200, 52, BLUEBOX, BLUEEDGE); L.forEach((ln, i) => tallText(x, ln, 68, 38 + i * 11, 'rgb(8,8,40)')); }
+  clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.lam = (gl.lam + (n - gl.last) / 1000 * 1.7) % 360; gl.last = n; drawSphere(x, gl); }, 120);
+  sc.append(cv);
+  cv.style.cursor = await globeCursor();
+  const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
+  const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
+    [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
+  show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the yellow rectangle puts it back in the middle.')));
+}
+let globeCur = null;
+async function globeCursor() {   // the blue arrow the pointer becomes over the globe (ICONES sprite 54)
+  if (!globeCur) { const im = new Image(); im.src = fresh('assets/img/ICONES_054.png'); try { await im.decode(); } catch {} const c = document.createElement('canvas'); c.width = im.width * 3; c.height = Math.round(im.height * 3.6); const t = c.getContext('2d'); t.imageSmoothingEnabled = false; t.drawImage(im, 0, 0, c.width, c.height); globeCur = `url(${c.toDataURL()}) 0 0, default`; }
+  return globeCur;
 }
 function go(kind) { V.plan = false; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
@@ -636,7 +664,7 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
   if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
-  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'flight') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
+  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
@@ -667,7 +695,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -675,10 +703,10 @@ function origPanel(cmds0) {
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
-  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'map' || V.kind === 'flight' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
-  if (V.kind === 'map' || V.kind === 'flight') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
+  if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' ? 6 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? 6 : 0, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -691,6 +719,9 @@ function origPanel(cmds0) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
+    if (V.kind === 'globe') { const gl = V.gl; const hit = (ax, ay) => x >= ax && x < ax + 11 && y >= ay && y < ay + 11;
+      if (hit(39, 9)) gl.tilt = Math.min(88, gl.tilt + 12); else if (hit(39, 33)) gl.tilt = Math.max(-88, gl.tilt - 12); else if (hit(23, 18)) gl.lam = (gl.lam + 350) % 360; else if (hit(55, 18)) gl.lam = (gl.lam + 10) % 360;
+      else if (x >= 266 && x < 285 && y >= 19 && y < 32) { gl.tilt = 0; gl.lam = 0; } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
     if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(0, null, 40); return; }   // the head goes fully down and stays down while the book is open   // the head dips while the book opens   // the book icon
@@ -707,19 +738,19 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { origUI = !origUI; try { localStorage.setItem('dune.origui', origUI ? '1' : '0'); } catch {} render(); }, title: 'The original control panel or plain buttons' }, origUI ? 'Original panel: on' : 'Original panel: off'),
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
   if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game
   const panel = orig ? h('div', { class: 'panel orig' }, h('div', { class: 'origwrap' }, orig), h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (V.kind === 'map' || V.kind === 'flight') sc.classList.add('mapscene');   // drawn in the capture's own colours: no CRT filter
+  if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') sc.classList.add('mapscene');   // drawn in the capture's own colours: no CRT filter
   else if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
   applyMusic();
-  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
+  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }
 
 // ---------- the Fremen chief ----------

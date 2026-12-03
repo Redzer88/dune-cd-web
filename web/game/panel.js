@@ -33,7 +33,7 @@ const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
  *  at (254, 11), centred in the window, and the arrows are placed round it; in rooms the solid ring (sprite 33) carries its own arrows at fixed places. */
 export function compassArrows(room) {
   return room ? { up: [269, 10], right: [283, 20], down: [269, 29], left: [254, 20] }
-              : { up: [269, 11], right: [283, 20], down: [269, 23], left: [254, 20] };   // from the real outdoor compass: the ring is centred in the window, the up arrow ends at its top edge, the down arrow starts just inside its lower half
+              : { up: [269, 11], right: [283, 20], down: [269, 29], left: [254, 20] };   // from the real outdoor compass: the ring is centred in the window, the up arrow ends at its top edge, the down arrow starts just inside its lower half
 }
 
 /** Draws the panel into a 320x64 canvas (48 rows of panel + 16 above for the ornament).

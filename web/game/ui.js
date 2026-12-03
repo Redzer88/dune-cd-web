@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, pageCurl } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -478,21 +478,24 @@ async function render() {
       sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
     } else V.plan = false;
     info = infoSietch(s);
-  } else if (V.kind === 'book') {   // the book: the DUNE title picture; a topic shows the lines heard on it, one per page
-    sc.className = 'room'; V.topic ??= 0; V.page ??= 0;
-    const list = bookLines(g.dlg, g.extra.bookOrder, g.st).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
-    const topics = [226, 228, 229, 230], turn = d => { if (V.turning) return; V.turning = true; const seq = d > 0 ? [10, 11] : [11, 10], cur = sc.querySelector('canvas.pic'); let i = 0; const step = () => { sc.querySelector('canvas.curl')?.remove(); if (i < 2) { const c = pageCurl(seq[i++], panelPal()); c.classList.add('curl'); sc.append(c); setTimeout(step, 180); } else { V.turning = false; V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); } }; step(); };
-    if (V.topic && l) {
-      const intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(q => fmtText(q, g.st, placeNames(), ctx())).join('\n');   // the speaker's intro and the line form one text
-      await loadBookArt(); sc.append(drawBookPage(body, l.who >= 12 ? 0 : l.who, pg + 1, crt));
-    } else {
-      sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));
-      if (V.topic) sc.append(h('div', { class: 'cap' }, `${COMMAND1[258 + V.topic]}: nothing heard on this yet`));
-    }
-    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.page = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.page = 0; render(); }]];
-    if (V.topic && pg > 0) cmds.push(['Left', () => turn(-1)]);
-    if (V.topic && pg < n - 1) cmds.push(['Right', () => turn(1)]);
-    info = h('div', { class: 'dim' }, 'The book: the lines you have heard, by topic. Arrows turn the page.');
+  } else if (V.kind === 'book') {   // the book: the cover, then the pages (story pages and lines heard), turned with the book or the arrows
+    sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
+    await loadBookArt();
+    const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n - 1);
+    const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); return c; };
+    const pageOf = async q => { if (q < 0) return cover(); const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
+      return drawBookPage(body, l.who >= 12 ? 0 : l.who, all.indexOf(l) + 1, crt, COMMAND1[258 + l.topic].trim()); };
+    sc.append(await pageOf(pos));
+    const topics = [226, 228, 229, 230];
+    const turn = async d => {
+      if (V.turning || !n) return; V.turning = true;
+      const to = d > 0 ? (pos + 1 >= n ? -1 : pos + 1) : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
+      const steps = [490, 400, 300, 200, 100, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
+      let i = 0; const step = () => { if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(step, 110); } else { V.turning = false; V.pos = to; render(); } }; step();
+    };
+    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
+    if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
+    info = h('div', { class: 'dim' }, 'The book: click its left or right half (or the arrows) to turn the page.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
     const mix = V.mix ??= { voice: true, subs: true };
     sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, 'Mixer Panel'), h('p', {}, `Voices: ${mix.voice ? 'on' : 'off'}`), h('p', {}, `Subtitles: ${mix.subs ? 'on' : 'off'}`), h('p', { class: 'dim' }, 'Music is not played in the previewer yet.')));

@@ -110,11 +110,11 @@ export async function loadBookArt() {
 const tall = (x, ch, px, py, col) => { const c = ch.charCodeAt(0) & 127; x.fillStyle = col; for (let r = 0; r < 9; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) x.fillRect(px + k, py + r, 1, 1); } };
 const tw = ch => FONT[ch.charCodeAt(0) & 127] || 4;
 const CAPS = 'ADELOPSTU';
-export function drawBookPage(text, who, page, crt) {
+export function drawBookPage(text, who, page, crt, title = '') {
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   const t = bookImg[3]; if (t) for (let yy = 0; yy < 152; yy += t.height) for (let xx = 0; xx < 320; xx += t.width) x.drawImage(t, xx, yy);
   const strip = bookImg[14 + Math.min(11, who)]; if (strip) for (let k = 0; k < 3; k++) x.drawImage(strip, 7, 6 + 12 * k);
-  let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 30;
+  let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 31;
   const lines = []; let cur = [], w = 0, first = true;
   if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);
   let capW = 38; if (capK >= 0 && bookImg[5 + capK]) { const im = bookImg[5 + capK], t = document.createElement('canvas'); t.width = im.width; t.height = im.height; const tc = t.getContext('2d'); tc.drawImage(im, 0, 0); const d = tc.getImageData(0, 0, im.width, im.height).data; capW = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) capW = Math.max(capW, (i >> 2) % im.width + 1); capW += 2; }   // the text starts just after the letter's drawn part
@@ -123,15 +123,28 @@ export function drawBookPage(text, who, page, crt) {
   paras.forEach((pw, pi) => { if (pi && line.length) flush(true); for (const wd of pw) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); } });
   if (line.length) flush(true);
   const col = 'rgb(24,12,4)';
-  if (capK >= 0 && bookImg[5 + capK]) x.drawImage(bookImg[5 + capK], left, 14);
+  if (capK >= 0 && bookImg[5 + capK]) { const im = bookImg[5 + capK], t = document.createElement('canvas'); t.width = im.width; t.height = im.height; const tc = t.getContext('2d'); tc.drawImage(im, 0, 0); const d = tc.getImageData(0, 0, im.width, im.height).data; let bot = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) bot = Math.max(bot, Math.floor((i >> 2) / im.width)); x.drawImage(im, left, y0 + 8 - bot); }   // the letter's lowest row sits on the first line's bottom row
   lines.forEach((ln, i) => {
     const wl = ln.words.map(wd => [...wd].reduce((a, c) => a + tw(c), 0)), tot = wl.reduce((a, b) => a + b, 0), gap = !ln.last && ln.words.length > 1 ? (ln.avail - tot) / (ln.words.length - 1) : 5;
     let px = ln.x; ln.words.forEach((wd, k) => { let cx = px; for (const c of wd) { tall(x, c, Math.round(cx), y0 + 10 * i, col); cx += tw(c); } px += wl[k] + gap; });
   });
   if (bookImg[4]) x.drawImage(bookImg[4], 147, 132);
+  if (title) { let tx = 303 - [...title].reduce((a, c) => a + tw(c), 0); for (const c of title) { tall(x, c, tx, 134, col); tx += tw(c); } }   // the topic, bottom right
   const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 4, col); px += 6; }
   return cv;
 }
 
 /** The page being turned (seg000:b1af): ICONES sprite 10 or 11 (31x29) drawn at (158, 27) of the picture; forward shows 10 then 11, back 11 then 10, 10 ticks each. */
 export function pageCurl(k, pal) { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; put(cv.getContext('2d'), k, 158, 27, pal); return cv; }
+
+/** One frame of the page peel (the original's page-turn transition): the page A being lifted from the bottom-right, B coming up under it, and A's back folded over
+ *  along the diagonal x + y = c (in screen shape, 320x182). c runs 502 (nothing lifted) to 0 (all lifted). Returns a 320x152 canvas. */
+export function peelFrame(A, B, c) {
+  const S = document.createElement('canvas'); S.width = 320; S.height = 182; const x = S.getContext('2d'); x.imageSmoothingEnabled = false;
+  x.drawImage(A, 0, 0, 320, 182);
+  x.save(); x.beginPath(); x.moveTo(c, 0); x.lineTo(320, 0); x.lineTo(320, 182); x.lineTo(0, 182); x.lineTo(0, c); x.closePath(); x.clip();   // the vacated side: x + y > c
+  x.beginPath(); x.rect(0, 0, 320, 182); x.clip(); x.drawImage(B, 0, 0, 320, 182); x.restore();
+  x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c); x.closePath(); x.clip();   // the flap: A mirrored across the fold, over the old page's side
+  x.setTransform(0, -1, -1, 0, c, c); x.globalAlpha = .75; x.drawImage(A, 0, 0, 320, 182); x.restore();
+  const o = document.createElement('canvas'); o.width = 320; o.height = 152; o.className = 'pic'; o.getContext('2d').drawImage(S, 0, 0, 320, 182, 0, 0, 320, 152); return o;
+}

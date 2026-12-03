@@ -490,8 +490,11 @@ async function render() {
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;
       const to = d > 0 ? (pos + 1 >= n ? -1 : pos + 1) : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
-      const steps = [490, 400, 300, 200, 100, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
-      let i = 0; const step = () => { if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(step, 110); } else { V.turning = false; V.pos = to; render(); } }; step();
+      const steps = [335, 250, 165, 80, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
+      const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
+      let i = 0, j = 0; const peel = () => { if (i === 0) { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {} }
+        if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(peel, 110); } else { V.turning = false; V.pos = to; render(); } };
+      const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
     cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
     if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
@@ -581,7 +584,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, dot: V.kind === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

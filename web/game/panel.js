@@ -46,7 +46,7 @@ export function drawPanel(cv, o) {
   const p3 = o.crt && P3_OK, src = document.createElement('canvas'); src.width = PANEL.w; src.height = PANEL.h;
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
   const th = o.pal || P.themes[o.theme] || P.themes.map, y0 = TOP;
-  put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, o.left ?? 0, 0, y0, th, 239, o.idx); put(x, 3, 228, y0, th, 239, o.idx);
+  put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, o.left ?? 0, 0, y0, th, 239, o.idx); if (o.curl) put(x, o.curl, 27, y0 + 6, th); put(x, 3, 228, y0, th, 239, o.idx);
   const L = Object.assign({ s14: [92, 1], s15: [126, -3], head: [150, -14], s27: null }, o.layout);   // positions found by matching five captures with the same panel over different scenery (error 96 -> 24)
   if (L.s14) put(x, 14, L.s14[0], y0 + L.s14[1], th);
   if (L.s27) put(x, 27, L.s27[0], y0 + L.s27[1], th);
@@ -144,7 +144,7 @@ export function peelFrame(A, B, c) {
   x.drawImage(A, 0, 0, 320, 182);
   x.save(); x.beginPath(); x.moveTo(c, 0); x.lineTo(320, 0); x.lineTo(320, 182); x.lineTo(0, 182); x.lineTo(0, c); x.closePath(); x.clip();   // the vacated side: x + y > c
   x.beginPath(); x.rect(0, 0, 320, 182); x.clip(); x.drawImage(B, 0, 0, 320, 182); x.restore();
-  x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c); x.closePath(); x.clip();   // the flap: A mirrored across the fold, over the old page's side
-  x.setTransform(0, -1, -1, 0, c, c); x.globalAlpha = .75; x.drawImage(A, 0, 0, 320, 182); x.restore();
+  x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c); x.closePath(); x.clip();   // the flap: A's back, mirrored across the fold, a grey wash with the text reversed
+  x.setTransform(0, -1, -1, 0, c, c); x.fillStyle = 'rgb(176,170,150)'; x.fillRect(0, 0, 320, 182); x.globalCompositeOperation = 'multiply'; x.globalAlpha = .55; x.drawImage(A, 0, 0, 320, 182); x.restore();
   const o = document.createElement('canvas'); o.width = 320; o.height = 152; o.className = 'pic'; o.getContext('2d').drawImage(S, 0, 0, 320, 182, 0, 0, 320, 152); return o;
 }

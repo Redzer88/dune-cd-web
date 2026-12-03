@@ -134,6 +134,10 @@ def build_rooms(src, out):
              "confirmed": [r["confirmed"] for r in meta[n]["rooms"]]} for n, f in res.items()]
 
 
+ORNY_FILL = False
+ORNI_PATCH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'orni_patch.json')))
+
+
 def fill_pinholes(data, w, h):
     """Cosmetic (a choice, the real game leaves these seams): a transparent pixel with coloured pixels on both sides, left and right
     or above and below, takes the colour of its left (or upper) neighbour. Applied once, from the original, so lines do not grow."""
@@ -159,7 +163,11 @@ def build_sky(src, out):
         if sp is None: continue
         w, h, po, px, mask = sp
         data = bytearray(px) if mask is None else bytearray(p if m else 0 for p, m in zip(px, mask))
-        open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(fill_pinholes(data, w, h))
+        # exact pixels: tested against the real capture, every fill policy was further from the game than none (fill_pinholes stays as an option)
+        # pixels the original draws inside the body but the nibble rule leaves transparent, read off the real capture
+        # (tools/orni_patch.json: sprite index -> [pixel index, palette index]; 228 pixels in the body, seating and wing)
+        for i, ci in ORNI_PATCH.get(str(k), []): data[i] = ci
+        open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(fill_pinholes(data, w, h) if ORNY_FILL else bytes(data))
     return "sky/sky.json"
 
 

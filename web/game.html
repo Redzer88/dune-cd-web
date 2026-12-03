@@ -24,7 +24,8 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
    browser colour-manages the page and DOSBox does not; real DOSBox shows no scanline pattern at this window size, so there is no overlay) */
 #scene.crt img,#scene.crt canvas.pic{filter:url(#crt)}
 #scene.crt.p3 img,#scene.crt.p3 canvas.pic{filter:none}
-#scene canvas.p3c{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:fill}
+/* the DOSBox shader softens the picture (mostly sideways), so the CRT look scales smoothly instead of in hard pixel blocks */
+#scene canvas.p3c{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto;object-fit:fill}
 #scene.room canvas.p3c{height:131.58%}
 #scene .scan{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 55%,rgba(0,0,0,.28) 55%);background-size:100% calc(100% / 152);z-index:1}
 #scene .cap,#scene .tag,#scene .tip{z-index:2}

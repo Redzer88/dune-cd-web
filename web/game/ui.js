@@ -300,12 +300,20 @@ function tradeAct(w, a, ev) {
   if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)
 }
 const answer = (w, fn) => { fn(g); V.conv.menu = null; V.conv.settle = w.id === 3; talk(w); };
+// "What?": the person says the last line again (the same voice, the mouth moving again), from its first page
+function what(w) {
+  const r = V.conv?.last;
+  if (!r) { V.msg = `${w.name} has said nothing yet.`; return render(); }
+  const pages = (r.text || '').split('{FE}'); V.conv.pages = pages.slice(1);
+  V.msg = `${w.name}: ${fmtText(pages[0], g.st, placeNames(), ctx())}`;
+  startVoice(w, r); V.talkUntil = Date.now() + 60 * V.msg.length; persist(); render();
+}
 function convCmds(w) {
-  const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames(), ctx())}` : `${w.name} has said nothing yet.`; render(); }];
+  const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
-    ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames(), ctx())}` : `${w.name} has said nothing yet.`; render(); }],
+    ['What?', () => what(w)],
     ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }]];
 }
 

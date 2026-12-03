@@ -959,6 +959,8 @@ const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoo
 // The Dune Map's ground, drawn the way the game's VGA driver draws it (DNVGA entry 29, loop at 1f25): each screen row of the window takes
 // consecutive bytes of one latitude row of MAP.HSQ (the low four bits are a height, 4-15; the row is 2 x its table width long and the window starts at the
 // scroll position's fraction of it), and both across and down the heights are blended linearly, four pixels to a sample, so the ground is smooth.
+let MAP2TEX = null;
+async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
@@ -1081,14 +1083,25 @@ async function renderMap(sc, flight = false) {
     if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
   // ---- the spice density window (170x108 frame, ONMAP 141) ----
   if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
-    const WX = 75, WY = 5, ix = 79, iy = 14, iw = 162, ih = 82, img = x.createImageData(iw, ih), lo = [60, 42, 20], hi = [196, 154, 34];
-    const bx = Bx => B.x0 + Bx / iw * (B.x1 - B.x0), by = By => B.y0 + By / ih * (B.y1 - B.y0);
-    for (let py = 0; py < ih; py++) for (let px = 0; px < iw; px++) { const wx = bx(px), wy = by(py); let best = null, bd = 1e9; for (const s of S) { const d = (s.x - wx) ** 2 + ((s.y - wy) * 1.25) ** 2; if (d < bd) { bd = d; best = s; } }
-      let c; if (!best.discovered) c = [30, 32, 36]; else if (best.prospected) { const v = Math.min(1, best.density / 160); c = lo.map((q, i) => q + (hi[i] - q) * v); } else c = [44, 46, 52]; const o = (py * iw + px) * 4; img.data.set([c[0], c[1], c[2], 255], o); }
-    x.putImageData(img, ix, iy); const fr = await onmap(141); x.drawImage(fr, WX, WY);
-    for (const s of S) { if (!s.discovered) continue; const px = ix + (s.x - B.x0) / (B.x1 - B.x0) * iw, py = iy + (s.y - B.y0) / (B.y1 - B.y0) * ih; x.fillStyle = s.k === me.k ? '#fff' : 'rgb(200,200,215)'; x.fillRect(Math.round(px) - 2, Math.round(py) - 2, 5, 4); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
-    tallText(x, COMMAND1[100], 84, 98, 'rgb(220,230,255)'); tallText(x, '-', 152, 98, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 160, 100); tallText(x, '+', 222, 98, 'rgb(220,230,255)');
-    x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([1, 2]); const R = reach(); x.strokeRect(ix + (me.x - R - B.x0) / (B.x1 - B.x0) * iw, iy + (me.y - R * .6 - B.y0) / (B.y1 - B.y0) * ih, 2 * R / (B.x1 - B.x0) * iw, 1.2 * R * .6 / (B.y1 - B.y0) * ih * 1); x.setLineDash([]);
+    // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
+    // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
+    // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
+    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 88, img = x.createImageData(iw, ih), M2 = await map2Tex();
+    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
+    const lut = Array.from({ length: 256 }, () => GREY70); for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75;
+    const cu = B.x0 + (mp.sx + 160 - 20) / MAPX, crow = Math.max(-43, Math.min(43, Math.round(B.y0 + (mp.sy + 76 - 16) / MAPY))), cxw = Math.round(cu * 256) & 0xffff;
+    const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
+    for (let wy = 0; wy < ih; wy++) { const r = crow - 43 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
+      const c0 = Math.floor(cxw * n / 65536) - 80;
+      for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
+        const id = M2[base + col]; if (!id) continue; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+    x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
+    const fr = await onmap(141); x.drawImage(fr, WX, WY);
+    const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 43 + (row - crow)];   // loc_0b647: the world to the window
+    for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.fillStyle = s.k === me.k ? '#fff' : 'rgb(200,200,215)'; x.fillRect(Math.round(px) - 2, Math.round(py) - 2, 5, 4); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
+    tallText(x, COMMAND1[100], 89, 112, 'rgb(220,230,255)'); tallText(x, '-', 164, 112, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 170, 114); tallText(x, '+', 233, 112, 'rgb(220,230,255)');   // positions read off the real capture
+    { const u0 = B.x0 + (mp.sx - 20) / MAPX, u1 = u0 + 320 / MAPX, r0 = B.y0 + (mp.sy - 16) / MAPY, r1 = r0 + 152 / MAPY, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
+      x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
   }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
     hot.style.cursor = gameCursor('hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor('hand'); });

@@ -7,6 +7,13 @@ import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
+let bookOverlay = null;
+/** The game's clips are 320x200 (960x600 here); the book keeps its panel, so a clip fills the scene like the pages do: the picture's 152 rows, the 200-row frame's lower part hidden behind the panel. */
+function playFull(src, sc, { sound = true, onEnd } = {}) {
+  bookOverlay?.remove();
+  const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
+  const end = () => { v.pause(); v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
+}
 let bookMusic = null;   // the WORMSUIT music under the book's credits
 const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {
@@ -415,6 +422,7 @@ function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; set
 // ---------- rendering ----------
 async function render() {
   if (!g) return;
+  bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv) stopVoice();
   const s = here();
@@ -488,17 +496,19 @@ async function render() {
       return drawBookPage(body, clipOf(l), all.indexOf(l) + 1, crt, all.indexOf(l) ? COMMAND1[258 + l.topic].trim() : ''); };
     sc.append(await pageOf(pos));
     if (pos >= n && n) {   // after the last page the game plays CREDITS.HNM with the WORMSUIT music (seg000:b011 -> 09f5)
-      const v = h('video', { src: 'assets/video/CREDITS.mp4', autoplay: true, muted: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;z-index:2' }); sc.append(v); v.play().catch(() => {});
+      requestAnimationFrame(() => playFull('assets/video/CREDITS.mp4', document.getElementById('scene'), { sound: false }));
       try { bookMusic?.pause(); bookMusic = new Audio('assets/music/WORMSUIT_adlib.flac'); bookMusic.play().catch(() => {}); } catch {}
     } else { try { bookMusic?.pause(); } catch {} bookMusic = null; }
     const clip = pos >= 0 && pos < n ? clipOf(list[pos]) : -1;
     if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
-      const v = h('video', { src: `assets/video/${CLIP_NAMES[clip]}.mp4`, autoplay: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;z-index:5;cursor:pointer' }); const end = () => { v.pause(); v.remove(); }; v.onended = end; v.onclick = end; sc.append(v); v.play().catch(() => {}); } }));
+      playFull(`assets/video/${CLIP_NAMES[clip]}.mp4`, sc); } }));
     const topics = [226, 228, 229, 230];
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;
       if (d > 0 && pos >= n) { V.turning = false; return; }   // past the last page the credits play; nothing further on (seg000:b00a)
-      const to = d > 0 ? pos + 1 : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
+      const to = d > 0 ? pos + 1 : (pos < 0 ? n - 1 : pos - 1);
+      if (to >= n || pos >= n) { V.turning = false; V.pos = to; render(); return; }   // to and from the credits: no peel, the picture changes at once
+      const _ = 0, A = sc.querySelector('canvas.pic'), B = await pageOf(to);
       const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
       let j = 0; const peel = () => { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {}   // the original changes the picture every frame for about 0.7 s (measured on the recordings: 60 fps, ~35 distinct frames)
         const T = 700, t0 = performance.now(); const tick = now => { const t = Math.min(1, (now - t0) / T), c = 500 * (d > 0 ? 1 - t : t);
@@ -529,10 +539,10 @@ async function render() {
 function go(kind) { V.plan = false; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null;
-function animateBust(to, done) {
+function animateBust(to, done, ms = 110) {
   clearInterval(bustTimer); const step = to > (V.bust ?? 10) ? 1 : -1;
   if ((V.bust ?? 10) === to) return done?.();
-  bustTimer = setInterval(() => { V.bust = (V.bust ?? 10) + step; panelRepaint?.(); if (V.bust === to) { clearInterval(bustTimer); done?.(); } }, 110);
+  bustTimer = setInterval(() => { V.bust = (V.bust ?? 10) + step; panelRepaint?.(); if (V.bust === to) { clearInterval(bustTimer); done?.(); } }, ms);
 }
 
 function infoSietch(s) {
@@ -609,7 +619,7 @@ function origPanel(cmds0) {
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
-    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(3, () => animateBust(10)); return; }   // the head dips while the book opens   // the book icon
+    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(5, () => animateBust(10, null, 40), 40); return; }   // the head dips while the book opens   // the book icon
     if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
     const bx = [35, 58]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 30 && y < 45) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });

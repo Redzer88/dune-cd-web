@@ -121,12 +121,19 @@ const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 // A conversation shows the person's head and shoulders over a magnified copy of the place. The picture is assembled from the person's own
 // sprite sheet: a frame table (sprite, x, y entries) and sequences (many short frame lists; the game picks one at random every 8 ticks,
 // so the head blinks now and then). The smuggler's head is chosen by his village: sequence = first name byte >> 1 (seg000:9123).
-const HEADSHEET = { 3: 'IDAH', 13: 'SMUG' };
+const HEADSHEET = { 3: 'IDAH', 5: 'STIL', 7: 'CHAN', 13: 'SMUG' };
 const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
 const headPics = {};
 async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
 // frames that replace the mouth while the person speaks (single-sprite frames in the sheet): SMUG per head, IDAH replaces frame 3
-const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 13, 14, 15], [32, 34, 35, 33], [32, 34, 35, 33]], IDAH: [[7, 8, 9, 11, 12, 13, 14]] };
+const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 13, 14, 15], [32, 34, 35, 33], [32, 34, 35, 33]] };
+// the mouth: the largest group of single-sprite frames drawn at one spot (the idle lists contain one of them; speaking swaps it at random)
+const mouthGroups = {};
+function mouthGroup(sheet, H) {
+  if (mouthGroups[sheet]) return mouthGroups[sheet];
+  const by = {}; H.frames.forEach((f, k) => { if (f.length === 1) (by[f[0][1] + ',' + f[0][2]] ??= []).push(k + 2); });
+  return mouthGroups[sheet] = Object.values(by).sort((a, b) => b.length - a.length)[0] || [];
+}
 let headTimer = null;
 const headSeq = w => w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0;
 const headWho = () => V.conv && HEADS && HEADSHEET[V.conv.n] ? HEADSHEET[V.conv.n] : null;
@@ -156,12 +163,12 @@ async function headCanvas(w) {
     if (anim) { ids = [...anim.lists[anim.i]]; if (++anim.i >= anim.lists.length) anim = null; }
     else if (n != null) ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
     else ids = [...list];
-    const set = MOUTHS[sheet]?.[seq] || MOUTHS[sheet]?.[0], f = talking && set ? set[Math.floor(Math.random() * set.length)] : sheet === 'SMUG' && seq === 5 ? 33 : null;
-    if (f != null) { if (sheet === 'IDAH') { const k = ids.indexOf(5); if (k >= 0) ids[k] = f + 2; } else ids.push(f + 2); }
+    if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
+    else if (talking) { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = mg[Math.floor(Math.random() * mg.length)]; }
     sx.clearRect(0, 0, 320, 152);
     const digits = shownN == null ? '' : String(shownN).padStart(5, ' ');
     for (const id of ids) for (const [s, x, y] of H.frames[id - 2] || []) {
-      if (s >= 1 && s <= 5) { const d = digits[s - 1]; if (cardOn && d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
+      if (s >= 1 && s <= 5 && (sheet === 'SMUG' || sheet === 'IDAH')) { const d = digits[s - 1]; if (cardOn && d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
@@ -169,7 +176,7 @@ async function headCanvas(w) {
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   paint(); clearInterval(headTimer);
-  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 4 === 0) list = lists[Math.floor(Math.random() * lists.length)]; paint(); }, 80);
+  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 4 === 0) { const pool = sheet === 'SMUG' ? lists : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length))]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // the game picks one of the first four sequences at random (seg000:994f)
   if (!V.cuOn) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in
   return shown;
 }

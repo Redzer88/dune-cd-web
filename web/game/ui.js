@@ -26,6 +26,7 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
+let crt = (() => { try { return localStorage.getItem('dune.crt') === '1'; } catch { return false; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
 
 // ---------- persistence ----------
@@ -155,10 +156,12 @@ function show(sc, cmds, info) {
   const m = g.menTotals();
   const hud = h('div', { class: 'hud' }, h('span', {}, h('b', {}, `Day ${g.day}`), ` · hour ${g.hour} (${HOURNAME(g.hour)})`), h('span', {}, 'spice ', h('b', {}, fmt(g.spice)), ' kg'), h('span', {}, 'production ', h('b', {}, g.production())),
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
+    h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
+  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); sc.append(h('div', { class: 'scan' })); }
   root.replaceChildren(hud, sc, panel, news);
 }
 

@@ -19,6 +19,11 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 #scene.room{height:auto;aspect-ratio:320/182.4}
 #scene.room img{height:131.58%;object-fit:fill}
 #scene.room canvas.pic{object-fit:fill}
+/* CRT look: the colour curve fitted to the player's DOSBox captures (crt-hyllian shader + P22 profile): out = amp * in^exp per channel,
+   plus one dark scanline per game row (152 rows) */
+#scene.crt img,#scene.crt canvas.pic{filter:url(#crt)}
+#scene .scan{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 55%,rgba(0,0,0,.28) 55%);background-size:100% calc(100% / 152);z-index:1}
+#scene .cap,#scene .tag,#scene .tip{z-index:2}
 #scene .cap{position:absolute;left:12px;bottom:10px;right:12px;background:#000b;padding:8px 12px;border-radius:4px;font-size:15px}
 #scene .tag{position:absolute;left:12px;top:10px;background:#000a;padding:3px 8px;border-radius:4px;color:var(--accent)}
 #scene canvas.map{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
@@ -34,6 +39,9 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute"><filter id="crt" color-interpolation-filters="sRGB"><feComponentTransfer>
+<feFuncR type="gamma" amplitude="0.882" exponent="1.30" offset="0"/><feFuncG type="gamma" amplitude="0.930" exponent="1.20" offset="0"/><feFuncB type="gamma" amplitude="1.141" exponent="1.35" offset="0"/>
+</feComponentTransfer></filter></svg>
 <div id="game"></div>
 <script type="module" src="game/ui.js"></script>
 </body>

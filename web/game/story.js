@@ -2,7 +2,9 @@
 const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
 const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects', 'text_1_en'].map(get));
 /** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
-export const PHRASE12 = text.PHRASE12;
+export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11;
+/** First meeting: Leto introduces himself (phrase 0, spoken instead of the first Talk line; seen in the real game). */
+export const INTRO = { 0: PHRASE11[0] };
 export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';
 
 /** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),

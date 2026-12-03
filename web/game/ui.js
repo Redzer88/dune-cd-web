@@ -774,9 +774,11 @@ async function groundCanvas() {
   if (groundCv) return groundCv;
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
   const cv = document.createElement('canvas'); cv.width = WORLD.w; cv.height = WORLD.h; const x = cv.getContext('2d'), im = x.createImageData(WORLD.w, WORLD.h);
-  const ramp = v => v >= 52 ? [255, 238 + (v - 52) % 3 * 5, 150 + (v - 52) * 4] : v >= 38 ? [150 - (v - 38) * 8, 70 - (v - 38) * 6, 40] : v === 4 ? [255, 214, 70] : v === 0 ? [200, 90, 30] : [255 - (v - 4) * 9, 205 - (v - 4) * 12, 70 - (v - 4) * 3];
-  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.floor(Y / 3) % 70, off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
-    for (let X = 0; X < WORLD.w; X++) { const pos = ((Math.floor(X / 3) % w) + w) % w, v = MAPTEX.d[off + 2 * pos] ?? 4, c = ramp(v), i = (Y * WORLD.w + X) * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255; } }
+  // the map screen's own palette (ONMAP entries 20-31, yellow to dark purple); the texture holds the entry minus 16 in its low four bits
+  const TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
+  const ramp = v => TERR[(v & 15) - 4] || [250, 230, 109];   // the high bits (0x20, 0x30) are flags on the same colour
+  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.min(98, Math.abs(Math.floor(Y / 3) - 70)), off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
+    for (let X = 0; X < WORLD.w; X++) { const pos = Math.min(w - 1, Math.floor(X * w / WORLD.w)), v = MAPTEX.d[off + 2 * pos] ?? 4, c = ramp(v), i = (Y * WORLD.w + X) * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255; } }
   x.putImageData(im, 0, 0); return groundCv = cv;
 }
 const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
@@ -860,7 +862,7 @@ async function renderMap(sc, flight = false) {
     tallText(x, COMMAND1[100], 84, 98, 'rgb(220,230,255)'); tallText(x, '-', 152, 98, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 160, 100); tallText(x, '+', 222, 98, 'rgb(220,230,255)');
     x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([1, 2]); const R = reach(); x.strokeRect(ix + (me.x - R - B.x0) / (B.x1 - B.x0) * iw, iy + (me.y - R * .6 - B.y0) / (B.y1 - B.y0) * ih, 2 * R / (B.x1 - B.x0) * iw, 1.2 * R * .6 / (B.y1 - B.y0) * ih * 1); x.setLineDash([]);
   }
-  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'The ground is a stand-in until its palette and projection are decoded.'));
+  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Ground colours are the game's own; the terrain shapes are a stand-in until the texture's layout is decoded.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

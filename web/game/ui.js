@@ -30,6 +30,8 @@ const PALACE_NAMES = { 1: 'outside', 2: 'equipment room', 3: 'greenhouse', 4: 'p
 // Outside pictures, from the game (seg000:380c, table DS:1972 by area class): the view index ([6] high byte, turned with the
 // left/right arrows) picks base + i. Sietch DS0-DS4, palace DP1 DP0 DP2 DP3, villages VILn then DV1-DV4, Harkonnen-held DF1-DF4,
 // the Harkonnen capital (0x30+) DH0-DH3.
+// out in the open desert: four of the desert landscapes (DN20-DN38), picked from the place so each has its own; they are different from the views you turn through at the place
+function desertViews(s) { const b = (s.k * 5) % 15; return [0, 1, 2, 3].map(i => 'DN' + (20 + (b + i * 4) % 19)); }
 function views(s) {
   if (s.k === 0) return ['DP1', 'DP0', 'DP2', 'DP3'];
   if (s.area >= 0x30) return ['DH0', 'DH1', 'DH2', 'DH3'];
@@ -404,7 +406,7 @@ async function render() {
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
-    const desert = !!V.desert, vs = desert ? views(s).slice(1) : views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
+    const desert = !!V.desert, vs = desert ? desertViews(s) : views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
     sc.append(await skyCanvas(pic));
     // a close-up replaces the view while the smuggler or a companion talks
     const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;

@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
+import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, PANEL, PANELDATA } from './panel.js';
@@ -147,7 +147,7 @@ function playSegment(k) {
   if (voice.stop != null) voiceWatch = setInterval(() => { if (!voice || voice.audio.currentTime >= voice.stop) { try { voice?.audio.pause(); } catch {} clearInterval(voiceWatch); } }, 25);
 }
 function startVoice(w, r) {
-  stopVoice(); const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
+  stopVoice(); if (V.mix?.voice === false) return; const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
   const audio = new Audio(fresh(`assets/voice/${name}.wav`)), pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
   voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
 }
@@ -455,6 +455,10 @@ async function render() {
     if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
+  } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
+    const mix = V.mix ??= { voice: true, subs: true };
+    sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, 'Mixer Panel'), h('p', {}, `Voices: ${mix.voice ? 'on' : 'off'}`), h('p', {}, `Subtitles: ${mix.subs ? 'on' : 'off'}`), h('p', { class: 'dim' }, 'Music is not played in the previewer yet.')));
+    cmds = [[`Voices ${mix.voice ? 'off' : 'on'}`, () => { mix.voice = !mix.voice; if (!mix.voice) stopVoice(); persist(); render(); }], [`Subtitles ${mix.subs ? 'off' : 'on'}`, () => { mix.subs = !mix.subs; persist(); render(); }], ['Done', () => { V.kind = V.back || 'outside'; render(); }]];
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
   else if (V.kind === 'globe') {
@@ -498,18 +502,34 @@ function panelPal() {
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
 }
 const MOVES = [[/^(Forward|Enter the (palace|sietch|fortress))$/i, 'up'], [/^(Right|Turn right)$/i, 'right'], [/^(Back|Go outside|Leave)/i, 'down'], [/^(Left|Turn left)$/i, 'left']];
-function origPanel(cmds) {
-  const pal = panelPal();
-  const dirs = {}, rest = [];
-  for (const c of cmds) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else rest.push(c); }
-  const per = rest.length > 5 ? 4 : 5, pages = Math.ceil(rest.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
-  // what you say in a conversation is shown in quotation marks, without the person's name (as in the original)
-  const lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
-  const shown = rest.slice(pg * per, pg * per + per), rows = shown.map(c => lab(c[0]));
-  if (rest.length > 5) rows.push('Others...');
+function origPanel(cmds0) {
+  const pal = panelPal(), night = g.hour < 5 || g.hour >= 19;
+  const dirs = {}, plain = [];
+  for (const c of cmds0) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
+  let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
+  if (!V.conv) {
+    // the original's command list: the game's own strings, in its order: SEE DUNE MAP, TAKE AN ORNITHOPTER, Mixer Panel, then the people, then the rest
+    const nameN = t => PEOPLE.findIndex(p => p === t);
+    items = items.map(it => {
+      let m;
+      if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
+      if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis || night, key: 1 };   // dimmed at night (the real panel shows it dim in the purple night)
+      if (it.raw === 'Wait one hour') return { label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: 9, fn: () => { const to = night ? 6 : 18; g.advanceHours(((to - g.hour) % 24 + 24) % 24 || 24); persist(); render(); } };
+      if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
+      return { ...it, key: 5 };
+    });
+    if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 3 });
+    items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
+    items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
+  }
+  const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
+  const per = rest2.length > 5 ? 4 : 5, pages = Math.ceil(rest2.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
+  const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
+  if (rest2.length > 5) rows.push(COMMAND1[159].trim());
+  const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, crt, dot: V.kind === 'cave', exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? { up: true, down: true, left: true, right: true } : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -536,6 +556,7 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
+  if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
   const panel = orig ? h('div', { class: 'panel orig' }, orig, h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));

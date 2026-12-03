@@ -30,6 +30,7 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 #scene.room canvas.p3c.pic{height:100%}   /* 320x152 pictures (sky, ornithopter) are already the game view's height */
 #scene .scan{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 55%,rgba(0,0,0,.28) 55%);background-size:100% calc(100% / 152);z-index:1}
 #scene .cap,#scene .tag,#scene .tip{z-index:2}
+#scene.nosubs .cap{display:none}
 #scene .cap.cu{background:none;font-size:19px;text-shadow:0 0 3px #000,0 0 3px #000,1px 1px 0 #000;bottom:6px}
 #scene .cap{position:absolute;left:12px;bottom:10px;right:12px;background:#000b;padding:8px 12px;border-radius:4px;font-size:15px}
 #scene .tag{position:absolute;left:12px;top:10px;background:#000a;padding:3px 8px;border-radius:4px;color:var(--accent)}

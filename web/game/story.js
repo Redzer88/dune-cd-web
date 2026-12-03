@@ -2,7 +2,7 @@
 const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
 const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects', 'text_1_en'].map(get));
 /** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
-export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11;
+export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11, COMMAND1 = text.COMMAND1;
 // the first phrase number of a person's scripts: voice file number = phrase - this + 1 (seg000:a6e6, table at DS:D7F4)
 export const phraseBase = n => { let m = Infinity; for (let k = 8 * n; k < 8 * n + 8; k++) for (const r of dialogue[k] ?? []) if (r.text && r.phrase < m) m = r.phrase; return m; };
 export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';

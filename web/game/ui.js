@@ -707,7 +707,7 @@ async function renderGlobe(sc) {
   const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
     V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); };
   if (gl.results) return show(sc, [[COMMAND1[181], seeMap]], h('div', {}, h('h4', {}, 'Results'), h('div', {}, 'Blue: land the Harkonnens hold; red: yours. Click outside the planet to go back to the globe.')));
-  show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the yellow rectangle puts it back in the middle.')));
+  show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
 }
 // ---------- the results screen (SEE RESULTS on the Globe screen: seg000:be1d results_draw_text_and_icones, bed7 the figures, be57 the bars) ----------
 const fpal = (i, k = 1) => { const c = FRESK_PAL[i]; return `rgb(${Math.round(c[0] * .88 * k)},${Math.round(c[1] * .8 * k)},${Math.round(c[2] * .74 * k)})`; };
@@ -846,9 +846,14 @@ function origPanel(cmds0) {
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     if ((V.kind === 'map' || V.kind === 'flight') && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
-    if (V.kind === 'globe') { const gl = V.gl; const hit = (ax, ay) => x >= ax && x < ax + 11 && y >= ay && y < ay + 11;
-      if (hit(39, 9)) gl.tilt = Math.max(-98, gl.tilt - 8); else if (hit(39, 33)) gl.tilt = Math.min(98, gl.tilt + 8); else if (hit(23, 18)) gl.rot = (gl.rot + 398 - 32) % 398; else if (hit(55, 18)) gl.rot = (gl.rot + 32) % 398;   // seg000:b9b9-b9d8: tilt 8 rows, turn 32 steps (north is negative)
-      else if (x >= 266 && x < 285 && y >= 19 && y < 32) Object.assign(gl, globeHome()); return; }   // the yellow rectangle: back over the player's position
+    if (V.kind === 'globe') { const gl = V.gl, r = (x0, y0, x1, y1) => x >= x0 && x < x1 && y >= y0 - 152 && y < y1 - 152;   // the Globe panel's elements (DS:1dc6, screen rows; panel row = screen row - 152)
+      if (r(0x26, 0x9f, 0x36, 0xac)) gl.tilt = Math.max(-98, gl.tilt - 8);   // up (b9b9): tilt 8 rows north
+      else if (r(0x26, 0xb7, 0x36, 0xc7)) gl.tilt = Math.min(98, gl.tilt + 8);   // down (b9c0)
+      else if (r(0x14, 0xa8, 0x25, 0xb9)) gl.rot = (gl.rot + 398 - 32) % 398;   // left (b9d3): turn 32 steps
+      else if (r(0x36, 0xa8, 0x48, 0xb9)) gl.rot = (gl.rot + 32) % 398;   // right (b9cc)
+      else if (r(0x24, 0xac, 0x39, 0xb6)) Object.assign(gl, globeHome());   // the eagle (ba9e): turn the globe back to the player's position
+      else if (r(0x10a, 0xab, 0x11d, 0xb8)) { Object.assign(gl, globeHome()); clearInterval(globeTimer); V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false }; persist(); render(); }   // the yellow rectangle (bc81): the Dune Map at the player's position
+      return; }
     if (V.kind === 'map' || V.kind === 'flight') {   // the map's compass: the four orange triangles (their places as drawn in panel.js)
       for (const [d, [rx, ry, rw, rh]] of Object.entries({ up: [266, 9, 19, 10], down: [266, 31, 19, 10], left: [255, 18, 11, 15], right: [284, 18, 11, 15] })) if (dirs[d] && x >= rx && x < rx + rw && y >= ry && y < ry + rh) { V.menuPage = 0; dirs[d][1](); return; }
     }

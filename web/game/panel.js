@@ -114,7 +114,7 @@ const CAPS = 'ADELOPSTU';
 export function drawBookPage(text, strip, page, crt, title = '') {
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   const t = bookImg[3]; if (t) for (let yy = 0; yy < 152; yy += t.height) for (let xx = 0; xx < 320; xx += t.width) x.drawImage(t, xx, yy);
-  const sp = strip >= 0 ? bookImg[14 + strip] : null; if (sp) for (let k = 0; k < 3; k++) x.drawImage(sp, 7, 6 + 12 * k);   // the film strip only on pages with a clip
+  const sp = strip >= 0 ? bookImg[14 + strip] : null; if (sp) for (let k = 0; k < 3; k++) x.drawImage(sp, 5, 4 + 12 * k);   // the film strip only on pages with a clip
   let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 31;
   const lines = []; let cur = [], w = 0, first = true;
   if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);
@@ -123,15 +123,16 @@ export function drawBookPage(text, strip, page, crt, title = '') {
   const paras = body.split('\n').map(q => q.split(/\s+/).filter(Boolean)).filter(q => q.length);
   paras.forEach((pw, pi) => { if (pi && line.length) flush(true); for (const wd of pw) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); } });
   if (line.length) flush(true);
+  y0 = 31 + 5 * (9 - lines.length);   // the text block is centred: five rows per line fewer (measured on the real recording)
   const col = 'rgb(24,12,4)';
   if (capK >= 0 && bookImg[5 + capK]) { const im = bookImg[5 + capK], t = document.createElement('canvas'); t.width = im.width; t.height = im.height; const tc = t.getContext('2d'); tc.drawImage(im, 0, 0); const d = tc.getImageData(0, 0, im.width, im.height).data; let bot = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) bot = Math.max(bot, Math.floor((i >> 2) / im.width)); x.drawImage(im, left, y0 + 8 - bot); }   // the letter's lowest row sits on the first line's bottom row
   lines.forEach((ln, i) => {
     const wl = ln.words.map(wd => [...wd].reduce((a, c) => a + tw(c), 0)), tot = wl.reduce((a, b) => a + b, 0), gap = !ln.last && ln.words.length > 1 ? (ln.avail - tot) / (ln.words.length - 1) : 5;
     let px = ln.x; ln.words.forEach((wd, k) => { let cx = px; for (const c of wd) { tall(x, c, Math.round(cx), y0 + 10 * i, col); cx += tw(c); } px += wl[k] + gap; });
   });
-  if (bookImg[4]) x.drawImage(bookImg[4], 147, 132);
-  if (title) { let tx = 303 - [...title].reduce((a, c) => a + tw(c), 0); for (const c of title) { tall(x, c, tx, 134, col); tx += tw(c); } }   // the topic, bottom right
-  const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 4, col); px += 6; }
+  if (bookImg[4]) x.drawImage(bookImg[4], 146, Math.round(131 - 2.5 * (9 - lines.length)));
+  if (title) { let tx = 306 - [...title].reduce((a, c) => a + tw(c), 0); for (const c of title) { tall(x, c, tx, 139, col); tx += tw(c); } }   // the topic, bottom right
+  const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 2, col); px += 6; }
   return cv;
 }
 

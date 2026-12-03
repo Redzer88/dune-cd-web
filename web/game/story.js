@@ -3,9 +3,8 @@ const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
 const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects', 'text_1_en'].map(get));
 /** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
 export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11;
-/** First meeting: Leto introduces himself (phrase 0, spoken instead of the first Talk line; seen in the real game). */
-export const INTRO = { 0: PHRASE11[0] };
 export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';
+export const lineStarting = (script, start) => (dialogue[script] ?? []).find(r => (r.text ?? '').startsWith(start))?.text ?? '';
 
 /** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),
  *  {FE} a page break, {91}{xx}/{92}{xx} a byte/word variable, {80}{00}{nn} a name part (1-12 first names, 13+ last names),
@@ -69,6 +68,7 @@ function pick(st, dlg, script, from, mask) {
  *  then on through scripts 8n+1..8n+3; when those run out the conversation is over. */
 export const newTalk = n => ({ n, script: 8 * n, ptr: 0, done: false, last: null });
 export function talkOn(st, dlg, c) {
+  if (c.ended) c.done = true;   // the last line spoken had action 6 (count_line): the run is over
   while (!c.done) {
     const k = pick(st, dlg, c.script, c.ptr, 0x80);
     if (k >= 0) { c.ptr = k + 1; return c.last = dialogue[c.script][k]; }

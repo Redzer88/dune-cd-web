@@ -34,9 +34,12 @@ def main(unp, text_json, out):
         while e[p:p + 2] != b"\xff\xff":
             b0, b1, b2, b3 = e[p:p + 4]
             p += 4
-            cond = b1 | ((b2 >> 6) & 3) << 8
-            i = b3 | (b2 & 0x03) << 8
-            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "note": (b2 >> 2) & 3, "off": offs[k] + p - 4,
+            # both numbers are ONE-BASED (checked against the real game's saved "said" marks: Leto's first meeting speaks record 0, whose
+            # phrase number 1 is PHRASE[0] "I am the Duke Leto Atreides, your father." and whose condition number 1 is CONDIT[0], the
+            # start-of-game flag b[0xFC]; the evaluator reads the table at [si-2] and the speaker adds 800h to the number minus one)
+            cond = (b1 | ((b2 >> 6) & 3) << 8) - 1
+            i = (b3 | (b2 & 0x03) << 8) - 1
+            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "phrase_field": i + 1, "note": (b2 >> 2) & 3, "off": offs[k] + p - 4,
                          "text": phrases[i] if i < len(phrases) else None})
         scripts.append(recs)
     json.dump(scripts, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

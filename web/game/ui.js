@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText, newTalk, talkOn, topicLine, speak, INTRO } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, fmtText, newTalk, talkOn, topicLine, speak } from './story.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
@@ -143,14 +143,13 @@ function placePeople(sc, sheet, layout, who) {
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
-  const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id, met = st[0xe] | st[0xf] << 8;
+  const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id;
   if (fresh) V.conv = newTalk(w.id);
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
-  if (fresh && topic == null && INTRO[w.id] && !(met >> w.id & 1)) { V.msg = `${w.name}: ${INTRO[w.id]}`; persist(); return render(); }   // first meeting: only the introduction
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
-    speak(st, dlg, r, e => ev.push(e));
+    if (speak(st, dlg, r, e => ev.push(e)) && topic == null) V.conv.ended = true;
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
@@ -201,7 +200,7 @@ function commRoom() {   // entering the communications room with Duncan and a lo
   const load = g.w(0xc0);
   if (!load || !companions().includes(3)) return;
   g.deliver(load); g.answer(); leave(3);
-  V.msg = `Duncan Idaho: ${lineByTag(28, 208)} ... ${lineByTag(25, 155)}`; persist();
+  V.msg = `Duncan Idaho: ${lineStarting(28, 'The spice has been shipped')} ... ${lineByTag(25, 155)}`; persist();
 }
 
 const here = () => g.sietch(V.k);

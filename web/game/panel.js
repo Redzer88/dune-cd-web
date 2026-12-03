@@ -67,12 +67,13 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
-  if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
+  if (o.left === 9) { const t = document.createElement('canvas'); t.width = 320; t.height = PANEL.h; const tx = t.getContext('2d'); put(tx, 33, 254, y0 + 10, th); tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = 'rgba(10,2,0,.55)'; tx.fillRect(0, 0, 320, PANEL.h); x.drawImage(t, 0, 0); }   // in the book the compass is dimmed, as in the original
+  else if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot && !o.noRed) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
   if (o.left !== 9) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
     const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
   if (o.left !== 9) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
-  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir]) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
+  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
   const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);
   const big = document.createElement('canvas'); big.width = ow; big.height = oh; const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(src, 0, 0, ow, oh);

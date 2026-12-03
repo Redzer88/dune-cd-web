@@ -260,7 +260,7 @@ const fmt = n => n.toLocaleString('en');
 // stock where you took off to the stock where you land
 function flyTo(s) {
   const from = here(), hrs = g.travelHours(from, s);
-  if (from.k !== s.k && from.inv.ornithopters > 0) { g.st[from.o + 21]--; g.st[s.o + 21]++; }
+  if (from.k !== s.k) { if (from.inv.ornithopters > 0) g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; }   // the orni you flew always lands with you, even when none was recorded where you took off
   g.say(`flew to ${s.name} (${hrs} hours)`); gotoSietch(s.k, hrs);
 }
 function gotoSietch(k, hours) { V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }

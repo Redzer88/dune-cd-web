@@ -478,7 +478,7 @@ async function render() {
     } else V.plan = false;
     info = infoSietch(s);
   } else if (V.kind === 'book') {   // the book: the DUNE title picture, a topic menu (quote pages are not decoded yet)
-    sc.className = 'room'; sc.append(h('img', { src: fresh('assets/img/BOOK_000.png') }));
+    sc.className = 'room'; sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));
     const topics = [226, 228, 229, 230];
     V.topic ??= 0;
     sc.append(h('div', { class: 'cap' }, V.topic ? `${COMMAND1[258 + V.topic]}: no quotes collected yet` : 'Choose a topic.'));

@@ -58,6 +58,8 @@ def main(raw, out):
     md2 = os.path.join(out, 'map'); os.makedirs(md2, exist_ok=True)
     open(os.path.join(md2, 'MAP.bin'), 'wb').write(hsq.decompress(open(os.path.join(raw, 'MAP.HSQ'), 'rb').read()))
     open(os.path.join(md2, 'TABLAT.bin'), 'wb').write(open(os.path.join(raw, 'TABLAT.BIN'), 'rb').read())
+    # the globe's projection tables (loaded at DS:4C60 by setup_globe_draw; read by the VGA driver's globe routine): a stream of row codes per screen line, then 64 x 200 bytes of (row, longitude) per pixel step
+    open(os.path.join(md2, 'GLOBDATA.bin'), 'wb').write(hsq.decompress(open(os.path.join(raw, 'GLOBDATA.HSQ'), 'rb').read()))
     print('panel: %d sprites, %d themes -> %s' % (len(sizes), len(themes), od))
 
 

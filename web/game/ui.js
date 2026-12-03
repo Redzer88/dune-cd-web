@@ -20,6 +20,14 @@ function snapScene() {
   const sc = document.getElementById('scene'); if (!sc) return [];
   return [...sc.querySelectorAll(':scope > img, :scope > canvas.pic, :scope > canvas.p3c')].map(n => { if (n.tagName === 'IMG') return n.cloneNode(); const c = document.createElement('canvas'); c.width = n.width; c.height = n.height; c.className = n.className; c.getContext('2d').drawImage(n, 0, 0); return c; });
 }
+// When the hour turns the game fades to the new time-of-day palette (driver call [394d] instead of the instant [38bd], seg000:39b9): here the old picture is laid over the new one and fades out
+async function fadeToNewHour() {
+  const old = snapScene(); await render(); const sc = document.getElementById('scene'); if (!sc || !old.length) return;
+  const first = sc.querySelector(':scope > .cap, :scope > .tag, :scope > div');
+  for (const n of old) { n.style.transition = 'opacity 4s linear'; n.style.opacity = '1'; n.style.zIndex = '1'; n.style.pointerEvents = 'none'; first ? sc.insertBefore(n, first) : sc.append(n); }
+  requestAnimationFrame(() => requestAnimationFrame(() => old.forEach(n => { n.style.opacity = '0'; })));
+  setTimeout(() => old.forEach(n => n.remove()), 4300);
+}
 const MIXDEF = [0.89, 0.79, 0.44];
 const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
 // ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT runs at 200 Hz, 12001 ticks make one clock unit = about 60 s, 16 units a day = 16 minutes; the clock stands still while
@@ -28,7 +36,7 @@ let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; 
 setInterval(() => {
   const now = performance.now(), still = document.hidden || !clockOn || !g || V.kind === 'book' || V.kind === 'mixer' || V.turning;
   if (still) { clockLast = now; return; }
-  if (now - clockLast >= 60000) { clockLast += 60000; g.advanceHours(1); persist(); if ((V.kind === 'outside' || V.kind === 'cave') && !V.conv && !V.plan) render(); }
+  if (now - clockLast >= 60000) { clockLast += 60000; g.advanceHours(1); persist(); if ((V.kind === 'outside' || V.kind === 'cave') && !V.conv && !V.plan) fadeToNewHour(); }
 }, 1000);
 // ---- the Mixer's settings: kept in the browser (not in the game save), applied at start ----
 const MIXKEY = 'dune.mix';
@@ -602,32 +610,72 @@ async function render() {
   show(sc, cmds, info);
 }
 // ---------- the Globe screen (the planet turning between the Harkonnen and Atreides panels) ----------
-// FRESK sheet: 000 and 001 the two side panels (106 wide, at x 0 and 214), 002 the globe's frame; the globe is an orthographic sphere (centre 160, 79.4; radii 64 x 53.5 game pixels)
-// of the planet's surface (web/assets/globe/tex.bin: 360 x 180, rebuilt from captures of the real game by tools/globe_tex.py), turning about 1.7 degrees a second; the up and down arrows tilt it
-// north and south, the left and right arrows nudge the spin, and the yellow rectangle in the compass window puts it back in the middle.
-let GLOBETEX = null; const GLOBE_TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
+// FRESK sheet: 000 and 001 the two side panels (106 wide, at x 0 and 214), 002 the globe's frame. The planet is drawn exactly as the game does (DNVGA driver entry 23, file 0x1bb6):
+// GLOBDATA (loaded at DS:4C60) holds, for each screen line outward from the middle row, one code per pixel pair outward from the middle column, and a table of 64 x 200 bytes giving,
+// for each pixel step and each (tilted) code, the latitude row of MAP and a longitude offset. The tilt table (seg000:ba2d) turns a code into a signed row and a side of the pole;
+// each row's start comes from the rotation (0-397, one step per frame; seg000:b9f6). The colour is the map byte's height + 16 (the 12 terrain colours), as on the map screen.
+// The globe starts on the player's position (rotation = 398 x the x word / 65536, tilt = the row, kept at least 32 rows from the equator); the arrows tilt 8 rows and turn 32 steps.
+let GLOBDATA = null, globeArrow = null;
+const GLOBE_TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
-let globeTimer = null;
+let globeTimer = null, globePix = null, globePixTilt = null;
+const s8 = b => b > 127 ? b - 256 : b;
+function globeTiltTable(t) {   // seg000:ba2d, 196 words: low byte a signed row code, high byte 0 or 0xff (which side)
+  const out = []; let bx = 0x62, cx = 0xc4, ax = (t + bx) & 0xffff; const al = () => ax & 0xff, setal = v => { ax = (ax & 0xff00) | (v & 0xff); };
+  if (!((ax > 32767 ? ax - 65536 : ax) <= bx)) { bx = (-bx) & 0xffff; setal(al() + (bx & 0xff)); setal(al() + (bx & 0xff));
+    for (;;) { setal(al() - 1); out.push(ax); if (s8(al()) <= s8(bx & 0xff)) break; if (--cx === 0) break; }
+    bx = (-bx) & 0xffff; ax = bx; cx--; }
+  for (;;) { out.push(ax); setal(al() - 1); if (al() & 0x80) break; if (--cx === 0) return out; }
+  if (--cx <= 0) return out; ax = (-ax) & 0xffff;
+  for (;;) { out.push(ax); setal(al() + 1); if (s8(al()) > s8(bx & 0xff)) break; if (--cx === 0) return out; }
+  if (--cx <= 0) return out; setal(-s8(al()));
+  for (;;) { setal(al() + 1); out.push(ax); if (--cx === 0) return out; }
+}
+function globePixels(tilt) {   // per pixel: screen x, y, the MAP row entry, whether north, whether past the pole, the longitude offset
+  const Gd = GLOBDATA, tt = globeTiltTable(tilt), out = [];
+  const half = (start, neg, y0, dy) => { let i = start, li = 0;
+    for (;;) { let g = Gd[i++]; if (g >= 0x80) return; let k = 0; const y = y0 + dy * li;
+      for (;;) { const gg = neg ? -g : g, w = tt[98 + gg], north = (w >> 8) & 0x80, al = s8(w & 0xff), j = Math.abs(al), base = 0xcda + 200 * k;
+        out.push(159 - k, y, Gd[base + j] >> 1, north ? 1 : 0, al < 0 ? 1 : 0, Gd[base + j + 100], 160 + k);
+        k++; g = Gd[i++]; if (g >= 0x80) break; }
+      li++; } };
+  half(1, false, 79, -1); half(1 - s8(Gd[0]), true, 80, 1);
+  return out;
+}
 function drawSphere(x, gl) {
-  const T = GLOBETEX, ph = gl.tilt * Math.PI / 180, sp = Math.sin(ph), cp = Math.cos(ph), cx = 160, cy = 79.4, rx = 64, ry = 53.5;
-  const im = x.getImageData(96, 22, 128, 114), d = im.data;   // the sphere's box: x 96..224, y 22..136
-  for (let yy = 0; yy < 114; yy++) for (let xx = 0; xx < 128; xx++) { const X = xx + 96, Y = yy + 22, u = (X + .5 - cx) / rx, v = -(Y + .5 - cy) / ry, q = 1 - u * u - v * v; if (q <= 0) continue;
-    const z = Math.sqrt(q), lat = Math.asin(Math.max(-1, Math.min(1, v * cp + z * sp))) * 180 / Math.PI, lon = Math.atan2(u, z * cp - v * sp) * 180 / Math.PI + gl.lam;
-    const t = T[Math.min(179, Math.max(0, Math.floor(lat + 90))) * 360 + ((Math.floor(lon) % 360) + 360) % 360], c = GLOBE_TERR[t] || GLOBE_TERR[1], o = (yy * 128 + xx) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
-  x.putImageData(im, 96, 22);
+  const M = MAPTEX.d, T = MAPTEX.t, rot = ((Math.round(gl.rot) % 398) + 398) % 398, F = Math.floor(((rot << 16) + 0x8000) / 0x18e);
+  if (globePixTilt !== gl.tilt) { globePix = globePixels(gl.tilt); globePixTilt = gl.tilt; }
+  const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b) => { const v = b & 15, c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))], o = ((py - 25) * 128 + (px - 96)) * 4;
+    d[o] = c[0] * .88; d[o + 1] = c[1] * .8; d[o + 2] = c[2] * .74; d[o + 3] = 255; };
+  // the player's place (map row and column, as map_func reads them) for the blue arrow
+  const s = here(), py = s.y, pw = T.getUint16(Math.min(98, Math.abs(py)) * 8 + 2), pcol = Math.round(2 * pw * ((g.st[s.o + 2] | g.st[s.o + 3] << 8) / 65536)) % (2 * pw);
+  let best = null;
+  for (let i = 0; i < P.length; i += 7) { const e = P[i + 2], off = T.getUint16(e * 8), wid = T.getUint16(e * 8 + 2), st = e === 0 ? rot : Math.floor(2 * wid * F / 65536) & 0xffff;
+    const bx = P[i + 3] ? -off : off, ax = P[i + 4] ? wid - P[i + 5] : P[i + 5], n = 2 * wid; let L = st - ax; if (L < 0) L += n; let R = st + ax; if (R - n >= 0) R -= n;
+    put(P[i], P[i + 1], M[25340 + bx + L]); put(P[i + 6], P[i + 1], M[25340 + bx + R]);
+    const srow = P[i + 3] ? -e : e; if (Math.abs(srow - py) <= 1) for (const [px, c] of [[P[i], L], [P[i + 6], R]]) { const dc = Math.min(Math.abs(c - pcol), n - Math.abs(c - pcol)), dd = dc + 2 * Math.abs(srow - py); if (dd <= 3 && (!best || dd < best[2])) best = [px, P[i + 1], dd]; } }
+  x.putImageData(im, 96, 25);
+  if (best && globeArrow?.naturalWidth) x.drawImage(globeArrow, best[0], best[1] - globeArrow.height);   // draw_globe_cursor_at_dx_bx: ICONES sprite 0x36, its bottom-left corner on the place, drawn only on the side facing you
+}
+function globeHome() {   // set_globe_tilt_and_rotation: from the player's map position
+  const s = here(), xw = g.st[s.o + 2] | g.st[s.o + 3] << 8, row = s.y; let t = row & 0xffff; if (t < 0x20) t = 0x20; if (t >= 0xffe0) t = 0xffe0;
+  return { rot: (0x18e * xw) >>> 16, tilt: t > 32767 ? t - 65536 : t };
 }
 async function renderGlobe(sc) {
   sc.className = 'room'; V.bust = 9;   // in the real Globe screen the head-and-shoulders figure sits a little lower: its top is about 3 rows below the map screen's
-  const gl = V.gl ??= { lam: 0, tilt: 0, results: false, last: performance.now() };
-  if (!GLOBETEX) GLOBETEX = new Uint8Array(await (await fetch(fresh('assets/globe/tex.bin'))).arrayBuffer());
+  if (!globeArrow) { globeArrow = new Image(); globeArrow.src = fresh('assets/img/ICONES_054.png'); try { await globeArrow.decode(); } catch {} }
+  await groundCanvas(); if (!GLOBDATA) GLOBDATA = new Uint8Array(await (await fetch(fresh('assets/map/GLOBDATA.bin'))).arrayBuffer());
+  const gl = V.gl && V.gl.rot != null ? V.gl : (V.gl = { ...globeHome(), results: false, last: performance.now() });
   const [a, b] = await Promise.all([fresk(0), fresk(1)]);
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   x.fillStyle = 'rgb(14,20,46)'; x.fillRect(0, 0, 320, 152); x.drawImage(a, 0, 0); x.drawImage(b, 214, 0);
   drawSphere(x, gl);
   if (gl.results) { const men = g.menTotals(), L = [`${g.day}th day on Dune`, `Charisma ${g.charisma >> 1}`, `Spice production ${g.production()} · ${fmt(g.harkSpice / 10)}`, `Men ${fmt(men.atreides)} · ${fmt(men.harkonnen)}`]; boxAt(x, 60, 34, 200, 52, BLUEBOX, BLUEEDGE); L.forEach((ln, i) => tallText(x, ln, 68, 38 + i * 11, 'rgb(8,8,40)')); }
-  clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.lam = (gl.lam + (n - gl.last) / 1000 * 1.7) % 360; gl.last = n; drawSphere(x, gl); }, 120);
+  clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
   sc.append(cv);
-  cv.style.cursor = await globeCursor();
+  cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
+  cv.addEventListener('mousemove', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152, inside = ((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 <= 1;
+    cv.style.cursor = gameCursor(inside ? 'hand' : 'arrow'); });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
     [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
@@ -711,10 +759,8 @@ function origPanel(cmds0) {
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
   const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? 6 : 0, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
-  // when the options change the list is drawn again row by row (the original redraws its command box)
-  const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
-  const full = rows.slice(), paint0 = paint;
-  if (shownRows < rows.length) { rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); const t = setInterval(() => { shownRows++; rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); if (cv.isConnected) paint0(); if (shownRows >= full.length || !cv.isConnected) clearInterval(t); }, 70); }
+  // when the options change the new list appears at once, as in the game (no row-by-row redraw)
+  const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
   cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
@@ -725,8 +771,8 @@ function origPanel(cmds0) {
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     if ((V.kind === 'map' || V.kind === 'flight') && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
     if (V.kind === 'globe') { const gl = V.gl; const hit = (ax, ay) => x >= ax && x < ax + 11 && y >= ay && y < ay + 11;
-      if (hit(39, 9)) gl.tilt = Math.min(88, gl.tilt + 12); else if (hit(39, 33)) gl.tilt = Math.max(-88, gl.tilt - 12); else if (hit(23, 18)) gl.lam = (gl.lam + 350) % 360; else if (hit(55, 18)) gl.lam = (gl.lam + 10) % 360;
-      else if (x >= 266 && x < 285 && y >= 19 && y < 32) { gl.tilt = 0; gl.lam = 0; } return; }
+      if (hit(39, 9)) gl.tilt = Math.max(-98, gl.tilt - 8); else if (hit(39, 33)) gl.tilt = Math.min(98, gl.tilt + 8); else if (hit(23, 18)) gl.rot = (gl.rot + 398 - 32) % 398; else if (hit(55, 18)) gl.rot = (gl.rot + 32) % 398;   // seg000:b9b9-b9d8: tilt 8 rows, turn 32 steps (north is negative)
+      else if (x >= 266 && x < 285 && y >= 19 && y < 32) Object.assign(gl, globeHome()); return; }   // the yellow rectangle: back over the player's position
     if (V.kind === 'map' || V.kind === 'flight') {   // the map's compass: the four orange triangles (their places as drawn in panel.js)
       for (const [d, [rx, ry, rw, rh]] of Object.entries({ up: [266, 9, 19, 10], down: [266, 31, 19, 10], left: [255, 18, 11, 15], right: [284, 18, 11, 15] })) if (dirs[d] && x >= rx && x < rx + rw && y >= ry && y < ry + rh) { V.menuPage = 0; dirs[d][1](); return; }
     }

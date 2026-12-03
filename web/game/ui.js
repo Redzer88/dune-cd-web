@@ -390,7 +390,7 @@ function flyTo(s) {
   if (from.k !== s.k) { if (from.inv.ornithopters > 0) g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; }   // the orni you flew always lands with you, even when none was recorded where you took off
   g.say(`flew to ${s.name} (${hrs} hours)`); gotoSietch(s.k, hrs);
 }
-function gotoSietch(k, hours) { V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
+function gotoSietch(k, hours) { V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
 // ---------- rendering ----------
 async function render() {
@@ -423,7 +423,7 @@ async function render() {
     if (s.k === 0 && !cuW) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (vi === 0 && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
-    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => takeOff()], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s)) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
@@ -465,7 +465,15 @@ async function render() {
   }
   show(sc, cmds, info);
 }
-function go(kind) { V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); }
+function go(kind) { V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
+// The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
+let bustTimer = null, panelRepaint = null;
+function animateBust(to, done) {
+  clearInterval(bustTimer); const step = to > (V.bust ?? 10) ? 1 : -1;
+  if ((V.bust ?? 10) === to) return done?.();
+  bustTimer = setInterval(() => { V.bust = (V.bust ?? 10) + step; panelRepaint?.(); if (V.bust === to) { clearInterval(bustTimer); done?.(); } }, 110);
+}
+function takeOff() { if (origUI && (V.bust ?? 10) > 0) animateBust(0, () => go('flight')); else go('flight'); }
 
 function infoSietch(s) {
   const trs = troopsAt(s.k);
@@ -499,12 +507,12 @@ function origPanel(cmds) {
   if (rest.length > 5) rows.push('Others...');
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: 0, crt, dot: V.kind === 'cave', exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, crt, dot: V.kind === 'cave', exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
   if (shownRows < rows.length) { rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); const t = setInterval(() => { shownRows++; rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); if (cv.isConnected) paint0(); if (shownRows >= full.length || !cv.isConnected) clearInterval(t); }, 70); }
-  paint();
+  paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
   cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
   cv.addEventListener('mouseleave', () => { sel = null; paint(); });

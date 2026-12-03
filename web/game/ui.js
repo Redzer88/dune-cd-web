@@ -585,7 +585,7 @@ function origPanel(cmds0) {
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
-  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : ''), width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
   const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, dot: V.kind === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)

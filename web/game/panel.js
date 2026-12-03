@@ -111,10 +111,10 @@ export async function loadBookArt() {
 const tall = (x, ch, px, py, col) => { const c = ch.charCodeAt(0) & 127; x.fillStyle = col; for (let r = 0; r < 9; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) x.fillRect(px + k, py + r, 1, 1); } };
 const tw = ch => FONT[ch.charCodeAt(0) & 127] || 4;
 const CAPS = 'ADELOPSTU';
-export function drawBookPage(text, who, page, crt, title = '') {
+export function drawBookPage(text, strip, page, crt, title = '') {
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   const t = bookImg[3]; if (t) for (let yy = 0; yy < 152; yy += t.height) for (let xx = 0; xx < 320; xx += t.width) x.drawImage(t, xx, yy);
-  const strip = bookImg[14 + Math.min(11, who)]; if (strip) for (let k = 0; k < 3; k++) x.drawImage(strip, 7, 6 + 12 * k);
+  const sp = strip >= 0 ? bookImg[14 + strip] : null; if (sp) for (let k = 0; k < 3; k++) x.drawImage(sp, 7, 6 + 12 * k);   // the film strip only on pages with a clip
   let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 31;
   const lines = []; let cur = [], w = 0, first = true;
   if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);

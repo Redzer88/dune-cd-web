@@ -120,3 +120,8 @@ export function bookLines(dlg, order = [], st = null) {
   return all.sort((a, b) => (b.who === 16) - (a.who === 16) || (a.need ?? 0) - (b.need ?? 0) || rank(a.off) - rank(b.off));   // story pages first, in the order the story reaches them
 }
 export const noteOf = r => r?.note || 0;
+
+/** The twelve book pages that carry a film strip (table at DS:2426: record index and speaker); strip sprite 14+i and the clip it plays (HNM names from the table at DS:33A3, entries 25-36). */
+const CLIP_PAGES = [[1110, 16], [1111, 16], [1113, 16], [132, 1], [313, 3], [1116, 16], [409, 4], [570, 5], [1117, 16], [633, 7], [1121, 16], [174, 1]];
+export const CLIP_NAMES = ['IRULAN', 'SEQA', 'SEQL', 'SEQM', 'SEQP', 'SEQG', 'SEQJ', 'SEQK', 'SEQI', 'SEQD', 'SEQN', 'SEQR'];
+export const clipOf = l => CLIP_PAGES.findIndex(([k, w]) => k === (l.off - 2) / 4 && w === l.who);

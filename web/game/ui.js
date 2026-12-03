@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf } from './story.js';
+import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame } from './panel.js';
@@ -484,8 +484,11 @@ async function render() {
     const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n - 1);
     const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); c.dataset.cover = '1'; return c; };
     const pageOf = async q => { if (q < 0) return cover(); const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
-      return drawBookPage(body, l.who >= 12 ? 0 : l.who, all.indexOf(l) + 1, crt, COMMAND1[258 + l.topic].trim()); };
+      return drawBookPage(body, clipOf(l), all.indexOf(l) + 1, crt, COMMAND1[258 + l.topic].trim()); };
     sc.append(await pageOf(pos));
+    const clip = pos >= 0 ? clipOf(list[pos]) : -1;
+    if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:2.2%;top:3.9%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
+      const v = h('video', { src: `assets/video/${CLIP_NAMES[clip]}.mp4`, autoplay: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;z-index:5;cursor:pointer' }); const end = () => { v.pause(); v.remove(); }; v.onended = end; v.onclick = end; sc.append(v); v.play().catch(() => {}); } }));
     const topics = [226, 228, 229, 230];
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;

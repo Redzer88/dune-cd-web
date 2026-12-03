@@ -153,6 +153,11 @@ def load_sky_phase(in_dir, phase):
 
 def main(in_dir, out_dir, phase="9"):
     gray = load_sky_phase(in_dir, int(phase))
+    # ICONES (the interface icons and the companion portraits) has no palette: the game draws it with colours 224-255 of the
+    # shared character palette that PERS carries (ONMAP and ORNYPAN carry the same block), not with a sky palette.
+    with open(os.path.join(in_dir, "PERS.unp"), "rb") as f:
+        pers = parse_palette(f.read())[0]
+    ui = list(gray); ui[224:256] = pers[224:256]
     done = skipped = 0
     for fn in sorted(os.listdir(in_dir)):
         if not fn.endswith(".unp"):
@@ -171,7 +176,7 @@ def main(in_dir, out_dir, phase="9"):
             w, h, po, px, mask = sp
             suffix = "" if len(sheet) == 1 else f"_{k:03d}"
             path = os.path.join(out_dir, f"{name}{suffix}.png")
-            colors = pal or gray
+            colors = pal or (ui if name == 'ICONES' else gray)
             if mask is None:
                 png.write_indexed(path, w, h, px, colors)
             else:

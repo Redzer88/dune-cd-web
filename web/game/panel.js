@@ -134,7 +134,7 @@ export function drawBookPage(text, strip, page, crt, title = '') {
   if (bookImg[4]) x.drawImage(bookImg[4], 146, Math.round(131 - 2.5 * (9 - lines.length)));
   if (title) { let tx = 306 - [...title].reduce((a, c) => a + tw(c), 0); for (const c of title) { tall(x, c, tx, 139, col); tx += tw(c); } }   // the topic, bottom right
   const pn = String(page); let px = 316 - pn.length * 6; for (const c of pn) { tall(x, c, px, 2, col); px += 6; }
-  x.fillStyle = 'rgb(78,28,16)'; x.fillRect(0, 150, 320, 1); x.fillStyle = '#000'; x.fillRect(0, 151, 320, 1);   // the page is 150 rows; then a dark red row and a black row before the panel (measured on the real capture)
+  x.fillStyle = 'rgb(78,28,16)'; x.fillRect(0, 151, 320, 1);   // the page's last row is dark red, then the panel's own black row (measured on the real capture: tan, one dark red row, one black row, golden frame)
   return cv;
 }
 

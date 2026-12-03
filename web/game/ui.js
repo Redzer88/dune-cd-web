@@ -88,6 +88,19 @@ async function skyCanvas(name) {
   for (let i = 0; i < px.length; i++) { const c = px[i] * 3; img.data.set([pal[c], pal[c + 1], pal[c + 2], 255], i * 4); }
   cv.getContext('2d').putImageData(img, 0, 0); return cv;
 }
+// The cave sheets leave palette index 176 black but the game paints it with the time-of-day light colour (sun patches): the room's
+// light mask (white where index 176 is drawn) is tinted here with the current sky palette entry
+const LIGHT_SLOT = 176;
+async function lightLayer(file) {
+  const im = new Image(); im.src = 'assets/rooms/' + file.replace('.png', '_light.png');
+  const cv = h('canvas', { class: 'pic', width: 320, height: 200, style: 'height:131.58%' });
+  try { await im.decode(); } catch { return cv; }
+  const x = cv.getContext('2d'), pal = SKY.palettes[skyPhase()];
+  x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in';
+  x.fillStyle = `rgb(${pal[LIGHT_SLOT * 3]},${pal[LIGHT_SLOT * 3 + 1]},${pal[LIGHT_SLOT * 3 + 2]})`; x.fillRect(0, 0, 320, 200);
+  return cv;
+}
+
 // an indexed sprite (0 = transparent) with the current time-of-day palette
 async function spriteCanvas(name, sw, sh) {
   const cv = h('canvas', { class: 'pic', width: sw, height: sh });
@@ -256,7 +269,7 @@ async function render() {
     if (!rec) { V.kind = 'outside'; return render(); }
     if (s.k === 0 && V.rec === 8) commRoom();
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
-    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
+    sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
     placePeople(sc, salOf(s), layout, who);
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);

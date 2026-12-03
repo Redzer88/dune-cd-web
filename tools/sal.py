@@ -222,12 +222,22 @@ def fill_cave(rgba, mask, W=320, H=152, shade=0.55, sky=True):
             rgba[(y * W + x) * 4:(y * W + x) * 4 + 4] = bytes(c) + b"\xff"
 
 
+LIGHT_SLOT = 176
+
+
+def room_colour(pal, sky, day, v):
+    """Colour of palette index v: the sheet's own palette where it defines the index, else the time-of-day palette at full daylight
+    (cave light patches use such an index; the real game takes it from the current sky palette)."""
+    return (pal or sky)[v]
+
+
 def main(raw_dir, unp_dir, out_dir):
     import json
     import img
     import png
     os.makedirs(out_dir, exist_ok=True)
     sky = img.load_sky_phase(unp_dir, 9)
+    day = img.load_sky_phase(unp_dir, 32)   # full daylight, for palette indices a sheet leaves to the sky palette
     cache = {}
 
     def load(name):
@@ -259,13 +269,21 @@ def main(raw_dir, unp_dir, out_dir):
             rgba = bytearray(320 * 200 * 4)
             for k in range(320 * 200):
                 if mask[k]:
-                    rgba[k * 4:k * 4 + 4] = bytes((pal or sky)[fb[k]]) + b"\xff"
+                    rgba[k * 4:k * 4 + 4] = bytes(room_colour(pal, sky, day, fb[k])) + b"\xff"
                 elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             # (no fill: with the flips and scale bits right, the gaps that remain are black in the real game too)
             if sal_name == "HARK" and i in (5, 6):
                 fill_cave(rgba, mask, shade=1.0, sky=False)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
+            # Palette index LIGHT_SLOT (176 in the cave sheets) is black in the sheet's palette but the game paints it with the
+            # time-of-day light colour (sun patches in the caves: pale yellow at noon, dark at night). Exported as a white mask the page
+            # tints with the current sky palette entry; always written (blank when unused) so the page can load it without checking.
+            lm = bytearray(320 * 200 * 4)
+            if pal is not None and pal[LIGHT_SLOT] == (0, 0, 0):
+                for k in range(320 * 200):
+                    if mask[k] and fb[k] == LIGHT_SLOT: lm[k * 4:k * 4 + 4] = b"\xff\xff\xff\xff"
+            png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}_light.png"), 320, 200, bytes(lm))
             # People are drawn where the position marker (sprite 1) sits in the script, so everything AFTER the marker
             # covers them (pillars, tables, railings). For each marker export those later items as a transparent overlay.
             markers = []
@@ -281,7 +299,7 @@ def main(raw_dir, unp_dir, out_dir):
                     orgba = bytearray(320 * 200 * 4)
                     for k in range(320 * 200):
                         if omask[k]:
-                            orgba[k * 4:k * 4 + 4] = bytes((pal or sky)[ofb[k]]) + b"\xff"
+                            orgba[k * 4:k * 4 + 4] = bytes(room_colour(pal, sky, day, ofb[k])) + b"\xff"
                     name = f"{sal_name}_{i:02d}_{len(markers)}.png"
                     png.write_rgba(os.path.join(out_dir, "ov", name), 320, 200, bytes(orgba))
                     m["ov"] = "ov/" + name

@@ -25,6 +25,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
 
 
+class Pal(list):
+    """A 256-colour palette; `defined` = the indices the file really sets. The others (e.g. 176 in the cave sheets) are the
+    time-of-day entries the game fills in from the sky palette (daylight colours, lamps)."""
+    defined = None
+    def __init__(self, v):
+        super().__init__(v); self.defined = set()
+
+
 def parse_palette(d):
     """Return (palette, sheet_start) or (None, 0)."""
     if len(d) < 6:
@@ -40,13 +48,14 @@ def parse_palette(d):
         end = p - 3
     else:
         return None, 0
-    pal = [(0, 0, 0)] * 256
+    pal = Pal([(0, 0, 0)] * 256)
     pos = 2
     while pos < end:
         i, c = d[pos], d[pos + 1]
         pos += 2
         if c == 0 or i + c > 256 or pos + c * 3 > end:
             return None, 0
+        pal.defined.update(range(i, i + c))
         for k in range(c):
             r, g, b = d[pos:pos + 3]
             pos += 3

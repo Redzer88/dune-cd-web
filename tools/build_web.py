@@ -121,7 +121,9 @@ def build_rooms(src, out):
     os.makedirs(odir)
     res = {}
     for fn in sorted(os.listdir(rdir)):
-        if fn.endswith(".png"):
+        if fn.endswith("_light.png"):      # the time-of-day light mask of a room: copied, but not a room of its own
+            shutil.copy2(os.path.join(rdir, fn), os.path.join(odir, fn))
+        elif fn.endswith(".png"):
             shutil.copy2(os.path.join(rdir, fn), os.path.join(odir, fn))
             res.setdefault(fn.rsplit("_", 1)[0], []).append(fn)
     if os.path.isdir(os.path.join(rdir, "ov")):

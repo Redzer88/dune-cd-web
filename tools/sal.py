@@ -123,7 +123,8 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
             continue
         w, h, po, px, mask = sheet[k]
         flip = bool(it["flags"] & 0x20)
-        f = SCALE[(it["flags"] & 0x1C) >> 2]
+        flipy = bool(it["flags"] & 0x10)   # cmd bit 13: or'd into the sprite size word by the game (my reading: vertical flip)
+        f = SCALE[(it["flags"] >> 1) & 7]   # cmd bits 10-12 (the game: ax & 1c00h)
         dw, dh = (w << 8) // f, (h << 8) // f
         for dy in range(dh):
             sy = (dy * f) >> 8
@@ -133,7 +134,7 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
                 if mask is not None and not mask[i]:
                     continue
                 X = it["x"] + (dw - 1 - dx if flip else dx)
-                Y = it["y"] + dy
+                Y = it["y"] + (dh - 1 - dy if flipy else dy)
                 if 0 <= X < W and 0 <= Y < H:
                     v = px[i]
                     if use_pal and it["pal"] and po < 254:

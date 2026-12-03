@@ -55,6 +55,13 @@ export function setPhase(st, ph, news) {
 // dlg = the dialogue table as saved (b0 bit 0x80 = the line has been said). A record is skipped when it has been said, is not
 // marked repeatable (0x40) and its b0 shares a bit with the walk's mask: 0x80 for "Talk to me", 0x20 for "Come with me"/"Stay here".
 const flagsOf = (dlg, r) => dlg ? dlg[r.off] : r.flags_a;
+// The game sets these before every line selection (seg000:94f3 and 9417/a092): b[18] = the speaker's flags (record byte 15),
+// w[16] = game time minus the person's time stamp (word at +8 when with Paul, else +10), b[19] = 0 until a line has been spoken in
+// this conversation, 0xFF after. Conditions read all three.
+function prep(st, n) {
+  const o = 0xfd8 + 16 * n, f = st[o + 15], ts = f & 0x40 ? st[o + 8] | st[o + 9] << 8 : st[o + 10] | st[o + 11] << 8, t = st[2] | st[3] << 8, dt = (t - ts) & 0xffff;
+  st[0x18] = f; st[0x16] = dt & 255; st[0x17] = dt >> 8;
+}
 function pick(st, dlg, script, from, mask) {
   const recs = dialogue[script] ?? [];
   for (let k = from; k < recs.length; k++) {
@@ -68,6 +75,7 @@ function pick(st, dlg, script, from, mask) {
  *  then on through scripts 8n+1..8n+3; when those run out the conversation is over. */
 export const newTalk = n => ({ n, script: 8 * n, ptr: 0, done: false, last: null });
 export function talkOn(st, dlg, c) {
+  prep(st, c.n);
   if (c.ended) c.done = true;   // the last line spoken had action 6 (count_line): the run is over
   while (!c.done) {
     const k = pick(st, dlg, c.script, c.ptr, 0x80);
@@ -77,13 +85,13 @@ export function talkOn(st, dlg, c) {
   return null;
 }
 /** Topic t (5 = "Come with me", 6 = "Stay here") of person n: first line of script 8n+t, mask 0x20. */
-export function topicLine(st, dlg, n, t) { const k = pick(st, dlg, 8 * n + t, 0, 0x20); return k < 0 ? null : dialogue[8 * n + t][k]; }
+export function topicLine(st, dlg, n, t) { prep(st, n); const k = pick(st, dlg, 8 * n + t, 0, 0x20); return k < 0 ? null : dialogue[8 * n + t][k]; }
 
 /** Apply a spoken line: run its story action (not again for a line already said) and mark it said. Returns true when the
  *  line ends the conversation (action 6, seg000:a1e8 -> a09d). */
 export function speak(st, dlg, r, news) {
   const live = { ...r, flags_a: flagsOf(dlg, r) };
-  say(st, live, news); if (dlg) dlg[r.off] |= 0x80;
+  say(st, live, news); if (dlg) dlg[r.off] |= 0x80; st[0x19] = 0xff;
   return (r.flags_a & 15) === 6;
 }
 

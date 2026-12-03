@@ -61,9 +61,10 @@ function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st
 async function start(name) {
   V.saveName = name;
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null;
-  const st = g.st; V.k = 0; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
-  // where the save left Paul: [4] = room record (dl), [5] = area (dh); in the palace that is a room, record 1 is outside
-  if (st[5] === 0x20 && st[4] > 1) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
+  const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
+  // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
+  const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
+  if (st[4] > 1 && g.sietch(V.k).area === st[5]) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
   V.msg = name === 'DUNE37S0.SAV' ? 'A new game begins: day 1, in the palace.' : 'A new game is loaded from ' + name + '.';
   g.extra.gurneyAt = null; render();
 }
@@ -144,15 +145,18 @@ const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|sta
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id;
-  if (fresh) V.conv = newTalk(w.id);
+  if (fresh) { V.conv = newTalk(w.id); st[0x19] = 0; }
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
+  // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
+  if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames())}`; persist(); return render(); }
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
     if (speak(st, dlg, r, e => ev.push(e)) && topic == null) V.conv.ended = true;
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
-    V.conv.last = r; V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
+    const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
+    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
   } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
   persist(); render();
 }

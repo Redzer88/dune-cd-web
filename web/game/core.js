@@ -97,8 +97,69 @@ export class Game {
     this.setw(2, this.time + 1);
     if ((this.time & 15) === 0) this.dailyUpdate();
   }
+  // ---- the Emperor's spice shipments (seg000:2090-2165, 22b1, 24a3-24ed, 2566-25dd) ----
+  // b[0xbf] bits: 0x80 shipments running, 0x10 demand open, 0x20 demand read in the comms room, 0x01 the Emperor's answer is waiting,
+  // 0x02/0x04/0x06 how far the stock covers the demand (Duncan's offers), 0x08 last load short, 0x40 last load generous.
+  // w[0xbc] demand (x10 kg), b[0xbe] how pleased the Emperor is (128 = exactly what he asked), w[0x118d] the day the next demand comes,
+  // b[0xc3] demands so far, b[0xcf] days until the next one, w[0xc0] the load Duncan is carrying to the comms room, b[0x11bb] doomed.
+  get mail() { return this.extra.mail ??= { inbox: [], seen: [] }; }
+  post(text) { this.mail.inbox.push(text); this.extra.alert = 'A message has arrived in the palace.'; }
+  startShipments() {                                         // story phase 0x15 (seg000:1086): the first demand comes at once
+    if (this.st[0xbf] & 0x80) return; this.setw(0x118d, this.day - 1 & 0xffff); this.newDemand();
+  }
+  newDemand() {                                              // loc_020d2
+    const n = this.st[0xc3]; this.st[0xc3] = n + 1 & 255;
+    let dem = ((n * 150 + 100) * (224 + Math.floor(Math.random() * 64))) >> 8, be = this.st[0xbe];
+    if (be < 0x80) dem = (dem * (511 - 2 * be)) >> 8;         // a short last load makes the next demand bigger (up to x2)
+    this.setw(0xbc, Math.min(0xffff, dem)); this.st[0xcf] = 0; this.st[0xbf] |= 0x90; this.st[0xbf] &= ~0x20;
+    this.post(this.emperor(be >= 0x80 ? 158 : 159)); this.say(`the Emperor demands ${dem * 10} kg of spice today`);
+  }
+  mood() { const b = this.st[0xbe]; return (b < 1) + (b < 0x40) + (b < 0x80) + (b < 0x90) + (b < 0xff); }   // loc_024d2: 0 delighted .. 5 betrayed
+  shipmentDay() {                                            // loc_020a4, once a day
+    const st = this.st; if (!(st[0xbf] & 0x80)) { if (st[0x2a] >= 0x15) this.startShipments(); return; }
+    const day = this.day - 1, due = this.w(0x118d), late = day - due;
+    if (st[0xc2]) { st[0xcf] = Math.max(0, due - day); return; }
+    if (st[0xbf] & 0x10) {                                   // the demand is still open
+      if (late <= 0) return;
+      const msg = late < 4 ? [[4, 5, 6], [5, 6, 0], [6, 0, 0]][late - 1][Math.min(2, this.mood())] : 0;
+      if (!msg) return this.gameOver();
+      this.post(this.emperor(156 + msg)); this.say(`the shipment is ${late} day${late > 1 ? 's' : ''} late`);
+      return;
+    }
+    if (st[0x11bb]) return this.gameOver();
+    if (late >= 0) this.newDemand(); else st[0xcf] = -late;
+  }
+  offers() {                                                 // loc_022b1: Duncan's four loads for the stock he has (all x10 kg)
+    const st = this.st, have = this.w(0xa0), dem = this.w(0xbc), half = have >> 1, three = (have >> 1) + (have >> 2);
+    st[0xbf] &= 0xf9;
+    if (have < dem) return [have, three, half, three - half];
+    if (have < dem + (dem >> 1)) { st[0xbf] |= 2; return [dem, have, three, half]; }
+    if (have < 2 * dem) { st[0xbf] |= 4; return [dem, have, three, dem + (dem >> 1)]; }
+    st[0xbf] |= 6; return [dem, have, dem + (dem >> 1), 2 * dem];
+  }
+  deliver(load) {                                            // loc_02566: the spice leaves from the comms room
+    const st = this.st, dem = Math.max(1, this.w(0xbc));
+    this.setw(0xa0, this.w(0xa0) - Math.min(load, this.w(0xa0))); this.setw(0xc0, 0);
+    let be = Math.min(0x1ff, Math.floor(load * 256 / dem)) >> 1 || 1, ah = 0x40, add = 7;
+    if (be >= 0xc0) ;
+    else if (be > 0x80) add = 6;
+    else if (be === 0x80) { ah = 0; add = 5; }
+    else { ah = 8; add = 4; if (st[0xbf] & 8) be = 0; }      // a second short load in a row: the Emperor is betrayed
+    st[0xbe] = be; st[0xbf] = ah | 0x80;
+    const next = this.w(0x118d) + add + Math.floor(Math.random() * ((st[0xc3] >> 1 & 3) + 1));
+    this.setw(0x118d, next); st[0xcf] = Math.max(0, next - (this.day - 1));
+    this.say(`shipment of ${load * 10} kg sent (${Math.round(be / 1.28)}% of the demand)`);
+  }
+  answer() {                                                 // loc_024b0: the Emperor's reply, after the load is sent
+    const m = this.mood(); this.st[0xbf] |= 1; if (m === 5) this.st[0x11bb]++;
+    this.post(this.emperor(163 + m));
+  }
+  emperor(n) { return { n, cf: this.st[0xcf], dem: this.w(0xbc) * 10 }; }
+  gameOver() { this.extra.over = 'The Emperor has lost patience with House Atreides. The Sardaukar are coming: the game is over.'; this.say('game over: the shipments failed'); }
+
   dailyUpdate() {
     const day = this.day, T = this.troops;
+    this.shipmentDay();
     // MODEL: movement. Troops travel at 1/3 ornithopter speed in whole days.
     for (const t of T.filter(t => t.atreides && t.rallied && t.moving && t.dest)) {
       const need = Math.max(1, Math.ceil(this.travelHours(t.at, t.dest) * 3 / 16));

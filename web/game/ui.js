@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag } from './story.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -108,6 +108,7 @@ const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|sta
 function talk(w, topic) {
   const st = g.st, ev = [];
   st[0xe] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;
+  if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
   const order = topic != null ? [topic] : [0, 1, 2, 3];
   let r = null; for (const c of order) { r = lineFor(st, w.id, c); if (r) break; }
   if (r) { say(st, r, e => ev.push(e));
@@ -116,6 +117,44 @@ function talk(w, topic) {
     if (topic === 6) { st[o + 15] &= ~0x40; ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${r.text || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
   else V.msg = `${w.name} has nothing to say right now.`;
   persist(); render();
+}
+
+// ---------- the Emperor's shipments ----------
+// Duncan's offers (loc_022b1) and the lines the game gives each one (script 26, by condition tag).
+const KG = u => fmt(u * 10) + ' kg';
+function offerLine(i) {
+  const c = g.st[0xbf] & 6;
+  if (!c) return lineByTag(26, [177, 179, 180, 181][i]) + (i === 0 ? ' ' + lineByTag(26, 178) : '');
+  return lineByTag(26, i === 0 ? 182 : i === 1 ? (c === 6 ? 184 : 183) : i === 2 ? (c === 6 ? 188 : 185) : { 2: 186, 4: 187, 6: 189 }[c]);
+}
+function shipTalk() {
+  if (!V.ship) { const opts = g.offers(); g.st[0x9f] = g.w(0xa0) ? 3 : 0; g.st[0x1a] = 0; V.ship = { opts, i: 0 }; }
+  const { opts, i } = V.ship;
+  V.msg = `Duncan Idaho: ${i ? '' : lineByTag(26, 175) + ' '}${offerLine(i)}  [the Emperor asks ${KG(g.w(0xbc))}; this load: ${KG(opts[i])}]`;
+  persist(); render();
+}
+function shipChoice(kind) {
+  const st = g.st, s = V.ship; if (!s) return;
+  if (kind === 'argue') { let j = s.i + 1; while (j < 4 && !s.opts[j]) j++; if (j < 4) { s.i = j; st[0x1a] = j; return shipTalk(); } kind = 'refuse'; }
+  if (kind === 'accept' && s.opts[s.i] > 0) {
+    g.setw(0xc0, s.opts[s.i]); st[0x9f] = 1; st[0xfd8 + 16 * 3 + 15] |= 0x40;   // Duncan carries the load and follows Paul
+    V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send; Duncan comes with you]`;
+  } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
+  V.ship = null; persist(); render();
+}
+const emperorText = m => PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf).replace(/\{FE\}/g, ' ');
+function readMail() {
+  const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null;
+  if (m.n >= 158 && m.n <= 162) g.st[0xbf] |= 0x20;     // the demand has been read: Duncan now talks about it
+  if (m.n >= 163) g.st[0xbf] &= ~1;
+  V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
+  persist(); render();
+}
+function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
+  const load = g.w(0xc0);
+  if (!load || !companions().includes(3)) return;
+  g.deliver(load); g.answer(); g.st[0xfd8 + 16 * 3 + 15] &= ~0x40;
+  V.msg = `Duncan Idaho: ${lineByTag(28, 208)} ... ${lineByTag(25, 155)}`; persist();
 }
 
 const here = () => g.sietch(V.k);
@@ -132,6 +171,8 @@ async function render() {
   if (!g) return;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   const s = here();
+  if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
+  if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, [], null); }
   if (V.kind === 'outside') {
     const vs = views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi];
     sc.append(await skyCanvas(pic));
@@ -151,12 +192,15 @@ async function render() {
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
     if (!rec) { V.kind = 'outside'; return render(); }
+    if (s.k === 0 && V.rec === 8) commRoom();
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
     sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
     placePeople(sc, salOf(s), layout, who);
     sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
+    if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
+    if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
     for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
@@ -188,6 +232,7 @@ function infoSietch(s) {
 function show(sc, cmds, info) {
   const m = g.menTotals();
   const hud = h('div', { class: 'hud' }, h('span', {}, h('b', {}, `Day ${g.day}`), ` · hour ${g.hour} (${HOURNAME(g.hour)})`), h('span', {}, 'spice ', h('b', {}, fmt(g.spice)), ' kg'), h('span', {}, 'production ', h('b', {}, g.production())),
+    g.st[0xbf] & 0x80 ? h('span', {}, 'Emperor ', h('b', {}, g.st[0xbf] & 0x10 ? `wants ${fmt(g.w(0xbc) * 10)} kg` + (g.day - 1 > g.w(0x118d) ? ` (${g.day - 1 - g.w(0x118d)}d late)` : ' today') : `next in ${g.st[0xcf]}d`)) : '',
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),

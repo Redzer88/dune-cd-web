@@ -1,6 +1,9 @@
 // Story engine: the game's own dialogue scripts, conditions and story actions (from the decoded text tables).
 const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
-const [condit, dialogue, reveals, effects] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects'].map(get));
+const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects', 'text_1_en'].map(get));
+/** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
+export const PHRASE12 = text.PHRASE12;
+export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';
 const conds = condit.map(c => Uint8Array.from(c.raw.split(' ').map(x => parseInt(x, 16))));
 
 export function evalCond(raw, st) {

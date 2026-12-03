@@ -457,7 +457,7 @@ function commRoom() {   // entering the communications room with Duncan and a lo
 }
 
 const here = () => g.sietch(V.k);
-const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && t.at?.k === k && pred(t));
+const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && !t.moving && t.at?.k === k && pred(t));   // a troop on the way to another sietch is not in either one
 const chiefTroop = k => troopsAt(k)[0];
 const reach = () => g.charisma * 1.1;                               // MODEL: how far Paul can contact troops
 const inReach = s => g.dist(here(), s) <= reach();
@@ -799,12 +799,18 @@ async function renderMap(sc, flight = false) {
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
-    const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
+    const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
     if (hk.length && s.k !== me.k) await sprite(123, px, py + 2);
     await sprite(s.discovered ? 122 : 127, px, py);
     trs.slice(0, 3).forEach((t, n) => { sprite(t.i === V.sel ? 13 : 12, px - 8 + n * 8, py + 11); });
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
+  // troops on the move (the only Fremen seen walking): a figure on the line from the sietch they left to the one they are going to, by the days travelled
+  for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest && q.at)) {
+    const need = Math.max(1, Math.ceil(g.travelHours(q.at, q.dest) * 3 / 16)), f = Math.min(1, (g.extra.prospectDays[q.i] ?? 0) / need);
+    const wx = q.at.x + (q.dest.x - q.at.x) * f, wy = q.at.y + (q.dest.y - q.at.y) * f, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
+    await sprite(Math.floor(Date.now() / 400) % 2 ? 13 : 12, px, py);
+    if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
   // ---- the boxes ----
   if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');

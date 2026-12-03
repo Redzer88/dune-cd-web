@@ -829,8 +829,10 @@ async function groundCanvas() {
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
   return null;
 }
-const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]], L = new Uint8Array(256 * 3);
-  for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = T[a][c] + (T[a + 1][c] - T[a][c]) * q; } return L; })();
+// The ground's palette: the colour of each blended height step (a quarter of a height level), read off your map captures (the best-lit sample of each pixel, medians over five frames),
+// so the ground has the game's banded look with thin lighter outlines at the steps instead of a smooth gradient; the darkest steps fade to a brown-purple
+const TERR_BANDS = [[247,248,143],[247,250,151],[247,250,151],[247,250,151],[247,250,147],[248,250,143],[249,250,143],[249,250,143],[249,250,141],[247,250,141],[246,249,141],[246,248,141],[245,220,141],[244,220,119],[241,220,93],[241,220,93],[240,196,88],[239,196,86],[239,194,85],[239,183,85],[237,183,79],[235,164,79],[231,160,79],[226,162,79],[224,148,76],[221,137,72],[219,148,76],[219,137,72],[197,108,62],[197,101,64],[197,100,62],[158,94,51],[152,90,51],[147,87,52],[142,83,52],[136,79,53],[130,76,53],[125,72,54],[120,68,54],[114,65,54],[108,61,55],[103,57,55],[98,54,56],[92,50,56]];
+const TERR_RAMP = (() => { const L = new Uint8Array(256 * 3); for (let k = 0; k < 256; k++) { const g = Math.min(43, Math.floor(k / 255 * 176 / 4)); for (let c = 0; c < 3; c++) L[k * 3 + c] = TERR_BANDS[g][c]; } return L; })();
 function drawGround(x, sx, sy, B) {
   const im = x.createImageData(320, 152), dd = im.data, M = MAPTEX.d, T = MAPTEX.t;
   const pc = ((((sx + 160 - 20) / MAPX + B.x0) / 255 + MAP_POFF) % 1 + 1) % 1;   // the window's start: the fraction of each row at the middle of the screen

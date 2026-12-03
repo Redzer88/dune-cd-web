@@ -4,6 +4,22 @@ const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 
 /** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
 export const PHRASE12 = text.PHRASE12;
 export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';
+
+/** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),
+ *  {FE} a page break, {91}{xx}/{92}{xx} a byte/word variable, {80}{00}{nn} a name part (1-12 first names, 13+ last names),
+ *  {81}-{82} the place being talked about, {8B} Usul (Paul's Fremen name); the other context fields ({83}-{8C}) are left out until decoded. */
+const FIRSTN = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
+const LASTN = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
+export function fmtText(t, st, place = ['', '']) {
+  const hx = x => parseInt(x, 16);
+  return (t ?? '')
+    .replace(/\{80\}\{([0-9A-F]{2})\}\{([0-9A-F]{2})\}/g, (_, a, b) => { const n = hx(a) || hx(b); return n <= 12 ? FIRSTN[n] : LASTN[n - 12] ?? ''; })
+    .replace(/\{91\}\{([0-9A-F]{2})\}/g, (_, a) => st ? st[hx(a)] : '')
+    .replace(/\{92\}\{([0-9A-F]{2})\}/g, (_, a) => st ? (st[hx(a)] | st[hx(a) + 1] << 8) : '')
+    .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1]).replace(/\{8B\}/g, 'Usul')
+    .replace(/\{FE\}/g, ' ').replace(/\{[0-9A-F]{2}\}/g, '')
+    .replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
 const conds = condit.map(c => Uint8Array.from(c.raw.split(' ').map(x => parseInt(x, 16))));
 
 export function evalCond(raw, st) {

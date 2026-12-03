@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText } from './story.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -100,7 +100,8 @@ function peopleHere(s, rec, recIdx) {
 function placePeople(sc, sheet, layout, who) {
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
   who.forEach((w, i) => { const id = w.id < 16 ? w.id : 16 + i; let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
-  slots.forEach((w, s) => { if (!w) return; const m = markers[n - 1 - s], sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
+  // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
+  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 256 / f / 320 * 100}%;height:${sp.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
@@ -114,12 +115,14 @@ function talk(w, topic) {
   if (r) { say(st, r, e => ev.push(e));
     const o = 0xfd8 + 16 * w.id;
     if (topic === 5 && !REFUSAL.test(r.text || '')) { st[o + 15] |= 0x40; ev.push(w.name + ' comes with you'); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
-    if (topic === 6) { st[o + 15] &= ~0x40; ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${r.text || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
+    if (topic === 6) { st[o + 15] &= ~0x40; ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${fmtText(r.text, st, placeNames()) || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
   else V.msg = `${w.name} has nothing to say right now.`;
   persist(); render();
 }
 
 // ---------- the Emperor's shipments ----------
+const placeNames = () => here().name.split('-');
+const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
 // Duncan's offers (loc_022b1) and the lines the game gives each one (script 26, by condition tag).
 const KG = u => fmt(u * 10) + ' kg';
 function offerLine(i) {
@@ -142,7 +145,7 @@ function shipChoice(kind) {
   } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
   V.ship = null; persist(); render();
 }
-const emperorText = m => PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf).replace(/\{FE\}/g, ' ');
+const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null;
   if (m.n >= 158 && m.n <= 162) g.st[0xbf] |= 0x20;     // the demand has been read: Duncan now talks about it

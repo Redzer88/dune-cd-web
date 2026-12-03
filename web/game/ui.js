@@ -918,10 +918,14 @@ async function renderMap(sc, flight = false) {
     px = 134; for (const [kind, n] of Object.entries(eq).filter(([, n]) => n)) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); hs(px + im.width / 2, 50 + im.height / 2, im.width, im.height, `give back ${kind}`, () => { if (eq[kind] > 0) { eq[kind]--; g.st[s.o + EQIDX[kind]]++; persist(); render(); } }); px += im.width + 3; }
     cmds.push([COMMAND1[160], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'siet' && mp.sk != null) {
-    const s = g.sietch(mp.sk); boxAt(x, 155, 46, 114, 102, 'rgb(34,24,26)', 'rgb(60,100,170)');
-    tallText(x, COMMAND1[67], 162, 51, GOLD); tallText(x, s.name, 158, 62, 'rgb(220,220,230)');
-    tallText(x, COMMAND1[107], 158, 76, 'rgb(80,130,230)'); tallText(x, s.windtrap ? 'wind-trap' : COMMAND1[108], 164, 85, 'rgb(150,190,255)');
-    tallText(x, COMMAND1[109], 160, 100, GOLD); await eqIcons(Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]), 162, 112);
+    const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
+    // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
+    const title = COMMAND1[pal ? 68 : village ? 69 : fort ? 70 : 67], name = pal ? s.name.replace(/-(.+)$/, ' ($1)') : s.name;
+    boxAt(x, 155, 46, 114, pal || fort ? 30 : village ? 64 : 102, 'rgb(34,24,26)', 'rgb(60,100,170)');
+    tallText(x, title, 162, 51, GOLD); tallText(x, name, 158, 62, 'rgb(220,220,230)');
+    if (village) { tallText(x, COMMAND1[109], 160, 76, GOLD); if (eq.length) await eqIcons(eq, 162, 88); else tallText(x, COMMAND1[104], 168, 89, GOLD); }
+    else if (!pal && !fort) { tallText(x, COMMAND1[107], 158, 76, 'rgb(80,130,230)'); tallText(x, s.windtrap ? 'wind-trap' : COMMAND1[108], 164, 85, 'rgb(150,190,255)');
+      tallText(x, COMMAND1[109], 160, 100, GOLD); if (eq.length) await eqIcons(eq, 162, 112); else tallText(x, COMMAND1[104], 168, 113, GOLD); }
     if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {

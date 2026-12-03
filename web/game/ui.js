@@ -675,7 +675,8 @@ function origPanel(cmds0) {
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
-  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : ''), width: PANEL.w, height: PANEL.h });
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'map' || V.kind === 'flight' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
+  if (V.kind === 'map' || V.kind === 'flight') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
   const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' ? 6 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
@@ -766,6 +767,15 @@ function equipment(i) {
 const BOUNDS = () => { const S = g.sietches; return { x0: Math.min(...S.map(s => s.x)) - 12, x1: Math.max(...S.map(s => s.x)) + 12, y0: Math.min(...S.map(s => s.y)) - 10, y1: Math.max(...S.map(s => s.y)) + 10 }; };
 // Stage A of the map from the user's captures: the ground is the globe texture (MAP + TABLAT) in a stand-in palette (the real one is not found yet), sietches are the ONMAP "eyes" (122 grey, 127 brown),
 // Harkonnen fortresses 123, troops the little soldiers; the boxes, menus and texts are the game's own (COMMAND1 76-111, 162, 225).
+// The game's six mouse cursors (16x16, hot spot, '#' black, 'o' white, '.' clear), decoded from its data at DS:2584-26D8 (seg000:dc6a picks one: the arrow over the panel, the hand over the map, a direction arrow along the map's boundary)
+const CURSORS = {"arrow":{"hot":[0,0],"rows":["##..............","#o#.............","#oo#............","#ooo#...........","#oooo#..........","#ooooo#.........","#oooooo#........","#ooooooo#.......","#oooooooo#......","#ooooo####......","#oo#oo#.........","#o#.#oo#........","##..#oo#........",".....#oo#.......",".....#oo#.......","......###......."]},"hand":{"hot":[1,0],"rows":["..##............",".#oo##..........",".##ooo#.........","...##oo##.......","....##ooo#......","..##oo#o#####...","..#o#oo#ooooo#..",".##oo##ooo#oo#..","#oo#oo####oooo#.","##oo####o#o#oo#.",".#####ooo#oooo##","..#ooooooo#oooo#","...#ooooooooooo#","....##ooo#ooooo#","......###oooooo#","........#oooooo#"]},"up":{"hot":[4,0],"rows":[".....#..........","....#o#.........","...#ooo#........","..#ooooo#.......",".#ooooooo#......","#ooooooooo#.....","####ooo####.....","...#ooo#........","...#####........","................","................","................","................","................","................","................"]},"right":{"hot":[4,2],"rows":["..##............","..#o#...........","..#oo#..........","###ooo#.........","#oooooo#........","#ooooooo#.......","#oooooo#........","###ooo#.........","..#oo#..........","..#o#...........","..##............","................","................","................","................","................"]},"down":{"hot":[4,0],"rows":["...#####........","...#ooo#........","####ooo####.....","#ooooooooo#.....",".#ooooooo#......","..#ooooo#.......","...#ooo#........","....#o#.........",".....#..........","................","................","................","................","................","................","................"]},"left":{"hot":[5,2],"rows":[".....##.........","....#o#.........","...#oo#.........","..#ooo###.......",".#oooooo#.......","#ooooooo#.......",".#oooooo#.......","..#ooo###.......","...#oo#.........","....#o#.........",".....##.........","................","................","................","................","................"]}};
+const cursorCache = {};
+function gameCursor(name, fallback = 'default') {
+  if (!cursorCache[name]) { const C = CURSORS[name], cv = document.createElement('canvas'); cv.width = 48; cv.height = 58; const x = cv.getContext('2d');   // drawn 3 across and 3.6 down like the picture
+    C.rows.forEach((row, j) => { for (let i = 0; i < 16; i++) { const c = row[i]; if (c === '.') continue; x.fillStyle = c === '#' ? '#000' : 'rgb(252,236,255)'; x.fillRect(i * 3, Math.round(j * 3.6), 3, Math.round((j + 1) * 3.6) - Math.round(j * 3.6)); } });
+    cursorCache[name] = `url(${cv.toDataURL()}) ${C.hot[0] * 3} ${Math.round(C.hot[1] * 3.6)}, ${fallback}`; }
+  return cursorCache[name];
+}
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
@@ -887,6 +897,14 @@ async function renderMap(sc, flight = false) {
     tallText(x, COMMAND1[100], 84, 98, 'rgb(220,230,255)'); tallText(x, '-', 152, 98, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 160, 100); tallText(x, '+', 222, 98, 'rgb(220,230,255)');
     x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([1, 2]); const R = reach(); x.strokeRect(ix + (me.x - R - B.x0) / (B.x1 - B.x0) * iw, iy + (me.y - R * .6 - B.y0) / (B.y1 - B.y0) * ih, 2 * R / (B.x1 - B.x0) * iw, 1.2 * R * .6 / (B.y1 - B.y0) * ih * 1); x.setLineDash([]);
   }
+  { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
+    hot.style.cursor = gameCursor('hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor('hand'); });
+    const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
+    const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
+    if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);
+    if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
+    if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
+    if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48); }
   sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Ground colours are the game\'s own; the terrain shapes are a stand-in until the texture layout is decoded.'));
   show(sc, cmds, info);
 }

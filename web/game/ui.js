@@ -868,8 +868,10 @@ async function renderMap(sc, flight = false) {
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
     const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
-    if (hk.length && s.k !== me.k) await sprite(123, px, py + 2);
-    await sprite(s.discovered ? 122 : 127, px, py);
+    // the game's icons (seen in your captures): the Carthag palace is the big pink fortress, Arrakeen's palace the big blue one, a village the small pink figure, a sietch the Harkonnens
+    // hold (a fort: its rooms are the fortress set, area above 0x21) the small blue tower with their red troops beside it, any other discovered sietch the grey dome
+    const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : s.discovered ? 122 : 127;
+    await sprite(icon, px, py); if (icon === 125 && hk.length) await sprite(27, px + 1, py + 15);
     for (const [n, t] of trs.slice(0, 3).entries()) await sprite(troopSprite(t), px - 8 + n * 8, py + 11);
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }

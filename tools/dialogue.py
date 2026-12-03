@@ -7,8 +7,11 @@ fields swapped):
     b0 = flags (low nibble = ACTION run when the line is spoken, see dialogue_actions.py; 0x80/0x40/0x20/0x10 bits
          control repeats and who says it)
     condition number = b1 | ((b2 >> 6) & 3) << 8   -> entry of CONDIT; the line can only be said when it holds
-    phrase number    = b3 | (b2 & 0x3F) << 8        -> PHRASE{n}1 (0..478) followed by PHRASE{n}2 (479..948);
-                       numbers above 948 (b2 bit 3 set, e.g. 0x805) have no text: special events.
+    phrase number    = b3 | (b2 & 0x03) << 8        -> PHRASE{n}1 (0..478) followed by PHRASE{n}2 (479..948)
+                       (seg000:9ffc: `and ax, 3FFh`); b2 bits 2-3 (`note`) are a separate flag: a spoken line with them set
+                       is logged (seg000:a05e). CORRECTED: reading 6 bits made 38 lines look like text-less "special events".
+    `off` = the record's byte offset in the table; the game marks a spoken line by setting b0 bit 0x80 there, and the
+    table (with those marks) is saved 4600 bytes before the 0x1261-byte state block of a save.
 `tag` is kept as an alias of the condition number so older tools keep working.
 
 Usage: python3 -I tools/dialogue.py <unpacked_dir> <text_json_en> <out.json>
@@ -32,8 +35,8 @@ def main(unp, text_json, out):
             b0, b1, b2, b3 = e[p:p + 4]
             p += 4
             cond = b1 | ((b2 >> 6) & 3) << 8
-            i = b3 | (b2 & 0x3F) << 8
-            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i,
+            i = b3 | (b2 & 0x03) << 8
+            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "note": (b2 >> 2) & 3, "off": offs[k] + p - 4,
                          "text": phrases[i] if i < len(phrases) else None})
         scripts.append(recs)
     json.dump(scripts, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

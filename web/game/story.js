@@ -50,10 +50,45 @@ export function setPhase(st, ph, news) {
   for (const e of (effects.find(x => x.phase === ph)?.effects) ?? []) { const m = e.match(/charisma \+([0-9a-f]+)h/i); if (m) st[0x29] = Math.min(200, st[0x29] + parseInt(m[1], 16)); }
 }
 
+// ---- the game's conversation walk (seg000:93aa-94d8 and 9f9e-a0a7) ----
+// dlg = the dialogue table as saved (b0 bit 0x80 = the line has been said). A record is skipped when it has been said, is not
+// marked repeatable (0x40) and its b0 shares a bit with the walk's mask: 0x80 for "Talk to me", 0x20 for "Come with me"/"Stay here".
+const flagsOf = (dlg, r) => dlg ? dlg[r.off] : r.flags_a;
+function pick(st, dlg, script, from, mask) {
+  const recs = dialogue[script] ?? [];
+  for (let k = from; k < recs.length; k++) {
+    const r = recs[k], f = flagsOf(dlg, r);
+    if (f & 0x80 && !(f & 0x40) && f & mask) continue;
+    if (r.cond in conds && evalCond(conds[r.cond], st)) return k;
+  }
+  return -1;
+}
+/** Clicking person n starts a conversation at script 8n; each "Talk to me" goes on from the record after the last one spoken,
+ *  then on through scripts 8n+1..8n+3; when those run out the conversation is over. */
+export const newTalk = n => ({ n, script: 8 * n, ptr: 0, done: false, last: null });
+export function talkOn(st, dlg, c) {
+  while (!c.done) {
+    const k = pick(st, dlg, c.script, c.ptr, 0x80);
+    if (k >= 0) { c.ptr = k + 1; return c.last = dialogue[c.script][k]; }
+    c.script++; c.ptr = 0; if ((c.script & 3) === 0) c.done = true;
+  }
+  return null;
+}
+/** Topic t (5 = "Come with me", 6 = "Stay here") of person n: first line of script 8n+t, mask 0x20. */
+export function topicLine(st, dlg, n, t) { const k = pick(st, dlg, 8 * n + t, 0, 0x20); return k < 0 ? null : dialogue[8 * n + t][k]; }
+
+/** Apply a spoken line: run its story action (not again for a line already said) and mark it said. Returns true when the
+ *  line ends the conversation (action 6, seg000:a1e8 -> a09d). */
+export function speak(st, dlg, r, news) {
+  const live = { ...r, flags_a: flagsOf(dlg, r) };
+  say(st, live, news); if (dlg) dlg[r.off] |= 0x80;
+  return (r.flags_a & 15) === 6;
+}
+
 /** Apply a spoken line's story action. */
 export function say(st, r, news) {
   const a = r.flags_a & 15, off = r.flags_a & 0x80;
   if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; if (st[0x2a] === 1) { st[0x100b] = 1; news('Duncan Idaho arrives in the palace'); } }
   if (a === 12 && !off) setPhase(st, (st[0x2a] & 0xfc) + 4, news);
-  if (a === 14) st[0xc2]++;
+  if (a === 14 && !off) st[0xc2]++;
 }

@@ -13,11 +13,12 @@ export function decodeSave(buf) {
   const d = new Uint8Array(buf), marker = d[2], end = 2 + (d[4] | d[5] << 8), out = new Uint8Array(40000);
   let i = 6, o = 0;
   while (i < end) { if (d[i] === marker) { out.fill(d[i + 2], o, o + d[i + 1]); o += d[i + 1]; i += 3; } else out[o++] = d[i++]; }
-  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o) };
+  // the dialogue table (4496 bytes, with the game's said-marks) is saved 4600 bytes before the state block
+  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496) };
 }
 
 export class Game {
-  constructor(state) { this.st = Uint8Array.from(state); this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
+  constructor(state, dlg = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }

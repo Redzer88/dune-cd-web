@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText, newTalk, talkOn, topicLine, speak } from './story.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -56,10 +56,10 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
 async function start(name) {
   V.saveName = name;
-  g = new Game(decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()).state);
+  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null;
   const st = g.st; V.k = 0; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
   // where the save left Paul: [4] = room record (dl), [5] = area (dh); in the palace that is a room, record 1 is outside
   if (st[5] === 0x20 && st[4] > 1) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
@@ -68,7 +68,7 @@ async function start(name) {
 }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
-    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16))); g.extra = s.extra; Object.assign(V, s.V); return true; } catch { return false; }
+    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); return true; } catch { return false; }
 }
 
 // ---------- scene pictures ----------
@@ -134,18 +134,27 @@ function placePeople(sc, sheet, layout, who) {
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
+// A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
-  const st = g.st, ev = [];
-  st[0xe] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;
+  const st = g.st, ev = [], dlg = g.dlg;
+  if (V.conv?.n !== w.id) V.conv = newTalk(w.id);
+  st[0xe] |= 1 << w.id; st[0x14] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
-  const order = topic != null ? [topic] : [0, 1, 2, 3];
-  let r = null; for (const c of order) { r = lineFor(st, w.id, c); if (r) break; }
-  if (r) { say(st, r, e => ev.push(e));
-    const o = 0xfd8 + 16 * w.id;
+  const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
+  if (r) {
+    if (topic == null && speak(st, dlg, r, e => ev.push(e))) { V.conv.script++; V.conv.ptr = 0; if ((V.conv.script & 3) === 0) V.conv.done = true; }   // action 6 ends the run: the next Talk goes on in the next script
+    else if (topic != null) speak(st, dlg, r, e => ev.push(e));
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
-    if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${fmtText(r.text, st, placeNames()) || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
-  else V.msg = `${w.name} has nothing to say right now.`;
+    if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
+    V.conv.last = r; V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
+  } else { V.msg = `${w.name} has nothing more to say.`; V.conv = null; }
   persist(); render();
+}
+function convCmds(w) {
+  const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40;
+  return [[`${w.name}: Talk to me`, () => talk(w), V.conv?.done], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
+    ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames())}` : `${w.name} has said nothing yet.`; render(); }],
+    ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }]];
 }
 
 // ---------- the Emperor's shipments ----------
@@ -233,10 +242,12 @@ async function render() {
     cmds = [['See Dune map', () => go('map')]];
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
-    for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
-    for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
-    if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
+    const partner = V.conv && who.find(w => w.id === V.conv.n);
+    if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
+    if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
+    else for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
+    if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
@@ -369,7 +380,7 @@ function doneOrder() {
   const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }
   V.order = null; V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
 }
-function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
+function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
 
 // ---------- boot ----------
 window.dune = { get g() { return g; }, V, render, start };

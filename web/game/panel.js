@@ -11,6 +11,8 @@ for (let k = 0; k < P.sizes.length; k++) if (P.sizes[k]) sprites[k] = new Uint8A
 
 // sun x, y, moon x, y (screen coordinates; 0 = not drawn) for each of the 16 times of day (seg000:1a34 ui_draw_date_and_time_indicator, table at DS:1E7E)
 const SUNMOON = [[6, 187, 25, 186], [6, 186, 26, 188], [6, 185, 0, 0], [7, 183, 0, 0], [9, 182, 0, 0], [10, 181, 0, 0], [13, 181, 0, 0], [16, 181, 0, 0], [18, 182, 0, 0], [20, 183, 0, 0], [20, 185, 0, 0], [20, 186, 8, 188], [20, 187, 9, 186], [0, 0, 12, 183], [0, 0, 17, 182], [0, 0, 23, 183]];
+const planSprites = {};
+for (let k = 0; k < (P.plan || []).length; k++) if (P.plan[k]) planSprites[k] = new Uint8Array(await (await fetch(asset(`assets/panel/PALPLAN_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
 const TOP = 16;   // rows above the panel that the ornament may use
 export const PANELDATA = P;
 export const PANEL = { w: 320, h: 48 + TOP, top: TOP };
@@ -77,4 +79,24 @@ export function drawPanel(cv, o) {
   cv.width = ow; cv.height = oh;
   const dx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); dx.imageSmoothingEnabled = false; dx.clearRect(0, 0, ow, oh); dx.drawImage(p3 ? crtCanvas(big) : big, 0, 0);
   return rows;
+}
+
+// The palace plan (seg000:18ee ui_draw_palace_plan, 1948): a window over the right half of the picture (x 160-319, y 0-115) with the plan (PALPLAN sprite 0)
+// at (182, 12). Eleven rooms (rooms 2-12) each have a place for little crosses: people (sprite 2, up to 5) and, on a second row, your companions; your own room
+// gets the red dot (sprite 1). Offsets of the rooms from the plan's corner, from the table at DS:1426.
+const PLAN_ROOMS = [[29, 65], [85, 49], [29, 33], [57, 17], [57, 65], [29, 49], [1, 49], [29, 1], [29, 17], [57, 49], [1, 65]];
+/** counts[r] = { people, companions } for room r (2..12); here = your room number. Returns a 320x152 canvas (transparent outside the window). */
+export function drawPlan(pal, counts, here, crt) {
+  const src = document.createElement('canvas'); src.width = 320; src.height = 152; const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
+  x.fillStyle = rgb(pal[2]); x.fillRect(160, 0, 160, 116); x.strokeStyle = rgb(pal[8]); x.lineWidth = 1; x.strokeRect(160.5, 0.5, 159, 115);
+  const draw = (k, dx, dy, colour) => { const [w, h] = P.plan[k], px = planSprites[k], im = new ImageData(w, h); for (let i = 0; i < px.length; i++) { if (!px[i]) continue; const c = colour || pal[px[i] - 239] || [255, 0, 255]; im.data.set([c[0], c[1], c[2], 255], i * 4); } const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); x.drawImage(t, dx, dy); };
+  const ox = 182, oy = 12; draw(0, ox, oy);
+  PLAN_ROOMS.forEach(([tx, ty], i) => {
+    const r = i + 2, c = counts[r] || { people: 0, companions: 0 };
+    for (let k = 0; k < Math.min(5, c.people); k++) draw(2, ox + tx + 3 + 4 * k, oy + ty + 2);
+    for (let k = 0; k < Math.min(5, c.companions); k++) draw(2, ox + tx + 3 + 4 * k, oy + ty + 9);
+    if (r === here) draw(1, ox + tx + 12, oy + ty + 5, [200, 20, 20]);
+  });
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic';
+  cv.getContext('2d').drawImage(src, 0, 0); return cv;
 }

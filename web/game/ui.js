@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, PANEL, PANELDATA, compassArrows } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -472,6 +472,10 @@ async function render() {
     else for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
     if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
+    if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)
+      const counts = {}; for (let r = 2; r <= 12; r++) { const rr = areaOf(s).rooms[r - 1]; if (!rr) continue; const ws = peopleHere(s, rr, r).filter(w => w.id < 16), comp = ws.filter(w => companions().includes(w.id)).length; counts[r] = { people: r === V.rec ? ws.length - comp : ws.length - ws.filter(w => companions().includes(w.id)).length, companions: r === V.rec ? comp : 0 }; }
+      sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
+    } else V.plan = false;
     info = infoSietch(s);
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
     const mix = V.mix ??= { voice: true, subs: true };
@@ -490,7 +494,7 @@ async function render() {
   }
   show(sc, cmds, info);
 }
-function go(kind) { if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
+function go(kind) { V.plan = false; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null;
 function animateBust(to, done) {
@@ -531,6 +535,7 @@ function origPanel(cmds0) {
     if (V.desert) { dirs.up = ['Back', out]; dirs.down = ['Back', out]; }
     else { if (!dirs.up) dirs.up = ['Out into the desert', out]; dirs.down = ['Out into the desert', out]; }
   }
+  if (V.plan) { for (const k of Object.keys(dirs)) delete dirs[k]; }   // the plan shows only Done
   let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
   if (!V.conv) {
     // the original's command list: the game's own strings, in its order: SEE DUNE MAP, TAKE AN ORNITHOPTER, Mixer Panel, then the people, then the rest
@@ -546,7 +551,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
+    if (!V.plan) items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -570,6 +575,7 @@ function origPanel(cmds0) {
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
     const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });
   return cv;

@@ -22,6 +22,12 @@ def main(raw, out):
         w, h, po, px, mask = sp
         data = bytes(p if (mask is None and p) or (mask is not None and m) else 0 for p, m in zip(px, mask if mask is not None else px))
         open(os.path.join(od, 'ICONES_%03d.bin' % k), 'wb').write(data); sizes.append([w, h])
+    # the palace plan (PALPLAN: walls, marks, the red dot, OUT) uses the same panel colours
+    pd = hsq.decompress(open(os.path.join(raw, 'PALPLAN.HSQ'), 'rb').read()); pp, pstart = img.parse_palette(pd); plan = []
+    for k, sp in enumerate(img.parse_sheet(pd, pstart)):
+        if sp is None: plan.append(None); continue
+        w, h, po, px, mask = sp
+        open(os.path.join(od, 'PALPLAN_%03d.bin' % k), 'wb').write(bytes(p if (mask is None and p) or (mask is not None and m) else 0 for p, m in zip(px, mask if mask is not None else px))); plan.append([w, h])
     themes = {}
     # every sheet that defines the panel colours (240-254) is a candidate: the game takes them from the room's own sheet
     allsheets = {}
@@ -38,7 +44,7 @@ def main(raw, out):
         themes[name] = [list(p[i]) if i in df else [0, 0, 0] for i in range(239, 255)]
     s = hsq.decompress(open(os.path.join(raw, 'PERS.HSQ'), 'rb').read()); p, _ = img.parse_palette(s); df = getattr(p, 'defined', set())
     pers = [list(p[i]) if i in df else [0, 0, 0] for i in range(256)]   # the character palette: the companion portraits use 223-233
-    json.dump({'sizes': sizes, 'themes': themes, 'sheets': allsheets, 'pers': pers}, open(os.path.join(od, 'panel.json'), 'w'), separators=(',', ':'))
+    json.dump({'sizes': sizes, 'plan': plan, 'themes': themes, 'sheets': allsheets, 'pers': pers}, open(os.path.join(od, 'panel.json'), 'w'), separators=(',', ':'))
     fd = os.path.join(out, 'font'); os.makedirs(fd, exist_ok=True)
     for f in ('DNCHAR.BIN', 'DNCHAR2.BIN'):
         open(os.path.join(fd, f), 'wb').write(open(os.path.join(raw, f), 'rb').read())

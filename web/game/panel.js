@@ -117,7 +117,8 @@ export function drawBookPage(text, who, page, crt) {
   let body = text.trim(), capK = CAPS.indexOf(body[0].toUpperCase()), left = 60, right = 268, y0 = 30;
   const lines = []; let cur = [], w = 0, first = true;
   if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);
-  let lineStart = capK >= 0 ? left + 38 : left, avail = right - lineStart, line = []; const flush = (last) => { lines.push({ words: line, last, x: lineStart, avail }); line = []; w = 0; lineStart = left; avail = right - left; };
+  let capW = 38; if (capK >= 0 && bookImg[5 + capK]) { const im = bookImg[5 + capK], t = document.createElement('canvas'); t.width = im.width; t.height = im.height; const tc = t.getContext('2d'); tc.drawImage(im, 0, 0); const d = tc.getImageData(0, 0, im.width, im.height).data; capW = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) capW = Math.max(capW, (i >> 2) % im.width + 1); capW += 2; }   // the text starts just after the letter's drawn part
+  let lineStart = capK >= 0 ? left + capW : left, avail = right - lineStart, line = []; const flush = (last) => { lines.push({ words: line, last, x: lineStart, avail }); line = []; w = 0; lineStart = left; avail = right - left; };
   const paras = body.split('\n').map(q => q.split(/\s+/).filter(Boolean)).filter(q => q.length);
   paras.forEach((pw, pi) => { if (pi && line.length) flush(true); for (const wd of pw) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); } });
   if (line.length) flush(true);

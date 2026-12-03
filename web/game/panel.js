@@ -154,6 +154,6 @@ export function peelFrame(A, B, c) {
   x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c / K); x.closePath(); x.clip();
   const [pr, pg, pb] = parchment();
   x.setTransform(0, -1 / K, -K, 0, c, c / K); x.fillStyle = `rgb(${Math.round(pr * .91)},${Math.round(pg * .95)},${Math.min(255, Math.round(pb * 1.13))})`; x.fillRect(0, 0, W, H);
-  x.globalCompositeOperation = 'darken'; x.drawImage(A, 0, 0); x.restore();   // the old page's back, mirrored across the fold
+  if (A.dataset?.cover) x.drawImage(A, 0, 0); else { x.globalCompositeOperation = 'darken'; x.drawImage(A, 0, 0); } x.restore();   // the old page's back, mirrored across the fold
   return o;
 }

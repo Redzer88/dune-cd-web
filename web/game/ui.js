@@ -482,7 +482,7 @@ async function render() {
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
     const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n - 1);
-    const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); return c; };
+    const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); c.dataset.cover = '1'; return c; };
     const pageOf = async q => { if (q < 0) return cover(); const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
       return drawBookPage(body, l.who >= 12 ? 0 : l.who, all.indexOf(l) + 1, crt, COMMAND1[258 + l.topic].trim()); };
     sc.append(await pageOf(pos));
@@ -490,10 +490,10 @@ async function render() {
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;
       const to = d > 0 ? (pos + 1 >= n ? -1 : pos + 1) : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
-      const steps = [335, 250, 165, 80, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
+      const steps = [470, 390, 310, 230, 150, 70, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
       const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
       let i = 0, j = 0; const peel = () => { if (i === 0) { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {} }
-        if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(peel, 110); } else { V.turning = false; V.pos = to; render(); } };
+        if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(peel, 90); } else { V.turning = false; V.pos = to; render(); } };
       const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
     cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
@@ -619,9 +619,10 @@ function show(sc, cmds, info) {
   if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game
   const panel = orig ? h('div', { class: 'panel orig' }, h('div', { class: 'origwrap' }, orig), h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
+  if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, a little dimmed (measured on the real recording: about 0.9 of the raw colours)
+  else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
-  if (crt && P3_OK && sc.classList.contains('room')) for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
+  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }
 
 // ---------- the Fremen chief ----------

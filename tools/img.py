@@ -113,7 +113,10 @@ def _sprite(d, off, end):
     if raw is None:
         return None
     rb = ((w + 3) // 4) * 2  # bytes per row at 4bpp
-    if len(raw) == w * h:
+    # A 2-pixel-wide sprite has the same size at 4bpp (2 bytes per row) and at 8bpp: with a real palette offset it is 4bpp
+    # (the hall's thin banners: bytes like 0x99 are two pixels of colour 9 plus the offset, not one dark pixel)
+    is8 = len(raw) == w * h and not (w == 2 and po not in (0, 254, 255))
+    if is8:
         mask = bytes(1 if v else 0 for v in raw) if po == 255 else None
         return (w, h, po, raw, mask)
     if len(raw) == rb * h:

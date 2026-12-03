@@ -22,6 +22,14 @@ function snapScene() {
 }
 const MIXDEF = [0.89, 0.79, 0.44];
 const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
+// ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT runs at 200 Hz, 12001 ticks make one clock unit = about 60 s, 16 units a day = 16 minutes; the clock stands still while
+// [2788] is raised, which happens when the head goes down: the book, the Mixer, save and load, message screens) ----
+let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; } catch { return true; } })(), clockLast = performance.now();
+setInterval(() => {
+  const now = performance.now(), still = document.hidden || !clockOn || !g || V.kind === 'book' || V.kind === 'mixer' || V.turning;
+  if (still) { clockLast = now; return; }
+  if (now - clockLast >= 60000) { clockLast += 60000; g.advanceHours(1); persist(); if ((V.kind === 'outside' || V.kind === 'cave') && !V.conv && !V.plan) render(); }
+}, 1000);
 // ---- the Mixer's settings: kept in the browser (not in the game save), applied at start ----
 const MIXKEY = 'dune.mix';
 function mixLoad() { try { const m = JSON.parse(localStorage.getItem(MIXKEY)); if (m) V.mix = { voice: true, subs: true, ...m }; if (V.mix) V.mix.menu = null; } catch {} cdList(); }
@@ -696,6 +704,7 @@ function show(sc, cmds, info) {
     g.st[0xbf] & 0x80 ? h('span', {}, 'Emperor ', h('b', {}, g.st[0xbf] & 0x10 ? `wants ${fmt(g.w(0xbc) * 10)} kg` + (g.day - 1 > g.w(0x118d) ? ` (${g.day - 1 - g.w(0x118d)}d late)` : ' today') : `next in ${g.st[0xcf]}d`)) : '',
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
     h('button', { onclick: () => { origUI = !origUI; try { localStorage.setItem('dune.origui', origUI ? '1' : '0'); } catch {} render(); }, title: 'The original control panel or plain buttons' }, origUI ? 'Original panel: on' : 'Original panel: off'),
+    h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));

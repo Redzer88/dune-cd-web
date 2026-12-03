@@ -63,7 +63,7 @@ export function drawPanel(cv, o) {
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
-  (o.icons || []).forEach((ic, i) => { const px = 34 + i * 25; put(x, ic == null ? 64 : 65 + ic, px, y0 + 29, ic == null ? th : P.pers, ic == null ? 239 : 0); });
+  (o.icons || []).forEach((ic, i) => { const px = 35 + i * 23; put(x, ic == null ? 64 : 65 + ic, px, y0 + 30, ic == null ? th : P.pers, ic == null ? 239 : 0); });
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows

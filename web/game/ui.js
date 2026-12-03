@@ -576,7 +576,7 @@ function origPanel(cmds0) {
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
-    const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
+    const bx = [35, 58]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 30 && y < 45) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });
   return cv;
 }

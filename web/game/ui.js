@@ -1,5 +1,6 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText, newTalk, talkOn, topicLine, speak } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, fmtText, newTalk, talkOn, topicLine, speak, INTRO } from './story.js';
+import { crtCanvas, P3_OK } from './crt.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -51,7 +52,7 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
-let crt = (() => { try { return localStorage.getItem('dune.crt') === '1'; } catch { return false; } })();   // DOSBox-like CRT look
+let crt = (() => { try { return localStorage.getItem('dune.crt') !== '0'; } catch { return true; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
 
 // ---------- persistence ----------
@@ -69,6 +70,12 @@ async function start(name) {
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
     g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); return true; } catch { return false; }
+}
+
+// CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)
+function p3Swap(el) {
+  const put = src => { if (!el.isConnected) return; const cv = crtCanvas(src); cv.className = 'p3c'; cv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(cv); };
+  if (el.tagName === 'CANVAS') put(el); else if (el.complete && el.naturalWidth) put(el); else el.addEventListener('load', () => put(el), { once: true });
 }
 
 // ---------- scene pictures ----------
@@ -136,23 +143,23 @@ function placePeople(sc, sheet, layout, who) {
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
-  const st = g.st, ev = [], dlg = g.dlg;
-  if (V.conv?.n !== w.id) V.conv = newTalk(w.id);
-  st[0xe] |= 1 << w.id; st[0x14] |= 1 << w.id; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
+  const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id, met = st[0xe] | st[0xf] << 8;
+  if (fresh) V.conv = newTalk(w.id);
+  st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
+  if (fresh && topic == null && INTRO[w.id] && !(met >> w.id & 1)) { V.msg = `${w.name}: ${INTRO[w.id]}`; persist(); return render(); }   // first meeting: only the introduction
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
-    if (topic == null && speak(st, dlg, r, e => ev.push(e))) { V.conv.script++; V.conv.ptr = 0; if ((V.conv.script & 3) === 0) V.conv.done = true; }   // action 6 ends the run: the next Talk goes on in the next script
-    else if (topic != null) speak(st, dlg, r, e => ev.push(e));
+    speak(st, dlg, r, e => ev.push(e));
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
-  } else { V.msg = `${w.name} has nothing more to say.`; V.conv = null; }
+  } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
   persist(); render();
 }
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40;
-  return [[`${w.name}: Talk to me`, () => talk(w), V.conv?.done], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
+  return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
     ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames())}` : `${w.name} has said nothing yet.`; render(); }],
     ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }]];
 }
@@ -282,8 +289,9 @@ function show(sc, cmds, info) {
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); sc.append(h('div', { class: 'scan' })); }
+  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); sc.append(h('div', { class: 'scan' })); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
+  if (crt && P3_OK && sc.classList.contains('room')) for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }
 
 // ---------- the Fremen chief ----------

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Step 2: fit the CRT look (colour matrix + per-channel curves) from crt_pairs.py output. Usage: fit_crt.py pairs.json out.json
+# Step 2: fit the CRT look (add 'p3' as 3rd argument to fit the raw captured values for a Display-P3 canvas) (colour matrix + per-channel curves) from crt_pairs.py output. Usage: fit_crt.py pairs.json out.json
 # Fit out = T_c(M @ in + b) (per-channel piecewise-linear curves T after a 3x3 matrix) from real/mine pixel pairs.
 import subprocess, json, sys, numpy as np
 pairs = [p for p in json.load(open(sys.argv[1])) if 'balcony' not in p[2]]
@@ -24,7 +24,8 @@ X = np.concatenate(X); Y = np.concatenate(Y); print('pixels', len(X))
 lin = lambda v: np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 enc = lambda v: np.where(v <= 0.0031308, v * 12.92, 1.055 * np.clip(v, 0, None) ** (1 / 2.4) - 0.055)
 P3 = np.array([[0.8225, 0.1774, 0], [0.0332, 0.9669, 0], [0.0171, 0.0724, 0.9108]])
-Y = np.clip(enc(np.clip(lin(Y) @ np.linalg.inv(P3).T, 0, 1)), 0, 1)
+P3_OUT = len(sys.argv) > 3 and sys.argv[3] == 'p3'     # 'p3': fit straight to the captured values, for a Display-P3 canvas (no gamut clipping)
+if not P3_OUT: Y = np.clip(enc(np.clip(lin(Y) @ np.linalg.inv(P3).T, 0, 1)), 0, 1)
 K = 17; knots = np.linspace(0, 1, K)
 def hat(v):                                       # piecewise-linear basis on [0,1]
     v = np.clip(v, 0, 1) * (K - 1); i = np.minimum(v.astype(int), K - 2); f = v - i

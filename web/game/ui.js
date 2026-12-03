@@ -810,10 +810,10 @@ async function renderMap(sc, flight = false) {
   if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
   if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
-  // the troop leader's portrait: the Fremen face of the FRM3 sheet (green robe), one of its heads by troop, drawn from the sheet's own frame lists and scaled into the box
-  const face = async (X0, Y0, w, hh) => { const H = HEADS?.FRM3, q = H ? (t ? t.i : 0) % 5 : 0; const key = 'FRM3.' + q;
+  // the troop leader's portrait: the same Fremen as the one standing in his sietch (kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3), drawn from the sheet's own frame lists and scaled into the box
+  const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % 5 : 0; const key = sh + '.' + q;
     if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
-      for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic('FRM3', sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
+      for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; x.drawImage(p, 0, 0, p.width, p.height, X0, Y0, w, hh); }
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
   const eqIcons = async (list, X0, Y0) => { let px = X0; for (const [kind, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); x.drawImage(im, px, Y0); px += im.width + 3; } };

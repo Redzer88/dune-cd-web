@@ -47,12 +47,13 @@ export function drawPanel(cv, o) {
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
   const th = o.pal || P.themes[o.theme] || P.themes.map, y0 = TOP;
   put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, o.left ?? 0, 0, y0, th, 239, o.idx); if (o.curl) put(x, o.curl, 27, y0 + 6, th); put(x, 3, 228, y0, th, 239, o.idx);
-  const L = Object.assign({ s14: [92, 1], s15: [126, -3], head: [150, -14], s27: null }, o.layout);   // positions found by matching five captures with the same panel over different scenery (error 96 -> 24)
+  const L = Object.assign({ s14: [92, 0], s15: [126, -3], head: [150, -14], s27: null }, o.layout);   // positions found by matching five captures with the same panel over different scenery (error 96 -> 24)
   if (L.s14) put(x, 14, L.s14[0], y0 + L.s14[1], th);
   if (L.s27) put(x, 27, L.s27[0], y0 + L.s27[1], th);
   if (L.s15) put(x, 15, L.s15[0], y0 + L.s15[1], th);
   put(x, 16 + (o.bust ?? 10), L.head[0], y0 + L.head[1], th);                                                       // the head-and-shoulders ornament (seg000:1797)
   // the menu: five rows of eight pixels in the dark box
+  x.fillStyle = rgb(th[1]); x.fillRect(92, y0 + 6, 136, 42);   // the box's dark frame (the original has one; without it the page's black showed through at its edges)
   x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // box = colour 242 (measured on the real captures)
   const rows = [];
   for (let i = 0; i < 5; i++) {
@@ -67,7 +68,7 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
-  if (o.left === 9) { const wi = x.getImageData(256, y0 + 9, 38, 32), wd = wi.data; for (let i = 0; i < wd.length; i += 4) if (!wd[i + 3]) wd[i + 3] = 255; x.putImageData(wi, 256, y0 + 9); }   // the window is dark, not see-through (the book's colour fix then makes it the original's brown-black)
+  if (o.left === 9) { const wi = x.getImageData(254, y0 + 9, 42, 33), wd = wi.data; for (let i = 0; i < wd.length; i += 4) if (!wd[i + 3]) wd[i + 3] = 255; x.putImageData(wi, 254, y0 + 9); }   // the window is dark, not see-through (the book's colour fix then makes it the original's brown-black)
   if (o.left === 9) { const t = document.createElement('canvas'); t.width = 320; t.height = PANEL.h; const tx = t.getContext('2d'); put(tx, 33, 255, y0 + 11, th); const id = tx.getImageData(0, 0, 320, PANEL.h), d = id.data; for (let yy = 0; yy < 30; yy++) for (let xx = 0; xx < 40; xx++) if (xx < 7 || xx > 32 || yy < 8 || yy > 21) { const i = ((y0 + 11 + yy) * 320 + 255 + xx) * 4; d[i] *= .62; d[i + 1] *= .62; d[i + 2] *= .62; } tx.putImageData(id, 0, 0); x.drawImage(t, 0, 0); }   // the four arrows are much darker in the original   // in the book the compass ring is drawn a pixel right and a row lower (measured against the original)
   else if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot && !o.noRed) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
@@ -75,6 +76,10 @@ export function drawPanel(cv, o) {
     const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
   if (o.left !== 9) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
+  { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
+    const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;
+    for (let yy = 0; yy < 47; yy++) for (let xx = 0; xx < 320; xx++) { if (xx >= 252 && xx <= 297 && yy >= 8) continue; const i = (yy * 320 + xx) * 4; if (dd[i + 3]) continue; const j = xx > 0 && dd[i - 1] ? i - 4 : xx < 319 && dd[i + 7] ? i + 4 : -1; if (j >= 0) { dd[i] = dd[j]; dd[i + 1] = dd[j + 1]; dd[i + 2] = dd[j + 2]; dd[i + 3] = 255; } }
+    x.putImageData(im, 0, y0 + 1); }
   // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
   const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);
   const big = document.createElement('canvas'); big.width = ow; big.height = oh; const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(src, 0, 0, ow, oh);

@@ -7,6 +7,7 @@ import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
+let bookMusic = null;   // the WORMSUIT music under the book's credits
 const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -481,18 +482,23 @@ async function render() {
   } else if (V.kind === 'book') {   // the book: the cover, then the pages (story pages and lines heard), turned with the book or the arrows
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
-    const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n - 1);
+    const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n);   // pos -1 = the cover, n = the credits after the last page
     const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); c.dataset.cover = '1'; return c; };
-    const pageOf = async q => { if (q < 0) return cover(); const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
+    const pageOf = async q => { if (q < 0) return cover(); if (q >= n) { const k = h('canvas', { class: 'pic', width: 320, height: 152 }); const kx = k.getContext('2d'); kx.fillStyle = '#000'; kx.fillRect(0, 0, 320, 152); return k; } const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
       return drawBookPage(body, clipOf(l), all.indexOf(l) + 1, crt, all.indexOf(l) ? COMMAND1[258 + l.topic].trim() : ''); };
     sc.append(await pageOf(pos));
-    const clip = pos >= 0 ? clipOf(list[pos]) : -1;
+    if (pos >= n && n) {   // after the last page the game plays CREDITS.HNM with the WORMSUIT music (seg000:b011 -> 09f5)
+      const v = h('video', { src: 'assets/video/CREDITS.mp4', autoplay: true, muted: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;z-index:2' }); sc.append(v); v.play().catch(() => {});
+      try { bookMusic?.pause(); bookMusic = new Audio('assets/music/WORMSUIT_adlib.flac'); bookMusic.play().catch(() => {}); } catch {}
+    } else { try { bookMusic?.pause(); } catch {} bookMusic = null; }
+    const clip = pos >= 0 && pos < n ? clipOf(list[pos]) : -1;
     if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
       const v = h('video', { src: `assets/video/${CLIP_NAMES[clip]}.mp4`, autoplay: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;z-index:5;cursor:pointer' }); const end = () => { v.pause(); v.remove(); }; v.onended = end; v.onclick = end; sc.append(v); v.play().catch(() => {}); } }));
     const topics = [226, 228, 229, 230];
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;
-      const to = d > 0 ? (pos + 1 >= n ? -1 : pos + 1) : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
+      if (d > 0 && pos >= n) { V.turning = false; return; }   // past the last page the credits play; nothing further on (seg000:b00a)
+      const to = d > 0 ? pos + 1 : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
       const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
       let j = 0; const peel = () => { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {}   // the original changes the picture every frame for about 0.7 s (measured on the recordings: 60 fps, ~35 distinct frames)
         const T = 700, t0 = performance.now(); const tick = now => { const t = Math.min(1, (now - t0) / T), c = 500 * (d > 0 ? 1 - t : t);
@@ -500,7 +506,7 @@ async function render() {
           if (t < 1) requestAnimationFrame(tick); else { V.turning = false; V.pos = to; render(); } }; requestAnimationFrame(tick); };
       const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
-    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
+    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { try { bookMusic?.pause(); } catch {} bookMusic = null; V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
     if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
     info = h('div', { class: 'dim' }, 'The book: click its left or right half (or the arrows) to turn the page.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)

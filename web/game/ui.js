@@ -619,7 +619,7 @@ function show(sc, cmds, info) {
   if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game
   const panel = orig ? h('div', { class: 'panel orig' }, h('div', { class: 'origwrap' }, orig), h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, a little dimmed (measured on the real recording: about 0.9 of the raw colours)
+  if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
   if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);

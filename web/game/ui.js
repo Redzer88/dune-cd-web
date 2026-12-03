@@ -65,7 +65,7 @@ const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
 async function start(name) {
   V.saveName = name;
-  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null;
+  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
@@ -75,7 +75,7 @@ async function start(name) {
 }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
-    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); return true; } catch { return false; }
+    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
 }
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)

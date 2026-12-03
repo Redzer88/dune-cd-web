@@ -91,3 +91,5 @@ export function billSettle(g) {
   if (which === 1) { const amt = w16(st, v + 0xe); put16(st, v + 0xe, 0); st[v + 2] &= 0x9f; st[0x22] = (st[0x22] - 1) & 255; put16(st, 0xa0, Math.max(0, w16(st, 0xa0) - amt)); put16(st, 0x1172, w16(st, 0x1172) + amt); }
   else if (which === 2 || which === 3) st[v + 2] = (st[v + 2] & 0x9f) | (which === 2 ? 0x40 : 0x20);
 }
+/** A vendor who is owed nothing has no 'refused' or 'later' mark (saves made before paying cleared them kept the mark). */
+export function tidyVendors(g) { const st = g.st; for (const v of vendorList(st)) if (!w16(st, v + 0xe)) st[v + 2] &= 0x9f; }

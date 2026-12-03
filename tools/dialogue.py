@@ -26,7 +26,7 @@ def main(unp, text_json, out):
     n = struct.unpack_from("<H", d, 0)[0] // 2
     offs = [struct.unpack_from("<H", d, 2 * i)[0] for i in range(n)] + [len(d)]
     T = json.load(open(text_json, encoding="utf-8"))
-    phrases = T["PHRASE11"] + T["PHRASE12"]
+    P1, P2 = T["PHRASE11"], T["PHRASE12"]   # persons 0-5 (scripts 0-47: Leto..Stilgar) read PHRASE11, persons 6 and up (Kynes..) read PHRASE12 (checked by content: Kynes talks of bulbs, the Emperor of shipments)
     scripts = []
     for k in range(n):
         e = d[offs[k]:offs[k + 1]]
@@ -40,7 +40,7 @@ def main(unp, text_json, out):
             cond = (b1 | ((b2 >> 6) & 3) << 8) - 1
             i = (b3 | (b2 & 0x03) << 8) - 1
             recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "phrase_field": i + 1, "note": (b2 >> 2) & 3, "off": offs[k] + p - 4,
-                         "text": phrases[i] if i < len(phrases) else None})
+                         "text": (P1 if k < 48 else P2)[i] if 0 <= i < len((P1 if k < 48 else P2)) else None})
         scripts.append(recs)
     json.dump(scripts, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     tot = sum(len(s) for s in scripts)

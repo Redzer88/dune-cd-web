@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, PANEL, PANELDATA } from './panel.js';
+import { drawPanel, PANEL, PANELDATA, compassArrows } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -525,11 +525,11 @@ function origPanel(cmds0) {
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
   const per = rest2.length > 5 ? 4 : 5, pages = Math.ceil(rest2.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
-  if (rest2.length > 5) rows.push(COMMAND1[159].trim());
+  if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? { up: true, down: true, left: true, right: true } : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: true, down: true, left: n > 1, right: n > 1 }))(views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -542,7 +542,7 @@ function origPanel(cmds0) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
-    for (const [d, [ax, ay]] of Object.entries({ up: [269, 10], right: [283, 20], down: [269, 29], left: [254, 20] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });
   return cv;

@@ -19,11 +19,22 @@ function put(ctx, k, x, y, pal, off = 239, idx = null) {
   const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); ctx.drawImage(t, x, y);
 }
 const width = s => { let n = 0; for (const ch of s) n += FONT[ch.charCodeAt(0)] || 4; return n; };
-function text(ctx, s, x, y, col, bold = false) {
+// DNCHAR.BIN = 256 width bytes, then the tall font (128 glyphs x 9 bytes, at 256) and then the compact menu font (128 glyphs x 7 bytes, at 1408:
+// a blank row, five rows of letter, a blank row). The menu draws the compact one (seg000:d12f: glyph = 7 * char). Found by matching the real panel's pixels.
+// advance of a compact glyph = its widest column + 1 (the table in the file is the tall font's: its 'm' and 'w' are 8 wide)
+const GW = Array.from({ length: 128 }, (_, c) => { let cols = 0; for (let r = 0; r < 7; r++) { const b = FONT[1408 + c * 7 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) cols = Math.max(cols, k + 1); } return cols ? cols + 1 : null; });
+function text(ctx, s, x, y, col) {
   ctx.fillStyle = col;
-  for (const ch of s) { const c = ch.charCodeAt(0); for (let r = 0; r < 7; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) { ctx.fillRect(x + k, y + r, 1, 1); if (bold) ctx.fillRect(x + k + 1, y + r, 1, 1); } } x += FONT[c] || 4; }
+  for (const ch of s) { const c = ch.charCodeAt(0) & 127; for (let r = 0; r < 7; r++) { const b = FONT[1408 + c * 7 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) ctx.fillRect(x + k, y + r, 1, 1); } x += GW[c] ?? (FONT[c] || 4); }
 }
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+/** Where the four compass arrows (11x11 sprites 29-32) go, as [x, y] in panel pixels. Outdoors the dotted ring (sprite 34: its dots are at x 7-31, y 9-20 of the sprite) is drawn
+ *  at (254, 11), centred in the window, and the arrows are placed round it; in rooms the solid ring (sprite 33) carries its own arrows at fixed places. */
+export function compassArrows(room) {
+  return room ? { up: [269, 10], right: [283, 20], down: [269, 29], left: [254, 20] }
+              : { up: [269, 11], right: [283, 20], down: [269, 23], left: [254, 20] };   // from the real outdoor compass: the ring is centred in the window, the up arrow ends at its top edge, the down arrow starts just inside its lower half
+}
 
 /** Draws the panel into a 320x64 canvas (48 rows of panel + 16 above for the ornament).
  *  o = { theme, rows: [labels], sel, day, icons: [portrait sprite numbers or null], bust: 0..10 }. Returns the row rectangles in panel pixels. */
@@ -44,7 +55,7 @@ export function drawPanel(cv, o) {
     const ry = y0 + 7 + i * 8, sel = o.sel === i && o.rows[i] != null;
     if (sel) { x.fillStyle = rgb(th[10]); x.fillRect(93, ry, 134, 8); }
     if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
-    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[7] : th[12]), o.bold);
+    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[6] : th[9]));
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
@@ -52,10 +63,10 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? ''); text(x, d, 5 + 15 - Math.floor(width(d) / 2), y0 + 37, rgb(th[15]));
   // the compass: window with the four arrows
-  if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 15, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
+  if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
   if (!o.night) put(x, 74, 9, y0 + 27, th);                                                          // the sun in the dial (the moon phases are not drawn yet)
-  [[29, 269, 10, 'up'], [30, 283, 20, 'right'], [31, 269, 29, 'down'], [32, 254, 20, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
+  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir]) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
   const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);
   const big = document.createElement('canvas'); big.width = ow; big.height = oh; const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(src, 0, 0, ow, oh);

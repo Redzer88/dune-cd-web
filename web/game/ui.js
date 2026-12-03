@@ -812,7 +812,7 @@ function gameCursor(name, fallback = 'default') {
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
-const MAPX = 6.25, MAPY = 4;   // pixels per map unit across (255 units = a whole turn of the planet, 398 samples of 4 pixels) and down (one latitude row)
+const MAPX = 6.8, MAPY = 4.1;   // pixels per map unit across and down, measured on your map captures (palace, fort and Carthag-Tuek at known unit distances: 6.7-6.8 across, 4.0-4.3 down)
 const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down; one map unit of a sietch record is 5.08 px across and 4.07 px down (fitted to the recorded map: the checked 6.25 : 5.01 ratio of the cockpit map)
 // The Dune Map's ground, drawn the way the game's VGA driver draws it (DNVGA entry 29, loop at 1f25): each screen row of the window takes
 // consecutive bytes of one latitude row of MAP.HSQ (the low four bits are a height, 4-15; the row is 2 x its table width long and the window starts at the

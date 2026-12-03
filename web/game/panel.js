@@ -138,13 +138,22 @@ export function drawBookPage(text, who, page, crt, title = '') {
 export function pageCurl(k, pal) { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; put(cv.getContext('2d'), k, 158, 27, pal); return cv; }
 
 /** One frame of the page peel (the original's page-turn transition): the page A being lifted from the bottom-right, B coming up under it, and A's back folded over
- *  along the diagonal x + y = c (in screen shape, 320x182). c runs 502 (nothing lifted) to 0 (all lifted). Returns a 320x152 canvas. */
+ *  along the 45-degree (on screen) diagonal x + 1.2 y = c. c runs about 500 (nothing lifted) to 0 (all lifted). Drawn at the game's own 320x152 so nothing is resampled
+ *  except the mirrored flap. The flap is the parchment greyed (measured on the real recording: about 0.91, 0.95, 1.13 of the page colour). */
+let parch = null;
+function parchment() {
+  if (parch) return parch; const t = bookImg[3]; if (!t) return [187, 160, 98];
+  const c = document.createElement('canvas'); c.width = t.width; c.height = t.height; const x = c.getContext('2d'); x.drawImage(t, 0, 0); const d = x.getImageData(0, 0, t.width, t.height).data; let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return parch = [r / n, g / n, b / n];
+}
 export function peelFrame(A, B, c) {
-  const S = document.createElement('canvas'); S.width = 320; S.height = 182; const x = S.getContext('2d'); x.imageSmoothingEnabled = false;
-  x.drawImage(A, 0, 0, 320, 182);
-  x.save(); x.beginPath(); x.moveTo(c, 0); x.lineTo(320, 0); x.lineTo(320, 182); x.lineTo(0, 182); x.lineTo(0, c); x.closePath(); x.clip();   // the vacated side: x + y > c
-  x.beginPath(); x.rect(0, 0, 320, 182); x.clip(); x.drawImage(B, 0, 0, 320, 182); x.restore();
-  x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c); x.closePath(); x.clip();   // the flap: A's back, mirrored across the fold, a grey wash with the text reversed
-  x.setTransform(0, -1, -1, 0, c, c); x.fillStyle = 'rgb(176,170,150)'; x.fillRect(0, 0, 320, 182); x.globalCompositeOperation = 'multiply'; x.globalAlpha = .55; x.drawImage(A, 0, 0, 320, 182); x.restore();
-  const o = document.createElement('canvas'); o.width = 320; o.height = 152; o.className = 'pic'; o.getContext('2d').drawImage(S, 0, 0, 320, 182, 0, 0, 320, 152); return o;
+  const o = document.createElement('canvas'); o.width = 320; o.height = 152; o.className = 'pic'; const x = o.getContext('2d'); x.imageSmoothingEnabled = false;
+  x.drawImage(A, 0, 0);
+  const K = 1.2, W = 320, H = 152;
+  x.save(); x.beginPath(); x.moveTo(c, 0); x.lineTo(W, 0); x.lineTo(W, H); x.lineTo(0, H); x.lineTo(0, c / K); x.closePath(); x.clip(); x.drawImage(B, 0, 0); x.restore();   // the vacated side: x + 1.2 y > c
+  x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(c, 0); x.lineTo(0, c / K); x.closePath(); x.clip();
+  const [pr, pg, pb] = parchment();
+  x.setTransform(0, -1 / K, -K, 0, c, c / K); x.fillStyle = `rgb(${Math.round(pr * .91)},${Math.round(pg * .95)},${Math.min(255, Math.round(pb * 1.13))})`; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'darken'; x.drawImage(A, 0, 0); x.restore();   // the old page's back, mirrored across the fold
+  return o;
 }

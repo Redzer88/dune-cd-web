@@ -529,7 +529,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? { up: true, down: true, left: true, right: true } : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? { up: true, down: true, left: true, right: true } : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -558,7 +558,8 @@ function show(sc, cmds, info) {
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
-  const panel = orig ? h('div', { class: 'panel orig' }, orig, h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
+  if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game
+  const panel = orig ? h('div', { class: 'panel orig' }, h('div', { class: 'origwrap' }, orig), h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
   if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);

@@ -19,9 +19,9 @@ function put(ctx, k, x, y, pal, off = 239, idx = null) {
   const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); ctx.drawImage(t, x, y);
 }
 const width = s => { let n = 0; for (const ch of s) n += FONT[ch.charCodeAt(0)] || 4; return n; };
-function text(ctx, s, x, y, col) {
+function text(ctx, s, x, y, col, bold = false) {
   ctx.fillStyle = col;
-  for (const ch of s) { const c = ch.charCodeAt(0); for (let r = 0; r < 7; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) ctx.fillRect(x + k, y + r, 1, 1); } x += FONT[c] || 4; }
+  for (const ch of s) { const c = ch.charCodeAt(0); for (let r = 0; r < 7; r++) { const b = FONT[256 + c * 9 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) { ctx.fillRect(x + k, y + r, 1, 1); if (bold) ctx.fillRect(x + k + 1, y + r, 1, 1); } } x += FONT[c] || 4; }
 }
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 
@@ -44,7 +44,7 @@ export function drawPanel(cv, o) {
     const ry = y0 + 7 + i * 8, sel = o.sel === i && o.rows[i] != null;
     if (sel) { x.fillStyle = rgb(th[10]); x.fillRect(93, ry, 134, 8); }
     if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
-    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[7] : th[12]));
+    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[7] : th[12]), o.bold);
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
@@ -56,7 +56,10 @@ export function drawPanel(cv, o) {
   if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
   if (!o.night) put(x, 74, 9, y0 + 27, th);                                                          // the sun in the dial (the moon phases are not drawn yet)
   [[29, 269, 10, 'up'], [30, 283, 20, 'right'], [31, 269, 29, 'down'], [32, 254, 20, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
-  cv.width = PANEL.w; cv.height = PANEL.h;
-  const dx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); dx.clearRect(0, 0, PANEL.w, PANEL.h); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+  // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
+  const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);
+  const big = document.createElement('canvas'); big.width = ow; big.height = oh; const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(src, 0, 0, ow, oh);
+  cv.width = ow; cv.height = oh;
+  const dx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); dx.imageSmoothingEnabled = false; dx.clearRect(0, 0, ow, oh); dx.drawImage(p3 ? crtCanvas(big) : big, 0, 0);
   return rows;
 }

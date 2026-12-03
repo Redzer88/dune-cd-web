@@ -812,17 +812,28 @@ function gameCursor(name, fallback = 'default') {
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
-const WORLD = { w: 1417, h: 700 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down; one map unit of a sietch record is 5.08 px across and 4.07 px down (fitted to the recorded map: the checked 6.25 : 5.01 ratio of the cockpit map)
+const MAPX = 6.25, MAPY = 4;   // pixels per map unit across (255 units = a whole turn of the planet, 398 samples of 4 pixels) and down (one latitude row)
+const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down; one map unit of a sietch record is 5.08 px across and 4.07 px down (fitted to the recorded map: the checked 6.25 : 5.01 ratio of the cockpit map)
+// The Dune Map's ground, drawn the way the game's VGA driver draws it (DNVGA entry 29, loop at 1f25): each screen row of the window takes
+// consecutive bytes of one latitude row of MAP.HSQ (the low four bits are a height, 4-15; the row is 2 x its table width long and the window starts at the
+// scroll position's fraction of it), and both across and down the heights are blended linearly, four pixels to a sample, so the ground is smooth.
 async function groundCanvas() {
-  if (groundCv) return groundCv;
+  if (MAPTEX) return null;
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
-  const cv = document.createElement('canvas'); cv.width = WORLD.w; cv.height = WORLD.h; const x = cv.getContext('2d'), im = x.createImageData(WORLD.w, WORLD.h);
-  // the map screen's own palette (ONMAP entries 20-31, yellow to dark purple); the texture holds the entry minus 16 in its low four bits
-  const TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
-  const ramp = v => TERR[(v & 15) - 4] || [250, 230, 109];   // the high bits (0x20, 0x30) are flags on the same colour
-  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.min(98, Math.abs(Math.floor(Y / 3) - 116)), off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
-    for (let X = 0; X < WORLD.w; X++) { const pos = Math.min(w - 1, Math.floor(X * w / WORLD.w)), v = MAPTEX.d[off + 2 * pos] ?? 4, c = ramp(v), i = (Y * WORLD.w + X) * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255; } }
-  x.putImageData(im, 0, 0); return groundCv = cv;
+  return null;
+}
+const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]], L = new Uint8Array(256 * 3);
+  for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = T[a][c] + (T[a + 1][c] - T[a][c]) * q; } return L; })();
+function drawGround(x, sx, sy, B) {
+  const im = x.createImageData(320, 152), dd = im.data, M = MAPTEX.d, T = MAPTEX.t;
+  const pc = ((((sx + 160 - 20) / MAPX + B.x0) / 255) % 1 + 1) % 1;   // the window's start: the fraction of each row at the middle of the screen
+  const rowCache = new Map();
+  const rowAt = r => { let c = rowCache.get(r); if (c) return c; const a = Math.abs(r), rr = Math.min(98, a), off = T.getUint16(rr * 8), n = 2 * T.getUint16(rr * 8 + 2), half = r < 0 ? 0 : 25340;
+    const arr = new Float32Array(320 + 8); for (let X = 0; X < arr.length; X++) { const s = pc * n + (X - 4 - 160) / 4, i0 = Math.floor(s), q = s - i0, at = k => { const kk = ((k % n) + n) % n; let b = M[off + half + kk] & 15; if (!b) b = M[off + half + ((kk + n - 1) % n)] & 15; return b < 4 ? 5 : b; }; arr[X] = at(i0) * (1 - q) + at(i0 + 1) * q; }
+    rowCache.set(r, arr); return arr; };
+  for (let Y = 0; Y < 152; Y++) { const yu = (sy + Y - 16) / MAPY + B.y0, r0 = Math.floor(yu), fy = yu - r0, A = rowAt(r0), Bb = rowAt(r0 + 1);
+    for (let X = 0; X < 320; X++) { const v = A[X + 4] * (1 - fy) + Bb[X + 4] * fy, k = Math.max(0, Math.min(255, Math.round((v - 4) / 11 * 255))) * 3, o = (Y * 320 + X) * 4; dd[o] = TERR_RAMP[k]; dd[o + 1] = TERR_RAMP[k + 1]; dd[o + 2] = TERR_RAMP[k + 2]; dd[o + 3] = 255; } }
+  x.putImageData(im, 0, 0);
 }
 const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
 function boxAt(x, X, Y, W, H, fill, edge) { x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
@@ -845,12 +856,12 @@ const troopSprite = (t, dir) => { const f = troopFrames(t, dir); return f[Math.f
 const jobText = t => { const days = g.day - t.startDay; return `${JOBS[t.nib] ?? 'job ' + t.nib} ${days < 1 ? COMMAND1[111] : days === 1 ? COMMAND1[113] : 'for ' + days + ' days'}`; };
 async function renderMap(sc, flight = false) {
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
-  const B = BOUNDS(), WX = x => 20 + (x - B.x0) * 5.08, WY = y => 16 + (y - B.y0) * 4.07;
+  const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
   const X = x => WX(x) - mp.sx, Y = y => WY(y) - mp.sy;
-  const S = g.sietches, T = g.troops, me = here(), ground = await groundCanvas();
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(ground, -Math.round(mp.sx), -Math.round(mp.sy));
+  const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawGround(x, mp.sx, mp.sy, B);
   const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
@@ -865,7 +876,7 @@ async function renderMap(sc, flight = false) {
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest && q.at)) {
     const need = Math.max(1, Math.ceil(g.travelHours(q.at, q.dest) * 3 / 16)), f = Math.min(1, (g.extra.prospectDays[q.i] ?? 0) / need);
     const wx = q.at.x + (q.dest.x - q.at.x) * f, wy = q.at.y + (q.dest.y - q.at.y) * f, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
-    const ddx = (q.dest.x - q.at.x) * 5.08, ddy = (q.dest.y - q.at.y) * 4.07, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
+    const ddx = (q.dest.x - q.at.x) * MAPX, ddy = (q.dest.y - q.at.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await sprite(troopSprite(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
@@ -938,7 +949,7 @@ async function renderMap(sc, flight = false) {
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48); }
-  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Ground colours are the game\'s own; the terrain shapes are a stand-in until the texture layout is decoded.'));
+  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'The ground is drawn the way the game draws it; where it sits against the sietches is not calibrated yet.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

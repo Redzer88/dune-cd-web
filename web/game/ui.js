@@ -242,6 +242,13 @@ const reach = () => g.charisma * 1.1;                               // MODEL: ho
 const inReach = s => g.dist(here(), s) <= reach();
 const fmt = n => n.toLocaleString('en');
 
+// Flying: the ornithopter you take stays where you land (the real game shows one parked at the village you flew to), so one moves from the
+// stock where you took off to the stock where you land
+function flyTo(s) {
+  const from = here(), hrs = g.travelHours(from, s);
+  if (from.k !== s.k && from.inv.ornithopters > 0) { g.st[from.o + 21]--; g.st[s.o + 21]++; }
+  g.say(`flew to ${s.name} (${hrs} hours)`); gotoSietch(s.k, hrs);
+}
 function gotoSietch(k, hours) { V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
 // ---------- rendering ----------
@@ -271,6 +278,11 @@ async function render() {
     if (vi === 0 && village(s)) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    if (village(s)) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
+      const SMUG = { id: 13, name: 'Smuggler' };
+      if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
+      else cmds.splice(2, 0, ['Smuggler', () => talk(SMUG)]);
+    }
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
@@ -404,7 +416,7 @@ function renderMap(sc, flight = false) {
   show(sc, cmds, sel ? infoTroop(sel) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, 'Click a red marker to contact a troop within reach, or a sietch for details.'), h('div', { class: 'dim' }, 'Spice density: lighter = more spice. Grey fields have not been prospected: send the prospectors there.')));
 }
 function clickSietch(s, flight) {
-  if (flight) { const hrs = g.travelHours(here(), s); g.say(`flew to ${s.name} (${hrs} hours)`); gotoSietch(s.k, hrs); render(); return; }
+  if (flight) { flyTo(s); render(); return; }
   if (V.order) { const o = V.order; if (!o.picked.includes(s.k)) o.picked.push(s.k); V.tip = `Destination: ${s.name}`; if (o.picked.length >= o.max) return doneOrder(); return render(); }
   V.tip = `${s.name}: ${s.prospected ? 'spice density ' + s.density : 'unprospected'}`; render();
 }
@@ -430,4 +442,4 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 window.dune = { get g() { return g; }, V, render, start };
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, render };
+window.dune = { get g() { return g; }, get V() { return V; }, render, flyTo };

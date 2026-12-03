@@ -46,7 +46,7 @@ export function drawPanel(cv, o) {
   const p3 = o.crt && P3_OK, src = document.createElement('canvas'); src.width = PANEL.w; src.height = PANEL.h;
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
   const th = o.pal || P.themes[o.theme] || P.themes.map, y0 = TOP;
-  put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, 0, 0, y0, th, 239, o.idx); put(x, 3, 228, y0, th, 239, o.idx);
+  put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, o.left ?? 0, 0, y0, th, 239, o.idx); put(x, 3, 228, y0, th, 239, o.idx);
   const L = Object.assign({ s14: [92, 1], s15: [126, -3], head: [150, -14], s27: null }, o.layout);   // positions found by matching five captures with the same panel over different scenery (error 96 -> 24)
   if (L.s14) put(x, 14, L.s14[0], y0 + L.s14[1], th);
   if (L.s27) put(x, 27, L.s27[0], y0 + L.s27[1], th);
@@ -63,15 +63,15 @@ export function drawPanel(cv, o) {
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
-  (o.icons || []).forEach((ic, i) => { const px = 35 + i * 23; put(x, ic == null ? 64 : 65 + ic, px, y0 + 30, ic == null ? th : P.pers, ic == null ? 239 : 0); });
+  (o.left === 9 ? [] : o.icons || []).forEach((ic, i) => { const px = 35 + i * 23; put(x, ic == null ? 64 : 65 + ic, px, y0 + 30, ic == null ? th : P.pers, ic == null ? 239 : 0); });
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
   if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
-  if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
-  { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
+  if (o.dot && !o.noRed) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
+  if (o.left !== 9) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
     const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
-  { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
+  if (o.left !== 9) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir]) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   // drawn at 3x across and 3.6x down (the DOS 4:3 shape) with plain pixel replication here, so the browser has nothing left to smooth
   const S = o.scale || 1, ow = PANEL.w * S, oh = Math.round(PANEL.h * S * 1.2);

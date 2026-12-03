@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
+import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows } from './panel.js';
@@ -315,6 +315,7 @@ function talk(w, topic) {
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
+    if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : null;   // the lines that ask for an answer
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
@@ -477,13 +478,24 @@ async function render() {
       sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
     } else V.plan = false;
     info = infoSietch(s);
-  } else if (V.kind === 'book') {   // the book: the DUNE title picture, a topic menu (quote pages are not decoded yet)
-    sc.className = 'room'; sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));
-    const topics = [226, 228, 229, 230];
-    V.topic ??= 0;
-    sc.append(h('div', { class: 'cap' }, V.topic ? `${COMMAND1[258 + V.topic]}: no quotes collected yet` : 'Choose a topic.'));
-    cmds = [...topics.map((n, i) => [COMMAND1[n], () => { V.topic = i; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; render(); }]];
-    info = h('div', { class: 'dim' }, 'The book: its quote pages are not built yet.');
+  } else if (V.kind === 'book') {   // the book: the DUNE title picture; a topic shows the lines heard on it, one per page
+    sc.className = 'room'; V.topic ??= 0; V.page ??= 0;
+    const list = bookLines(g.dlg, g.extra.bookOrder).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
+    const topics = [226, 228, 229, 230], turn = d => { V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); };
+    if (V.topic && l) {
+      const body = fmtText(l.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx());
+      sc.append(h('div', { style: 'position:absolute;inset:0;background:#d8c090;color:#3a2410;padding:7% 9%;font:italic 18px/1.35 Georgia,serif;overflow:hidden' },
+        h('div', { style: 'font-style:normal;font-size:14px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #3a241088;margin-bottom:10px' }, COMMAND1[258 + l.topic]),
+        h('div', { style: 'font-style:normal;font-weight:bold;margin-bottom:6px' }, COMMAND1[242 + l.who].trim()), body,
+        h('div', { style: 'position:absolute;right:9%;bottom:6%;font-style:normal;font-size:13px' }, `page ${pg + 1} of ${n}`)));
+    } else {
+      sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));
+      if (V.topic) sc.append(h('div', { class: 'cap' }, `${COMMAND1[258 + V.topic]}: nothing heard on this yet`));
+    }
+    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.page = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.page = 0; render(); }]];
+    if (V.topic && pg > 0) cmds.push(['Left', () => turn(-1)]);
+    if (V.topic && pg < n - 1) cmds.push(['Right', () => turn(1)]);
+    info = h('div', { class: 'dim' }, 'The book: the lines you have heard, by topic. Arrows turn the page.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
     const mix = V.mix ??= { voice: true, subs: true };
     sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, 'Mixer Panel'), h('p', {}, `Voices: ${mix.voice ? 'on' : 'off'}`), h('p', {}, `Subtitles: ${mix.subs ? 'on' : 'off'}`), h('p', { class: 'dim' }, 'Music is not played in the previewer yet.')));
@@ -569,7 +581,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave', exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, dot: V.kind === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

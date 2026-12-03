@@ -542,7 +542,7 @@ async function render() {
     window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; persist(); } };
     sc.append(hot);
     const music = [[COMMAND1[269], 0], [COMMAND1[266], 1], [COMMAND1[265], 2]];
-    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); }]];
+    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language or a subtitle option. The previewer has only the American text; music is not played here yet.');
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
@@ -615,7 +615,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };

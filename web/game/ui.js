@@ -477,6 +477,13 @@ async function render() {
       sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
     } else V.plan = false;
     info = infoSietch(s);
+  } else if (V.kind === 'book') {   // the book: the DUNE title picture, a topic menu (quote pages are not decoded yet)
+    sc.className = 'room'; sc.append(h('img', { src: fresh('assets/img/BOOK_000.png') }));
+    const topics = [226, 228, 229, 230];
+    V.topic ??= 0;
+    sc.append(h('div', { class: 'cap' }, V.topic ? `${COMMAND1[258 + V.topic]}: no quotes collected yet` : 'Choose a topic.'));
+    cmds = [...topics.map((n, i) => [COMMAND1[n], () => { V.topic = i; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; render(); }]];
+    info = h('div', { class: 'dim' }, 'The book: its quote pages are not built yet.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
     const mix = V.mix ??= { voice: true, subs: true };
     sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, 'Mixer Panel'), h('p', {}, `Voices: ${mix.voice ? 'on' : 'off'}`), h('p', {}, `Subtitles: ${mix.subs ? 'on' : 'off'}`), h('p', { class: 'dim' }, 'Music is not played in the previewer yet.')));
@@ -551,7 +558,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan) items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book') items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -575,6 +582,7 @@ function origPanel(cmds0) {
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 35 && y >= 8 && y < 28) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.msg = ''; render(); return; }   // the book icon
     if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
     const bx = [35, 58]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 30 && y < 45) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });

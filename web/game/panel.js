@@ -118,7 +118,8 @@ export function drawBookPage(text, who, page, crt) {
   const lines = []; let cur = [], w = 0, first = true;
   if (capK >= 0 && bookImg[5 + capK]) body = body.slice(1);
   let lineStart = capK >= 0 ? left + 38 : left, avail = right - lineStart, line = []; const flush = (last) => { lines.push({ words: line, last, x: lineStart, avail }); line = []; w = 0; lineStart = left; avail = right - left; };
-  for (const wd of body.split(/\s+/).filter(Boolean)) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); }
+  const paras = body.split('\n').map(q => q.split(/\s+/).filter(Boolean)).filter(q => q.length);
+  paras.forEach((pw, pi) => { if (pi && line.length) flush(true); for (const wd of pw) { const wl = [...wd].reduce((a, c) => a + tw(c), 0), sp = 5; if (line.length && w + sp + wl > avail) flush(false); w += (line.length ? sp : 0) + wl; line.push(wd); } });
   if (line.length) flush(true);
   const col = 'rgb(24,12,4)';
   if (capK >= 0 && bookImg[5 + capK]) x.drawImage(bookImg[5 + capK], left, 14);

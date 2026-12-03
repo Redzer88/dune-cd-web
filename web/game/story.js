@@ -109,8 +109,8 @@ export function say(st, r, news) {
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.
  *  Returns the lines said so far as {off, who, topic, text}, in the order of `order` (the offsets collected in play) and then the rest. */
 export function bookLines(dlg, order = []) {
-  const all = []; dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.note && r.text && dlg && dlg[r.off] & 0x80) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text }); }));
+  const all = []; dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.note && r.text && (sc >> 3 >= 14 || dlg && dlg[r.off] & 0x80)) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text }); }));
   const rank = o => { const i = order.indexOf(o); return i < 0 ? 1e9 : i; };
-  return all.sort((a, b) => rank(a.off) - rank(b.off));
+  return all.sort((a, b) => (b.who >= 14) - (a.who >= 14) || rank(a.off) - rank(b.off));   // the book's own opening pages (script 135) come first
 }
 export const noteOf = r => r?.note || 0;

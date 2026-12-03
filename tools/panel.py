@@ -54,6 +54,10 @@ def main(raw, out):
     fd = os.path.join(out, 'font'); os.makedirs(fd, exist_ok=True)
     for f in ('DNCHAR.BIN', 'DNCHAR2.BIN'):
         open(os.path.join(fd, f), 'wb').write(open(os.path.join(raw, f), 'rb').read())
+    # the Dune Map's ground: the globe texture (MAP) and its row table (TABLAT: 99 rows of 8 bytes, big-endian words offset, width, ...)
+    md2 = os.path.join(out, 'map'); os.makedirs(md2, exist_ok=True)
+    open(os.path.join(md2, 'MAP.bin'), 'wb').write(hsq.decompress(open(os.path.join(raw, 'MAP.HSQ'), 'rb').read()))
+    open(os.path.join(md2, 'TABLAT.bin'), 'wb').write(open(os.path.join(raw, 'TABLAT.BIN'), 'rb').read())
     print('panel: %d sprites, %d themes -> %s' % (len(sizes), len(themes), od))
 
 

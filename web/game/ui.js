@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -596,8 +596,8 @@ async function render() {
     else if (mix.menu === 'exit') cmds = [[COMMAND1[183], () => { mixSave(); persist(); V.msg = 'Saved. Close this tab to leave the game.'; leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
     else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave]];
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
-  } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
-  else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
+  } else if (V.kind === 'map') { return await renderMap(sc); }
+  else if (V.kind === 'flight') { return await renderMap(sc, true); }
   else if (V.kind === 'globe') {
     const men = g.menTotals();
     sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, `${g.day}th day on Dune`), h('div', { class: 'stat' }, h('span', { class: 'r' }, 'ATREIDES'), h('span', { class: 'bl' }, 'HARKONNENS')),
@@ -636,7 +636,7 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
   if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
-  if (V.kind === 'book') sheet = 'BOOK';   // the book keeps its own golden-brown panel at any hour
+  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'flight') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
@@ -667,7 +667,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -677,7 +677,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : ''), width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' ? 6 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -713,11 +713,12 @@ function show(sc, cmds, info) {
   if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game
   const panel = orig ? h('div', { class: 'panel orig' }, h('div', { class: 'origwrap' }, orig), h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
+  if (V.kind === 'map' || V.kind === 'flight') sc.classList.add('mapscene');   // drawn in the capture's own colours: no CRT filter
+  else if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
   applyMusic();
-  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
+  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }
 
 // ---------- the Fremen chief ----------
@@ -763,35 +764,104 @@ function equipment(i) {
 
 // ---------- the Dune Map / flight map ----------
 const BOUNDS = () => { const S = g.sietches; return { x0: Math.min(...S.map(s => s.x)) - 12, x1: Math.max(...S.map(s => s.x)) + 12, y0: Math.min(...S.map(s => s.y)) - 10, y1: Math.max(...S.map(s => s.y)) + 10 }; };
-function renderMap(sc, flight = false) {
-  const B = BOUNDS(), W = 960, H = 456, sx = W / (B.x1 - B.x0), sy = H / (B.y1 - B.y0);
-  const X = x => (x - B.x0) * sx, Y = y => (y - B.y0) * sy;
-  const S = g.sietches, T = g.troops;
-  const cv = h('canvas', { class: 'map', width: W / 3, height: H / 3 }); cv.style.imageRendering = 'pixelated';
-  const c = cv.getContext('2d'), img = c.createImageData(W / 3, H / 3);
-  for (let py = 0; py < H / 3; py++) for (let px = 0; px < W / 3; px++) {
-    const wx = B.x0 + px * 3 / sx, wy = B.y0 + py * 3 / sy; let best = null, bd = 1e9;
-    for (const s of S) { const d = (s.x - wx) ** 2 + ((s.y - wy) * 1.25) ** 2; if (d < bd) { bd = d; best = s; } }
-    let r, gg, b; const show = flight || V.overlay;
-    if (show && best.prospected) { const v = Math.min(1, best.density / 255); r = 90 + 160 * v; gg = 60 + 130 * v; b = 20 + 20 * v; } else if (show) { r = 52; gg = 50; b = 46; } else { r = 200 - 30 * ((best.k * 7) % 3); gg = 150 - 20 * ((best.k * 5) % 3); b = 60; }
-    const o = (py * (W / 3) + px) * 4; img.data.set([r, gg, b, 255], o);
+// Stage A of the map from the user's captures: the ground is the globe texture (MAP + TABLAT) in a stand-in palette (the real one is not found yet), sietches are the ONMAP "eyes" (122 grey, 127 brown),
+// Harkonnen fortresses 123, troops the little soldiers; the boxes, menus and texts are the game's own (COMMAND1 76-111, 162, 225).
+const onmapImgs = {};
+async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
+let MAPTEX = null, groundCv = null, frm1 = null;
+const WORLD = { w: 1194, h: 420 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down (each texel of the globe texture is 3x3 pixels)
+async function groundCanvas() {
+  if (groundCv) return groundCv;
+  const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
+  const cv = document.createElement('canvas'); cv.width = WORLD.w; cv.height = WORLD.h; const x = cv.getContext('2d'), im = x.createImageData(WORLD.w, WORLD.h);
+  const ramp = v => v >= 52 ? [255, 238 + (v - 52) % 3 * 5, 150 + (v - 52) * 4] : v >= 38 ? [150 - (v - 38) * 8, 70 - (v - 38) * 6, 40] : v === 4 ? [255, 214, 70] : v === 0 ? [200, 90, 30] : [255 - (v - 4) * 9, 205 - (v - 4) * 12, 70 - (v - 4) * 3];
+  for (let Y = 0; Y < WORLD.h; Y++) { const row = Math.floor(Y / 3) % 70, off = MAPTEX.t.getUint16(row * 8), w = MAPTEX.t.getUint16(row * 8 + 2);
+    for (let X = 0; X < WORLD.w; X++) { const pos = ((Math.floor(X / 3) % w) + w) % w, v = MAPTEX.d[off + 2 * pos] ?? 4, c = ramp(v), i = (Y * WORLD.w + X) * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255; } }
+  x.putImageData(im, 0, 0); return groundCv = cv;
+}
+const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
+function boxAt(x, X, Y, W, H, fill, edge) { x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
+function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
+const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, krys: 116, bulbs: 118, atomics: 119 };
+const EQIDX = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 };
+const jobText = t => { const days = g.day - t.startDay; return `${JOBS[t.nib] ?? 'job ' + t.nib} ${days < 1 ? COMMAND1[111] : days === 1 ? COMMAND1[113] : 'for ' + days + ' days'}`; };
+async function renderMap(sc, flight = false) {
+  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
+  const B = BOUNDS(), WX = x => 20 + (x - B.x0) / (B.x1 - B.x0) * (WORLD.w - 40), WY = y => 16 + (y - B.y0) / (B.y1 - B.y0) * (WORLD.h - 32);
+  if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
+  mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
+  const X = x => WX(x) - mp.sx, Y = y => WY(y) - mp.sy;
+  const S = g.sietches, T = g.troops, me = here(), ground = await groundCanvas();
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(ground, -Math.round(mp.sx), -Math.round(mp.sy));
+  const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
+  for (const s of S) { if (!s.discovered && !flight) continue;
+    const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
+    if (hk.length && s.k !== me.k) await sprite(123, px, py + 2);
+    await sprite(s.discovered ? 122 : 127, px, py);
+    trs.slice(0, 3).forEach((t, n) => { sprite(t.i === V.sel ? 13 : 12, px - 8 + n * 8, py + 11); });
+    hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
+    if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
+  const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
+  // ---- the boxes ----
+  if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
+    lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
+  if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
+  const face = async (X0, Y0, w, hh) => { if (!frm1) { frm1 = new Image(); frm1.src = fresh('assets/img/FRM1_000.png'); try { await frm1.decode(); } catch {} } x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); x.drawImage(frm1, 0, 0, frm1.width, frm1.height, X0, Y0, w, hh); x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
+  const eqIcons = async (list, X0, Y0) => { let px = X0; for (const [kind, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); x.drawImage(im, px, Y0); px += im.width + 3; } };
+  const troopTop = async (lines, withEq) => { boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
+    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); const eq = g.extra.equip?.[t.i] ?? {}; await eqIcons(Object.entries(eq).filter(([, n]) => n), 134, 50); } };
+  const cmds = []; let info;
+  const inRange = q => inReach(q.at);
+  if (mp.mode === 'troop' && t) {
+    if (mp.more) await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], true);
+    else await troopTop(wrapText(`My troop is settled in ${t.at.name}. We've been doing ${jobText(t)}.`, 150), false);
+    cmds.push([COMMAND1[76], () => { mp.more = true; render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
+  } else if (mp.mode === 'occ' && t) {
+    await troopTop([COMMAND1[85]], false);
+    cmds.push([COMMAND1[116], () => { g.setJob(t.i, 0); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[117], () => { g.setJob(t.i, 4); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[118], () => { g.setJob(t.i, 8); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
+  } else if (mp.mode === 'move' && t) {
+    await troopTop(wrapText(V.order?.max === 3 ? COMMAND1[84] : COMMAND1[83], 150), false);
+    cmds.push([COMMAND1[162], () => { V.order = null; mp.mode = 'troop'; render(); }]);
+  } else if (mp.mode === 'equip' && t) {
+    const s = t.at, eq = (g.extra.equip ??= {})[t.i] ??= {};
+    await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], true);
+    boxAt(x, 48, 75, 216, 55, 'rgb(64,32,18)', 'rgb(180,120,40)'); COMMAND1[110].split('\n').forEach((ln, i) => tallText(x, ln, 54, 80 + i * 12, GOLD)); tallText(x, s.inv && Object.values(s.inv).some(n => n) ? '' : COMMAND1[104], 140, 80, GOLD);
+    await eqIcons(Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQIDX[k]), 140, 80);
+    // click an icon of the sietch to give it to the troop, an icon of the troop to give it back
+    let px = 140; for (const [kind, n] of Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQIDX[k])) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); hs(px + im.width / 2, 80 + im.height / 2, im.width, im.height, `take ${kind}`, () => { if (g.st[s.o + EQIDX[kind]] > 0) { g.st[s.o + EQIDX[kind]]--; eq[kind] = (eq[kind] ?? 0) + 1; persist(); render(); } }); px += im.width + 3; }
+    px = 134; for (const [kind, n] of Object.entries(eq).filter(([, n]) => n)) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); hs(px + im.width / 2, 50 + im.height / 2, im.width, im.height, `give back ${kind}`, () => { if (eq[kind] > 0) { eq[kind]--; g.st[s.o + EQIDX[kind]]++; persist(); render(); } }); px += im.width + 3; }
+    cmds.push([COMMAND1[160], () => { mp.mode = 'troop'; render(); }]);
+  } else if (mp.mode === 'siet' && mp.sk != null) {
+    const s = g.sietch(mp.sk); boxAt(x, 155, 46, 114, 102, 'rgb(34,24,26)', 'rgb(60,100,170)');
+    tallText(x, COMMAND1[67], 162, 51, GOLD); tallText(x, s.name, 158, 62, 'rgb(220,220,230)');
+    tallText(x, COMMAND1[107], 158, 76, 'rgb(80,130,230)'); tallText(x, s.windtrap ? 'wind-trap' : COMMAND1[108], 164, 85, 'rgb(150,190,255)');
+    tallText(x, COMMAND1[109], 160, 100, GOLD); await eqIcons(Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]), 162, 112);
+    if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
+    cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
+  } else if (mp.mode === 'contact') {
+    cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
+  } else {
+    if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
+    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.intro = false; render(); }], [COMMAND1[166], () => { V.mp = null; go('flight'); }],
+      [COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]);
   }
-  c.putImageData(img, 0, 0);
-  const layer = h('div', { style: 'position:absolute;inset:0' }); const me = here();
-  const mark = (x, y, color, text, title, onclick, ring) => { const e = h('div', { title, style: `position:absolute;left:${X(x) - 6}px;top:${Y(y) - 6}px;width:12px;height:12px;border-radius:${ring ? '50%' : '3px'};background:${ring ? 'transparent' : color};border:2px solid ${color};cursor:pointer;font-size:9px;color:#fff;text-align:center;line-height:8px`, onclick }, text ?? ''); layer.append(e); return e; };
-  const sel = V.sel != null ? g.troop(V.sel) : null;
-  S.forEach(s => { if (!s.discovered && !flight) return; const trs = T.filter(t => t.atreides && t.rallied && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
-    mark(s.x, s.y, s.k === me.k ? '#fff' : s.discovered ? '#ddd' : '#665', null, `${s.name}${s.prospected ? ' · density ' + s.density : ' · unprospected'}${trs.length ? ' · troops ' + trs.map(t => t.id).join(',') : ''}`, () => clickSietch(s, flight), true);
-    trs.forEach((t, n) => mark(s.x + n * 2.2, s.y - 4, '#d8452c', null, `troop ${t.id}`, ev => { ev.stopPropagation(); clickTroop(t); }));
-    hk.slice(0, 2).forEach((t, n) => mark(s.x + n * 2.2, s.y + 4, '#4a7ad8', null, `Harkonnen troop ${t.id}: ${t.men} men, ability ${t.abil[1]}`)); });
-  if (!flight) { const R = reach(); layer.append(h('div', { style: `position:absolute;left:${X(me.x) - R * sx}px;top:${Y(me.y) - R * 1.0 * sy}px;width:${2 * R * sx}px;height:${2 * R * sy}px;border:1px dashed #fff6;border-radius:50%;pointer-events:none` })); }
-  const title = flight ? 'SELECT DESTINATION ON MAP' : V.order ? `Show me ${V.order.max === 3 ? '3 sietches where you want me to go next' : 'where you want me to go'}…` : 'DUNE MAP';
-  sc.append(cv, layer, h('div', { class: 'tag' }, title), h('div', { class: 'tip' }, V.tip || (flight ? 'Click a sietch to fly there (costs time).' : 'Red = your troops, blue = Harkonnen. Dashed circle = how far Paul can reach now.')));
-  const cmds = flight ? [['Cancel', () => go('outside')]] : [['Exit maps', () => go('outside')], [V.overlay ? 'Hide spice density' : 'See spice density', () => { V.overlay = !V.overlay; render(); }], ['Take an ornithopter', () => go('flight')],
-    ['Find prospectors', () => { const p = T.find(t => t.atreides && t.nib === 1 && t.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]];
-  if (V.order) cmds.push(['Cancel order', () => { V.order = null; V.sel = null; render(); }]);
-  if (V.order && V.order.picked.length) cmds.push(['Done', () => doneOrder()]);
-  show(sc, cmds, sel ? infoTroop(sel) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, 'Click a red marker to contact a troop within reach, or a sietch for details.'), h('div', { class: 'dim' }, 'Spice density: lighter = more spice. Grey fields have not been prospected: send the prospectors there.')));
+  { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
+    if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
+  // ---- the spice density window (170x108 frame, ONMAP 141) ----
+  if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
+    const WX = 75, WY = 5, ix = 79, iy = 14, iw = 162, ih = 82, img = x.createImageData(iw, ih), lo = [60, 42, 20], hi = [196, 154, 34];
+    const bx = Bx => B.x0 + Bx / iw * (B.x1 - B.x0), by = By => B.y0 + By / ih * (B.y1 - B.y0);
+    for (let py = 0; py < ih; py++) for (let px = 0; px < iw; px++) { const wx = bx(px), wy = by(py); let best = null, bd = 1e9; for (const s of S) { const d = (s.x - wx) ** 2 + ((s.y - wy) * 1.25) ** 2; if (d < bd) { bd = d; best = s; } }
+      let c; if (!best.discovered) c = [30, 32, 36]; else if (best.prospected) { const v = Math.min(1, best.density / 160); c = lo.map((q, i) => q + (hi[i] - q) * v); } else c = [44, 46, 52]; const o = (py * iw + px) * 4; img.data.set([c[0], c[1], c[2], 255], o); }
+    x.putImageData(img, ix, iy); const fr = await onmap(141); x.drawImage(fr, WX, WY);
+    for (const s of S) { if (!s.discovered) continue; const px = ix + (s.x - B.x0) / (B.x1 - B.x0) * iw, py = iy + (s.y - B.y0) / (B.y1 - B.y0) * ih; x.fillStyle = s.k === me.k ? '#fff' : 'rgb(200,200,215)'; x.fillRect(Math.round(px) - 2, Math.round(py) - 2, 5, 4); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
+    tallText(x, COMMAND1[100], 84, 98, 'rgb(220,230,255)'); tallText(x, '-', 152, 98, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 160, 100); tallText(x, '+', 222, 98, 'rgb(220,230,255)');
+    x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([1, 2]); const R = reach(); x.strokeRect(ix + (me.x - R - B.x0) / (B.x1 - B.x0) * iw, iy + (me.y - R * .6 - B.y0) / (B.y1 - B.y0) * ih, 2 * R / (B.x1 - B.x0) * iw, 1.2 * R * .6 / (B.y1 - B.y0) * ih * 1); x.setLineDash([]);
+  }
+  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'The ground is a stand-in until its palette and projection are decoded.'));
+  show(sc, cmds, info);
 }
 function clickSietch(s, flight) {
   if (flight) { flyTo(s); return; }
@@ -799,20 +869,14 @@ function clickSietch(s, flight) {
   V.tip = `${s.name}: ${s.prospected ? 'spice density ' + s.density : 'unprospected'}`; render();
 }
 function clickTroop(t) {
-  if (V.order) return clickSietch(t.at, false);
-  if (!inReach(t.at)) { V.msg = ''; V.tip = 'TOO FAR TO BE CONTACTED (Paul\'s powers too low)'; V.sel = null; return render(); }
-  V.sel = t.i; V.tip = `Contacted troop ${t.id}.`;
-  render(); mapTroopMenu(t.i);
-}
-function mapTroopMenu(i) {
-  const t = g.troop(i); if (!t.rallied) return;
-  const cmds = [['Ask for more information', () => { V.tip = `${t.men} men. Motivation ${t.motivation}%. ${skillName(t.abil[t.nib === 4 ? 1 : 0])} in ${t.nib === 4 ? 'army' : 'spice'}.`; render(); mapTroopMenu(i); }],
-    ['Change troop occupation', () => { troopMenu(i); V.kind = 'cave'; }], ['Move troop', () => { V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.tip = ''; render(); }], ['Cut contact', () => { V.sel = null; V.tip = ''; render(); }]];
-  const panel = document.querySelector('.cmds'); if (panel) panel.replaceChildren(...cmds.map(([l, f]) => h('button', { onclick: f }, l)));
+  const mp = V.mp ??= { mode: 'idle' };
+  if (V.order) return;
+  if (!inReach(t.at)) { V.tip = 'TOO FAR TO BE CONTACTED (Paul\'s powers too low)'; V.sel = null; return render(); }
+  V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.intro = false; render();
 }
 function doneOrder() {
   const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }
-  V.order = null; V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
+  V.order = null; if (V.mp) { V.mp.mode = 'troop'; V.mp.troop = t.i; } V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
 }
 function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
 

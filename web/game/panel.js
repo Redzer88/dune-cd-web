@@ -66,7 +66,7 @@ export function drawPanel(cv, o) {
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
-  (o.left === 9 ? [] : o.icons || []).forEach((ic, i) => { const px = 35 + i * 23; put(x, ic == null ? 64 : 65 + ic, px, y0 + 30, ic == null ? th : P.pers, ic == null ? 239 : 0); });
+  (o.left === 9 || o.left === 6 ? [] : o.icons || []).forEach((ic, i) => { const px = 35 + i * 23; put(x, ic == null ? 64 : 65 + ic, px, y0 + 30, ic == null ? th : P.pers, ic == null ? 239 : 0); });
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
@@ -74,9 +74,12 @@ export function drawPanel(cv, o) {
   if (o.left === 9) { const t = document.createElement('canvas'); t.width = 320; t.height = PANEL.h; const tx = t.getContext('2d'); put(tx, 33, 255, y0 + 11, th); const id = tx.getImageData(0, 0, 320, PANEL.h), d = id.data; for (let yy = 0; yy < 30; yy++) for (let xx = 0; xx < 40; xx++) if (xx < 7 || xx > 32 || yy < 8 || yy > 21) { const i = ((y0 + 11 + yy) * 320 + 255 + xx) * 4; d[i] *= .62; d[i + 1] *= .62; d[i + 2] *= .62; } tx.putImageData(id, 0, 0); x.drawImage(t, 0, 0); }   // the four arrows are much darker in the original   // in the book the compass ring is drawn a pixel right and a row lower (measured against the original)
   else if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot && !o.noRed) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
-  if (o.left !== 9) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
+  if (o.left !== 9 && o.left !== 6) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
     const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
-  if (o.left !== 9) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
+  if (o.left !== 9 && o.left !== 6) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
+  if (o.left === 6) {   // the planet in the eye socket (the map's left piece)
+    const cx = 37, cy = y0 + 24, g = x.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, 11); g.addColorStop(0, 'rgb(255,236,120)'); g.addColorStop(.55, 'rgb(240,170,40)'); g.addColorStop(1, 'rgb(150,70,20)');
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 10.5, 0, 7); x.fill(); }
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
     const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;
@@ -183,3 +186,7 @@ export function drawMixer(pal, st) {
   const [ss, , sy] = MIXER.subs[st.sub]; putM(ss, MIXER.labelX, sy);
   return cv;
 }
+
+/** The tall menu font (the one the book and the map's boxes use): draw a string, return its width. */
+export function tallText(ctx, s, px, py, col) { let cx = px; for (const ch of s) { tall(ctx, ch, Math.round(cx), py, col); cx += tw(ch); } return cx - px; }
+export const tallWidth = s => [...s].reduce((a, c) => a + tw(c), 0);

@@ -138,7 +138,7 @@ function startVoice(w, r) {
 // A conversation shows the person's head and shoulders over a magnified copy of the place. The picture is assembled from the person's own
 // sprite sheet: a frame table (sprite, x, y entries) and sequences (many short frame lists; the game picks one at random every 8 ticks,
 // so the head blinks now and then). The smuggler's head is chosen by his village: sequence = first name byte >> 1 (seg000:9123).
-const HEADSHEET = { 3: 'IDAH', 5: 'STIL', 7: 'CHAN', 13: 'SMUG' };
+const HEADSHEET = { 0: 'LETO', 1: 'JESS', 2: 'HAWA', 3: 'IDAH', 4: 'GURN', 5: 'STIL', 6: 'KYNE', 7: 'CHAN', 8: 'HARA', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 13: 'SMUG' };
 const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
 const headPics = {};
 async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
@@ -564,4 +564,4 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 window.dune = { get g() { return g; }, V, render, start };
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, render, flyTo };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, render, flyTo };

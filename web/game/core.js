@@ -39,6 +39,8 @@ export class Game {
       discovered: !(r[10] & 0x80), visited: !!(r[10] & 0x10), prospected: !!(r[10] & 0x40), windtrap: !!(r[10] & 0x20), density: r[18],
       inv: { harvesters: r[20], ornithopters: r[21], knives: r[22], guns: r[23], weirding: r[24], atomics: r[25], bulbs: r[26] }, water: r[27] };
   }
+  /** True when map position (x, y) lies in an area where plants grow (a place with vegetation: the area round it, radius in map cells at +0B). */
+  vegetated(x, y) { return this.sietches.some(p => (p.status & 1) && Math.abs(x - this.st[p.o + 3]) <= this.st[p.o + 11] && Math.abs(y - p.y) <= this.st[p.o + 11]); }
   get sietches() { return Array.from({ length: 70 }, (_, k) => this.sietch(k)); }
   sietchByPtr(p) { const k = (p - 0x100) / 28; return Number.isInteger(k) && k >= 0 && k < 70 ? this.sietch(k) : null; }
 
@@ -184,6 +186,20 @@ export class Game {
         if (d >= 3) {
           this.st[s.o + 10] |= 0x40; this.say(`${s.name} prospected (density ${s.density})`); this.extra.prospectDays[t.i] = 0;
           const q = this.extra.queues[t.i] ?? []; if (q.length) { const next = this.sietch(q.shift()); this.setTroop(t.i, { job: 1 | 0x40, dest: next }); this.say(`prospectors head for ${next.name}`); }
+        }
+      } else if (t.nib === 8) {                                              // ecology (seg000:7693): needs a wind-trap, some water and bulbs
+        const o = s.o, st = this.st, bulbs = s.inv.bulbs > 0 || this.extra.equip?.[t.i]?.bulbs > 0;
+        if (!(st[o + 10] & 0x20) || st[o + 27] < 1 || !bulbs) continue;
+        if (!(st[o + 10] & 1)) {   // the first step: the place is marked as vegetated, its spice density drops to 0 and an area of radius 4 starts round it
+          st[o + 10] |= 1; st[o + 18] = 0; st[o + 12] = st[o + 2]; st[o + 13] = st[o + 3]; st[o + 14] = st[o + 4]; st[o + 11] = 4;
+          this.say(`vegetation starts at ${s.name}`);
+        } else {   // then the progress byte grows by a quarter of the troop's ecology skill (at least 1); each overflow grows the area, uses 12 water and raises the skill
+          const prog = st[o + 15] + Math.max(1, t.abil[2] >> 2); st[o + 15] = prog & 255;
+          if (prog > 255) {
+            this.setTroop(t.i, { abil: [null, null, Math.min(95, t.abil[2] + 1)] });
+            if (st[o + 27] < 12) { st[o + 27] = 0; this.setTroop(t.i, { job: 0x03, startDay: day }); this.say(`troop ${t.id} at ${s.name} has no water left for the plants`); }
+            else { st[o + 27] -= 12; if (st[o + 11] < 12) st[o + 11]++; this.say(`vegetation spreads round ${s.name} (radius ${st[o + 11]})`); }
+          }
         }
       } else if (t.nib === 4) {                                              // military training: ability grows, morale drifts to 60 (Gurney present x2)
         const gain = this.extra.gurneyAt === s.k ? 2 : 1;

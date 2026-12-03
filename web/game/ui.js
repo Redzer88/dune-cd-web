@@ -39,7 +39,7 @@ function desertHash(s) {
   return (((((Y & 255) << 8) | (Y >> 8)) ^ X) + 1) & 0xffff;
 }
 const desertBase = s => 'DN' + (20 + desertHash(s) % 19);
-const desertPic = s => s.status & 1 ? 'VG' + String(desertHash(s) % 10 + 1).padStart(2, '0') : desertBase(s);
+const desertPic = s => (s.status & 1) || g.vegetated(s.x + [[0, -1], [1, 0], [0, 1], [-1, 0]][((V.view ?? 0) % 4 + 4) % 4][0], s.y + [[0, -1], [1, 0], [0, 1], [-1, 0]][((V.view ?? 0) % 4 + 4) % 4][1]) ? 'VG' + String(desertHash(s) % 10 + 1).padStart(2, '0') : desertBase(s);
 async function pngCanvas(name) {   // a 320x152 picture with its own palette; black is see-through (the VG plants)
   const im = new Image(); im.src = fresh(`assets/img/${name}.png`); const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
   try { await im.decode(); const x = cv.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, 320, 152); for (let i = 0; i < d.data.length; i += 4) if (!(d.data[i] | d.data[i + 1] | d.data[i + 2])) d.data[i + 3] = 0; x.putImageData(d, 0, 0); } catch {}

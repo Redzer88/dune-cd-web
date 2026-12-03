@@ -116,6 +116,57 @@ async function spriteCanvas(name, sw, sh) {
 }
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
+
+// ---------- dialogue close-ups (the talking heads, seg000:9197-9c25; data from tools/heads.py) ----------
+// A conversation shows the person's head and shoulders over a magnified copy of the place. The picture is assembled from the person's own
+// sprite sheet: a frame table (sprite, x, y entries) and sequences (many short frame lists; the game picks one at random every 8 ticks,
+// so the head blinks now and then). The smuggler's head is chosen by his village: sequence = first name byte >> 1 (seg000:9123).
+const HEADSHEET = { 3: 'IDAH', 13: 'SMUG' };
+const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
+const headPics = {};
+async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
+// frames that replace the mouth while the person speaks (single-sprite frames in the sheet): SMUG per head, IDAH replaces frame 3
+const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 13, 14, 15], [32, 34, 35, 33], [32, 34, 35, 33]], IDAH: [[7, 8, 9, 11, 12, 13, 14]] };
+let headTimer = null;
+const headSeq = w => w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0;
+const headWho = () => V.conv && HEADS && HEADSHEET[V.conv.n] ? HEADSHEET[V.conv.n] : null;
+// the number on the price card, in units of 10 kg (the card's own last 0 is printed in the sprite): the smuggler's price, Duncan's bill, the spice stock he reports
+function cardNumber(w) {
+  if (w.id === 13 && V.conv?.menu === 'offer' && g.st[0x9d]) return g.st[0x9d];
+  if (w.id === 3 && V.conv?.menu === 'bill') return g.w(0x20);
+  if (w.id === 3 && /stocks of spice/i.test(V.conv?.last?.text || '')) return Math.floor(g.spice / 10);   // (shown as text on a purple card)
+  return null;
+}
+async function headCanvas(w) {
+  const sheet = HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
+  await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
+  const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
+  const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  let list = lists[0], tick = 0;
+  const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
+  const paint = () => {
+    const talking = Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && n != null && V.conv?.menu !== 'bill';
+    let ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' && n != null ? [2, 3, 5] : [...list];   // Duncan: the stock report is a purple card in his raised hand (sequence 5), a bill is the green ledger
+    const set = MOUTHS[sheet]?.[seq] || MOUTHS[sheet]?.[0], f = talking && set ? set[Math.floor(Math.random() * set.length)] : sheet === 'SMUG' && seq === 5 ? 33 : null;
+    if (f != null) { if (sheet === 'IDAH') { const k = ids.indexOf(5); if (k >= 0) ids[k] = f + 2; } else ids.push(f + 2); }
+    if (n != null && !purple) ids.push(sheet === 'SMUG' ? 56 : 55);   // the card, risen (SMUG frame 54, IDAH frame 53: the ledger)
+    sx.clearRect(0, 0, 320, 152);
+    const digits = n == null ? '' : String(n).padStart(5, ' ');
+    for (const id of ids) for (const [s, x, y] of H.frames[id - 2] || []) {
+      if (s >= 1 && s <= 5 && n != null && id >= 55) { const d = digits[s - 1]; if (d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
+      if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
+      put(sheet + (s - 1), x, y);
+    }
+    if (purple) { sx.font = '8px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'alphabetic'; sx.fillText(`${n * 10} kgs`, 115, 100); }   // the game draws this number with its small font
+    dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+  };
+  paint(); clearInterval(headTimer);
+  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 2 === 0) list = lists[Math.floor(Math.random() * lists.length)]; paint(); }, 130);
+  return shown;
+}
+// the backdrop (what is behind the person) magnified about three times, as the real close-ups show it
+function zoomBack(sc, origin) { const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(3);transform-origin:${origin}` }, [...sc.children]); sc.replaceChildren(z); }
+
 // ---------- helpers ----------
 const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(s).rooms[0]).layout];
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
@@ -188,9 +239,9 @@ function talk(w, topic) {
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
-      + (V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
+      + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
-  persist(); render();
+  V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
 function tradeAct(w, a, ev) {
@@ -275,10 +326,12 @@ async function render() {
   if (V.kind === 'outside') {
     const vs = views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi];
     sc.append(await skyCanvas(pic));
+    const cuW = vi === 0 && village(s) && headWho() && V.conv.n === 13 ? { id: 13, name: 'Smuggler' } : null;   // a close-up replaces the view while he talks
     if (vi === 0 && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
-    if (vi === 0) {
+    if (cuW) zoomBack(sc, '78% 40%');
+    if (vi === 0 && !cuW) {
       let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
@@ -288,9 +341,10 @@ async function render() {
           octx.drawImage(await spriteCanvas('ORNY_' + String(i).padStart(3, '0'), o.w, o.h), x + dx, y + dy); }
       sc.append(orn);
     }
-    if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
-    if (vi === 0 && village(s)) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
-    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
+    if (cuW) sc.append(await headCanvas(cuW));
+    if (s.k === 0 && !cuW) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
+    if (vi === 0 && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
+    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s)) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
@@ -305,9 +359,10 @@ async function render() {
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
-    placePeople(sc, salOf(s), layout, who);
+    const cuW = headWho() && who.find(w => w.id === V.conv.n);
+    if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else placePeople(sc, salOf(s), layout, who);
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
-      sc.append(h('div', { class: 'cap' }, V.msg || ((inRoom.length ? inRoom.map(w => w.name).join(', ') + (inRoom.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.') + (withYou.length ? ' With you: ' + withYou.join(', ') + '.' : '')))); }
+      sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ((inRoom.length ? inRoom.map(w => w.name).join(', ') + (inRoom.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.') + (withYou.length ? ' With you: ' + withYou.join(', ') + '.' : '')))); }
     cmds = [['See Dune map', () => go('map')]];
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);

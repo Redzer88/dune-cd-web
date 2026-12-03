@@ -36,17 +36,18 @@ export function beginVisit(g, k) {
   return true;
 }
 
-/** Action 8 of the smuggler (loc_02388): the next item he has in stock and its price; false when he has nothing. */
+/** Action 8 of the smuggler (loc_02388): the next item he has in stock and its price; false when he has nothing else. The items rotate
+ *  from the one just discussed; once you have answered an offer that item is not offered again in this talk (the real game ends the talk
+ *  when you refuse the only thing he has: seen in play, the loop's wrap count is not settled by the listing). */
 export function nextOffer(g) {
-  const st = g.st, v = w16(st, 0x10b4), n = st[0x1141] || 5;
+  const st = g.st, v = w16(st, 0x10b4), n = st[0x1141] || 5, first = st[0x9f] === 0;
   st[0x9e] = rand(4); st[v + 3] = day(g); st[0x1a] = 0;
-  let a = itemNow(st), wraps = 2;
-  for (;;) {
-    a++;
-    while (a >= n) { a -= n; if (--wraps === 0) return false; }
-    if (st[v + 4 + a] !== 0) break;
+  const cur = itemNow(st);
+  for (let k = 1; k <= (first ? n : n - 1); k++) {   // the first offer of a talk may come round to the starting item; later ones never repeat it
+    const a = (cur + k) % n;
+    if (st[v + 4 + a] !== 0) { put16(st, 0x11f1, a + 0xe8); st[0x9d] = ((st[v + 9 + a] & 0x7f) << 1) & 255; return true; }
   }
-  put16(st, 0x11f1, a + 0xe8); st[0x9d] = ((st[v + 9 + a] & 0x7f) << 1) & 255; return true;
+  return false;
 }
 
 /** ACCEPT (loc_02426 -> 023e6): the sale. The bill grows, the vendor's stock drops, the item lands at this village. */

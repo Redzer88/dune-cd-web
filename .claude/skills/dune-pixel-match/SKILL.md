@@ -30,7 +30,13 @@ Ground truth is the user's own capture (image or .mov) of the real DOSBox game. 
 - Timing: count frames between states; the page peel is ~5-7 steps of ~90-110 ms.
 - Sound effects are `SNn` files (VOC); `audio_start_voc al=n` plays SNn (page turn = SN2, exported by tools/voices.py).
 
-## 5. Always
+## 5. Black lines, gaps, "dropped a row"
+- Check our own render for see-through pixels **first**: read the canvas's alpha (getImageData) row by row and list every transparent pixel in the panel or sprite. Black showing through holes was the cause of both the ornithopter seams and the panel's "golden line dropped a row" (the top ornament was drawn a row too low and the box had no frame).
+- Compare whole rows and columns across the full width, not a few sample columns: a gap 30 pixels wide was missed by sampling every 100.
+- Before changing anything, be sure which crop is ours and which is the original; if not labelled, ask.
+- Change only what the user pointed at; do not "fix" neighbouring things (the head height, extra rows) on a guess.
+
+## 6. Always
 - Make a side-by-side PNG (real left, ours right) in `source_assets/compare/` and send it with SendUserFile; ask which spot still differs.
 - Keep the user's wording: "orange" = too much red; "text darker/brighter" may mean the menu text, not page text - ask which when unclear.
 - Commit each step with the Co-Authored-By line; keep replies short and plain.

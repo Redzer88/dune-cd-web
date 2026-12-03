@@ -137,35 +137,47 @@ function cardNumber(w) {
   if (w.id === 3 && /stocks of spice/i.test(V.conv?.last?.text || '')) return Math.floor(g.spice / 10);   // (shown as text on a purple card)
   return null;
 }
+// the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
+const CARDSEQ = (sheet, seq, purple) => sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
 async function headCanvas(w) {
   const sheet = HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
-  let list = lists[0], tick = 0;
+  let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = { n: null, purple: false };
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
-    const talking = Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && n != null && V.conv?.menu !== 'bill';
-    let ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' && n != null ? [2, 3, 5] : [...list];   // Duncan: the stock report is a purple card in his raised hand (sequence 5), a bill is the green ledger
+    const talking = Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
+    if (n != null) last = { n, purple };
+    if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
+    else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: H.seqs[l], i: 0 }; }   // and lowers
+    const shownN = n ?? last.n, cardOn = n != null || anim;
+    let ids;
+    if (anim) { ids = [...anim.lists[anim.i]]; if (++anim.i >= anim.lists.length) anim = null; }
+    else if (n != null) ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
+    else ids = [...list];
     const set = MOUTHS[sheet]?.[seq] || MOUTHS[sheet]?.[0], f = talking && set ? set[Math.floor(Math.random() * set.length)] : sheet === 'SMUG' && seq === 5 ? 33 : null;
     if (f != null) { if (sheet === 'IDAH') { const k = ids.indexOf(5); if (k >= 0) ids[k] = f + 2; } else ids.push(f + 2); }
-    if (n != null && !purple) ids.push(sheet === 'SMUG' ? 56 : 55);   // the card, risen (SMUG frame 54, IDAH frame 53: the ledger)
     sx.clearRect(0, 0, 320, 152);
-    const digits = n == null ? '' : String(n).padStart(5, ' ');
+    const digits = shownN == null ? '' : String(shownN).padStart(5, ' ');
     for (const id of ids) for (const [s, x, y] of H.frames[id - 2] || []) {
-      if (s >= 1 && s <= 5 && n != null && id >= 55) { const d = digits[s - 1]; if (d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
+      if (s >= 1 && s <= 5) { const d = digits[s - 1]; if (cardOn && d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
-    if (purple) { sx.font = '8px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'alphabetic'; sx.fillText(`${n * 10} kgs`, 115, 100); }   // the game draws this number with its small font
+    if (purple && cardOn && ids.includes(37)) { sx.font = '8px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'alphabetic'; sx.fillText(`${shownN * 10} kgs`, 115, 100); }   // the game draws this number with its small font
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   paint(); clearInterval(headTimer);
-  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 2 === 0) list = lists[Math.floor(Math.random() * lists.length)]; paint(); }, 130);
+  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 4 === 0) list = lists[Math.floor(Math.random() * lists.length)]; paint(); }, 80);
+  if (!V.cuOn) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in
   return shown;
 }
 // the backdrop (what is behind the person) magnified about three times, as the real close-ups show it
-function zoomBack(sc, origin) { const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(3);transform-origin:${origin}` }, [...sc.children]); sc.replaceChildren(z); }
+function zoomBack(sc, origin) {
+  const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(${V.cuOn ? 3 : 1});transform-origin:${origin}` }, [...sc.children]); sc.replaceChildren(z);
+  if (!V.cuOn) requestAnimationFrame(() => requestAnimationFrame(() => { z.style.transition = 'transform .4s ease-out'; z.style.transform = 'scale(3)'; }));   // zooms in on entering the conversation
+}
 
 // ---------- helpers ----------
 const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(s).rooms[0]).layout];
@@ -342,6 +354,7 @@ async function render() {
       sc.append(orn);
     }
     if (cuW) sc.append(await headCanvas(cuW));
+    V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
     if (s.k === 0 && !cuW) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (vi === 0 && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
@@ -361,6 +374,7 @@ async function render() {
     const who = peopleHere(s, rec, V.rec);
     const cuW = headWho() && who.find(w => w.id === V.conv.n);
     if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else placePeople(sc, salOf(s), layout, who);
+    V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ((inRoom.length ? inRoom.map(w => w.name).join(', ') + (inRoom.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.') + (withYou.length ? ' With you: ' + withYou.join(', ') + '.' : '')))); }
     cmds = [['See Dune map', () => go('map')]];

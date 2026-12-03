@@ -499,7 +499,7 @@ async function render() {
         if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(peel, 90); } else { V.turning = false; V.pos = to; render(); } };
       const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
-    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); animateBust(10); }]];
+    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
     if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
     info = h('div', { class: 'dim' }, 'The book: click its left or right half (or the arrows) to turn the page.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
@@ -602,7 +602,7 @@ function origPanel(cmds0) {
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
-    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(2, () => animateBust(5)); return; }   // the head dips while the book opens and stays lower while it is open (the original's head is about six rows lower in the book)   // the book icon
+    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(3, () => animateBust(10)); return; }   // the head dips while the book opens   // the book icon
     if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
     const bx = [35, 58]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 30 && y < 45) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });

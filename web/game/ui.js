@@ -136,7 +136,14 @@ async function render() {
     const vs = views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi];
     sc.append(await skyCanvas(pic));
     if (vi === 0 && held(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
-    if (vi === 0 && s.area < 0x21) { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w / 320 * 100 * 0.62 * 3 / 3}%;height:auto;image-rendering:pixelated;object-fit:fill` })); }   // MODEL: ornithopter position not decoded yet
+    // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
+    // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
+    if (vi === 0) {
+      let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
+      for (let n = 0; n < Math.min(s.inv.ornithopters, 4); n++, x += 70, y += 10)
+        for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2, 4, 50], [8, -81, -3]]) { const o = ORNY[i];
+          sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:${(x + dx) / 320 * 100}%;top:${(y + dy) / 152 * 100}%;width:${o.w / 320 * 100}%;height:${o.h / 152 * 100}%;object-fit:fill;image-rendering:pixelated` })); }
+    }
     if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
     cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];

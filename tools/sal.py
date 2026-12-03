@@ -90,9 +90,10 @@ def _poly(fb, it, W=320, H=200, gradient=False, mask=None, noise=True):
                 xs.append(x0 + (x1 - x0) * (y - y0) / (y1 - y0))
         xs.sort()
         for a, b in zip(xs[::2], xs[1::2]):
+            if NOISE_ROW_RESET: state = 0x1D3   # the dither sequence restarts on every scanline (the real floor shows vertical streaks)
             for x in range(max(0, int(round(a))), min(W, int(round(b)))):
                 if gradient:
-                    c = (col * 256 + it["vg"] * 16 * (y - it["start"][1]) + it["hg"] * 16 * (x - int(round(a)))) >> 8
+                    c = (col * 256 + it["vg"] * 16 * (y - it["start"][1]) + it["hg"] * 16 * (POLY_X(x, a, b, it))) >> 8
                     if noisy:
                         # dither: colour += (state & 3) - 1 with a tiny xor-shift register (the game's routine
                         # does this when (cmd >> 8) & 0x3E is non-zero; seed and exact pattern are my guess)
@@ -100,7 +101,7 @@ def _poly(fb, it, W=320, H=200, gradient=False, mask=None, noise=True):
                         state >>= 1
                         if sh:
                             state ^= 0x0B00 | 2
-                        c += (state & 3) - 1
+                        c += {'a': (state & 3) - 1, 'b': state & 1, 'c': ((state & 3) - 1) // 2, 'd': 0}[NOISE_AMP]
                     fb[y * W + x] = c & 255
                 else:
                     fb[y * W + x] = col
@@ -223,6 +224,20 @@ def fill_cave(rgba, mask, W=320, H=152, shade=0.55, sky=True):
 
 
 LIGHT_SLOT = 176
+NOISE_ROW_RESET = os.environ.get('SAL_NOISE_ROW', '0') == '1'   # tried: gives curtain-like stripes the real floor does not have
+NOISE_AMP = os.environ.get('SAL_NOISE_AMP', 'c')   # a: (state & 3) - 1, b: state & 1, c: ((state & 3) - 1) // 2 (rounds toward -inf), d: 0 (no dither)
+POLY_MODE = os.environ.get('SAL_POLY_X', 'opposite')   # where the horizontal gradient is measured from: left end of the scanline, polygon start, or right end
+
+
+def POLY_X(x, a, b, it):
+    if POLY_MODE == 'start': return x - it["start"][0]
+    if POLY_MODE == 'right': return int(round(b)) - 1 - x
+    if POLY_MODE == 'negleft': return -(x - int(round(a)))
+    if POLY_MODE == 'opposite':
+        pts = [it["start"]] + it["a"] + list(reversed(it["b"])); xs = [q[0] for q in pts]
+        if it["start"][0] < (min(xs) + max(xs)) / 2: return int(round(b)) - 1 - x    # starts on the left: measured from the right end
+        return x - int(round(a))                                                     # starts on the right: from the left end
+    return x - int(round(a))
 
 
 def room_colour(pal, sky, day, v):

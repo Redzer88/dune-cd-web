@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
@@ -117,6 +117,23 @@ async function spriteCanvas(name, sw, sh) {
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 
+
+// ---------- voices (the game's spoken lines, with the lip-sync data stored in each file; tools/voices.py) ----------
+const LIPS = await fetch('assets/voice/lip.json').then(r => r.json()).catch(() => ({}));
+let voice = null;   // { audio, lip }: the line being spoken
+const stopVoice = () => { if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
+function voiceName(n, r, inside) {
+  const b = phraseBase(n); if (!isFinite(b) || r.phrase == null) return null;
+  const base = `P${String.fromCharCode(65 + Math.min(n, 14))}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
+  for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
+  return null;
+}
+function startVoice(w, r) {
+  stopVoice(); const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
+  const audio = new Audio(fresh(`assets/voice/${name}.wav`)); voice = { audio, lip: LIPS[name] || [], name };
+  audio.play().catch(() => {});
+}
+
 // ---------- dialogue close-ups (the talking heads, seg000:9197-9c25; data from tools/heads.py) ----------
 // A conversation shows the person's head and shoulders over a magnified copy of the place. The picture is assembled from the person's own
 // sprite sheet: a frame table (sprite, x, y entries) and sequences (many short frame lists; the game picks one at random every 8 ticks,
@@ -161,7 +178,9 @@ async function headCanvas(w) {
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = { n: null, purple: false };
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
-    const talking = Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
+    const vo = voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
+    const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
+    const talking = vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
     if (n != null) last = { n, purple };
     if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
     else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: H.seqs[l], i: 0 }; }   // and lowers
@@ -170,7 +189,11 @@ async function headCanvas(w) {
     if (anim) { ids = [...anim.lists[anim.i]]; if (++anim.i >= anim.lists.length) anim = null; }
     else if (n != null) ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
     else ids = [...list];
-    if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
+    if (lipV != null) {   // the voice's own lip data: shape v is entry v (+5 per head for the smuggler) of the sheet's last sequence
+      const L = H.seqs[H.seqs.length - 1], mg = mouthGroup(sheet, H);
+      if (sheet === 'SMUG') ids.push(...(L[lipV + 5 * seq] || []));
+      else { ids = ids.filter(id => !mg.includes(id)); ids.push(...(L[lipV] || [])); }
+    } else if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
     else { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = talking ? mg[Math.floor(Math.random() * mg.length)] : restMouth(sheet, H); }   // the mouth only moves while a line is spoken (until the voice audio drives it)
     sx.clearRect(0, 0, 320, 152);
     const digits = shownN == null ? '' : String(shownN).padStart(5, ' ');
@@ -264,6 +287,7 @@ function talk(w, topic) {
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
+    startVoice(w, r);
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
@@ -346,6 +370,7 @@ function gotoSietch(k, hours) { V.view = 0; V.k = k; V.kind = 'outside'; V.chamb
 async function render() {
   if (!g) return;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
+  if (!V.conv) stopVoice();
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
@@ -539,4 +564,4 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 window.dune = { get g() { return g; }, V, render, start };
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, render, flyTo };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, render, flyTo };

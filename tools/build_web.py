@@ -237,6 +237,8 @@ def main(src=None, web=None):
     }
     import heads
     heads.main(os.path.join(src, "raw"), os.path.join(out, "heads.json"))
+    import voices
+    voices.main(os.path.join(src, "raw"), out)
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))
     print(f"sheets={len(m['images'])} sprites={sum(len(s['sprites']) for s in m['images'])} "

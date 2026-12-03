@@ -1,0 +1,47 @@
+"""Voice lines for the web: every P?/*.VOC of the raw folder as an 8-bit WAV plus the lip-sync data the game keeps inside each file.
+
+A voice file is a Creative Voice File of two blocks: type 5 (a text block the game uses as lip-sync data: 2 header bytes, then one mouth
+shape number per 40 ms step, ended by 255; seg000:a83f voc_get_lipsync_data, a814 advance_lipsync) and type 1 (the sound, 8-bit unsigned).
+File name = 'P' + letter (person, 'A' + id, 'O' for 14 and up) + 3 hex digits (phrase number minus the person's first phrase, plus one) +
+'I' (inside) or 'O' (outside) (+ 'B'/'C' for alternative takes), seg000:a8bc create_voc_file_name_from_bx.
+
+Usage: python3 -I tools/voices.py <raw_dir> <out_dir>   (writes <out_dir>/voice/*.wav and <out_dir>/voice/lip.json)
+"""
+import json, os, struct, sys
+
+
+def wav(samples, rate):
+    return b'RIFF' + struct.pack('<I', 36 + len(samples)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate, 1, 8) + b'data' + struct.pack('<I', len(samples)) + samples
+
+
+def main(raw, out):
+    vd = os.path.join(out, 'voice'); os.makedirs(vd, exist_ok=True)
+    lip = {}; n = 0
+    for d in sorted(os.listdir(raw)):
+        p = os.path.join(raw, d)
+        if not (len(d) == 2 and d[0] == 'P' and d[1].isalpha() and os.path.isdir(p)): continue
+        for fn in sorted(os.listdir(p)):
+            if not fn.endswith('.VOC'): continue
+            b = open(os.path.join(p, fn), 'rb').read()
+            if not b.startswith(b'Creative Voice File'): continue
+            q = struct.unpack_from('<H', b, 20)[0]; pcm = b''; rate = 22222; shapes = None
+            while q < len(b) and b[q] != 0:
+                t = b[q]; ln = b[q + 1] | b[q + 2] << 8 | b[q + 3] << 16; body = b[q + 4:q + 4 + ln]
+                if t == 5 and shapes is None:
+                    shapes = []
+                    for v in body[2:]:
+                        if v == 255: break
+                        shapes.append(v)
+                elif t == 1: rate = round(1e6 / (256 - body[0])); pcm += body[2:]
+                q += 4 + ln
+            if not pcm: continue
+            name = fn[:-4]
+            open(os.path.join(vd, name + '.wav'), 'wb').write(wav(pcm, rate))
+            lip[name] = shapes or []   # every voice is listed; the ones without lip data have an empty list
+            n += 1
+    json.dump(lip, open(os.path.join(vd, 'lip.json'), 'w'), separators=(',', ':'))
+    print(f'voices: {n} files, {sum(1 for v in lip.values() if v)} with lip data -> {vd}')
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:3])

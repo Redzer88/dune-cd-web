@@ -30,8 +30,21 @@ const PALACE_NAMES = { 1: 'outside', 2: 'equipment room', 3: 'greenhouse', 4: 'p
 // Outside pictures, from the game (seg000:380c, table DS:1972 by area class): the view index ([6] high byte, turned with the
 // left/right arrows) picks base + i. Sietch DS0-DS4, palace DP1 DP0 DP2 DP3, villages VILn then DV1-DV4, Harkonnen-held DF1-DF4,
 // the Harkonnen capital (0x30+) DH0-DH3.
-// out in the open desert: four of the desert landscapes (DN20-DN38), picked from the place so each has its own; they are different from the views you turn through at the place
-function desertViews(s) { const b = (s.k * 5) % 15; return [0, 1, 2, 3].map(i => 'DN' + (20 + (b + i * 4) % 19)); }
+// Out in the open desert the game picks the landscape from the party's map position (seg000:3878): hash = ((y with its bytes swapped) xor x) + 1.
+// DN20-DN38 (hash mod 19, picture numbers 66-84) is the plain desert; with vegetation at the place (status bit 0; the game also looks at the 4 map
+// cells beside you, which are not modelled) the picture is VG01-VG10 (hash mod 10, numbers 136-145): plants on black, drawn over the desert behind.
+// A step in the heading you face stands for the position away from the place.
+function desertHash(s) {
+  const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][((V.view ?? 0) % 4 + 4) % 4], X = (s.x + dx) & 0xffff, Y = (s.y + dy) & 0xffff;
+  return (((((Y & 255) << 8) | (Y >> 8)) ^ X) + 1) & 0xffff;
+}
+const desertBase = s => 'DN' + (20 + desertHash(s) % 19);
+const desertPic = s => s.status & 1 ? 'VG' + String(desertHash(s) % 10 + 1).padStart(2, '0') : desertBase(s);
+async function pngCanvas(name) {   // a 320x152 picture with its own palette; black is see-through (the VG plants)
+  const im = new Image(); im.src = fresh(`assets/img/${name}.png`); const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
+  try { await im.decode(); const x = cv.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, 320, 152); for (let i = 0; i < d.data.length; i += 4) if (!(d.data[i] | d.data[i + 1] | d.data[i + 2])) d.data[i + 3] = 0; x.putImageData(d, 0, 0); } catch {}
+  return cv;
+}
 function views(s) {
   if (s.k === 0) return ['DP1', 'DP0', 'DP2', 'DP3'];
   if (s.area >= 0x30) return ['DH0', 'DH1', 'DH2', 'DH3'];
@@ -406,8 +419,8 @@ async function render() {
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
-    const desert = !!V.desert, vs = desert ? desertViews(s) : views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
-    sc.append(await skyCanvas(pic));
+    const desert = !!V.desert, vs = desert ? [desertPic(s)] : views(s), vi = desert ? 0 : ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
+    if (pic.startsWith('VG')) { sc.append(await skyCanvas(desertBase(s)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
     const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
@@ -680,4 +693,4 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 window.dune = { get g() { return g; }, V, render, start };
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, render, flyTo };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo };

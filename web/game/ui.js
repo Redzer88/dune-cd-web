@@ -24,19 +24,30 @@ const MIXDEF = [0.89, 0.79, 0.44];
 const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
 // ---- the Mixer's settings: kept in the browser (not in the game save), applied at start ----
 const MIXKEY = 'dune.mix';
-function mixLoad() { try { const m = JSON.parse(localStorage.getItem(MIXKEY)); if (m) V.mix = { voice: true, subs: true, ...m }; } catch {} }
+function mixLoad() { try { const m = JSON.parse(localStorage.getItem(MIXKEY)); if (m) V.mix = { voice: true, subs: true, ...m }; if (V.mix) V.mix.menu = null; } catch {} cdList(); }
 function mixSave() { try { localStorage.setItem(MIXKEY, JSON.stringify(V.mix)); } catch {} }
 // ---- music: the ten tunes in the game's order (resource numbers 1-10 = SEKENCE ... CRYOMUS; WORMSUIT = 3 and MORNING = 6 are called by name in the code) ----
 const TUNES = ['SEKENCE', 'WATER', 'WORMSUIT', 'WORMINTR', 'WARSONG', 'MORNING', 'SIETCHM', 'BAGDAD', 'ARRAKIS', 'CRYOMUS'];
-const CD_ORDER = [9, 6, 8, 1, 4, 3, 7, 5, 2].map(n => TUNES[n - 1]);   // the play list at DS:37FA: the CD-style order
+const CD_STD = [9, 6, 8, 1, 4, 3, 7, 5, 2].map(n => TUNES[n - 1]);   // the play list at DS:3804 (copied to 37FA): STANDARD ORDER; SHUFFLE swaps its entries at random (seg000:acbf)
+let CD_ORDER = CD_STD.slice();
+function cdList() { CD_ORDER = CD_STD.slice(); if (V.mix?.shuffle) for (let k = 0; k < 18; k++) { const i = Math.floor(Math.random() * 9), j = Math.floor(Math.random() * 9); [CD_ORDER[i], CD_ORDER[j]] = [CD_ORDER[j], CD_ORDER[i]]; } cdIdx = 0; }
 let musicAudio = null, musicName = null, musicOverride = null, cdIdx = 0;
-/** The tune for this screen in "game relative" mode (an approximation of the table at DS:375C by screen: palace BAGDAD, sietches SIETCHM, fortresses WARSONG, outdoors ARRAKIS, map and flights WORMINTR, globe WATER). null = leave the current tune. */
+/** "Game relative" music: seg000:aa96 turns the game state into a screen number 0-13 and the table at DS:375C maps it to a tune (low 6 bits; resource numbers 1 SEKENCE, 2 WATER, 3 WORMSUIT,
+ *  4 WORMINTR, 5 WARSONG, 6 MORNING, 7 SIETCHM, 8 BAGDAD, 9 ARRAKIS). Decoded: book/special screens (c6, 4774) -> WATER; a flight ([ea] > 0) -> WORMINTR; outdoors -> WORMINTR (WARSONG while a battle
+ *  runs, [11c9] & 3; the previewer has no battles); inside a place by its area (the high byte of the room word, [5]): area < 7 SIETCHM, 7-0x1F BAGDAD (but MORNING from story phase 0x48 when [6] bit 0 is clear),
+ *  0x20 (the palace) ARRAKIS (MORNING in room 3), above 0x20 (villages, fortresses) WORMSUIT. null = nothing decided here (the music goes on). */
 function tuneFor() {
   if (musicOverride) return musicOverride;
-  if (V.kind === 'cave') { const s = here(); return s.k === 0 ? 'BAGDAD' : held(s) ? 'WARSONG' : 'SIETCHM'; }
-  if (V.kind === 'outside') return 'ARRAKIS';
-  if (V.kind === 'map' || V.kind === 'flight') return 'WORMINTR';
-  if (V.kind === 'globe') return 'WATER';
+  if (V.kind === 'book' || V.kind === 'globe' || V.kind === 'map') return 'WATER';
+  if (V.kind === 'flight') return 'WORMINTR';
+  if (V.kind === 'outside') return 'WORMINTR';
+  if (V.kind === 'cave') {
+    const s = here(), a = s.area, room = V.rec || 0;
+    if (a > 0x20) return 'WORMSUIT';
+    if (a === 0x20) return room === 3 ? 'MORNING' : 'ARRAKIS';
+    if (g.phase >= 0x48 && !(g.st[6] & 1)) return 'MORNING';
+    return a < 7 ? 'SIETCHM' : 'BAGDAD';
+  }
   return null;
 }
 function applyMusic() {
@@ -571,8 +582,11 @@ async function render() {
         const nm = voiceName(4, { phrase: 293 }, true); if (nm) { try { testAudio = new Audio(fresh(`assets/voice/${nm}.wav`)); testAudio.volume = mixVol(0); testAudio.play().catch(() => {}); } catch {} } } });
     window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; mixSave(); } };
     sc.append(hot);
-    const music = [[COMMAND1[269], 0], [COMMAND1[266], 1], [COMMAND1[265], 2]];
-    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; mixSave(); musicName = null; applyMusic(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
+    const leave = () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; mix.menu = null; V.kind = V.back || 'outside'; render(); animateBust(10); };
+    // choosing a music mode acts at once and returns to the game (seg000:aeaf, ac6e, ac90, ac97); CD-STYLE first asks SHUFFLE or STANDARD ORDER (ac7e)
+    if (mix.menu === 'cd') cmds = [[COMMAND1[267], () => { mix.music = 2; mix.shuffle = true; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[268], () => { mix.music = 2; mix.shuffle = false; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
+    else if (mix.menu === 'exit') cmds = [[COMMAND1[183], () => { mixSave(); persist(); V.msg = 'Saved. Close this tab to leave the game.'; leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
+    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave]];
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
@@ -655,7 +669,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : ''), width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? V.mix?.music : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

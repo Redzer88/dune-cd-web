@@ -13,10 +13,12 @@ const M = await (await fetch('assets/manifest.json')).json();
 const SKY = await (await fetch('assets/' + M.sky)).json();
 const skyPix = {};
 const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r => r.name === 'PALACE'), hark = M.rooms.find(r => r.name === 'HARK');
-const ours = k => g.troops.some(t => t.atreides && t.at?.k === k);
-const fort = s => s.k !== 0 && s.area >= 33 && !ours(s.k);   // a Harkonnen fort; an area byte of 40+ on a sietch with our troop is its old cave type + 40 (Carthag-Tabr: 2 -> 42)
-const caveType = s => s.area >= 40 ? s.area - 40 : s.area;                       // fortress interiors (areas 33+): HARK.SAL with the BUNK sheet
-const salOf = s => s.k === 0 ? palaceRooms : fort(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 32 : fort(s) ? 33 : caveType(s)], firstRec = s => s.k === 0 ? 6 : fort(s) ? 3 : 2;
+// The game's own rule (seg000:40ae, the room table at DS:13C4): a sietch's area is byte 8 of its record. 0x00-0x10 cave types,
+// 0x20 the palace, 0x21-0x27 Harkonnen villages ("Pyons"), 0x28-0x30 a sietch the Harkonnens hold (the game rewrites byte 8 to
+// 0x28 + (type & 7) when they take it, seg000:74c0, and back to the type when it is freed, seg000:6e3c).
+const held = s => s.k !== 0 && s.area >= 0x21;
+const salOf = s => s.k === 0 ? palaceRooms : held(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 0x20 : s.area], firstRec = s => s.k === 0 ? 6 : 2;
+const canEnter = s => { const nb = (areaOf(s)?.rooms[0]?.neighbours.up ?? 0) & 0x7f; return s.k === 0 || (nb >= 1 && nb < 100); };
 const ROOMS = await (await fetch('assets/text/room_table.json')).json();
 const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
@@ -52,7 +54,7 @@ async function skyCanvas(name) {
 const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 
 // ---------- helpers ----------
-const roomImg = s => salOf(s).files[areaOf(s).rooms[firstRec(s) - 1].layout];
+const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(s).rooms[0]).layout];
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
 const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n; if (g.st[r + 15] & 0x40 && g.st[r + 3] !== 0xff) o.push(n); } return o; };
 function peopleHere(s, rec, recIdx) {
@@ -63,7 +65,7 @@ function peopleHere(s, rec, recIdx) {
     return out;
   }
   const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
-  if (recIdx !== firstRec(s)) return out;
+  if (recIdx !== firstRec(s) || held(s)) return out;   // a Harkonnen-held sietch has no Fremen chief
   const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[28] }] : out;
 }
 // slot = (person + low nibble of [C5h]) mod markers, as in the game
@@ -71,7 +73,7 @@ function placePeople(sc, sheet, layout, who) {
   const markers = sheet.markers[layout] ?? [], n = Math.min(markers.length, 4), slots = new Array(n).fill(null);   // MODEL: a real pillared-hall capture (7 markers) fits only if people use the first 4 slots
   who.forEach((w, i) => { let k = (w.id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   slots.forEach((w, k) => { if (!w) return; const m = markers[k], sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
-    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 256 / f / 320 * 100}%;height:auto;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 256 / f / 320 * 100}%;height:${sp.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
@@ -100,14 +102,15 @@ function gotoSietch(k, hours) { V.k = k; V.kind = 'outside'; V.chamber = 0; V.se
 // ---------- rendering ----------
 async function render() {
   if (!g) return;
-  const sc = h('div', { id: 'scene' }); let cmds = [], info = null;
+  const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   const s = here();
   if (V.kind === 'outside') {
-    const pic = s.k === 0 ? 'DV1' : fort(s) ? 'DH0' : 'DS0';
+    const pic = s.k === 0 ? 'DV1' : held(s) ? 'DH0' : 'DS0';
     sc.append(await skyCanvas(pic));
+    if (held(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // the fort is drawn over the landscape by HARK.SAL (record 1's room number)
     if (pic === 'DS0') { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w * 3 * 0.62}px;height:auto;image-rendering:pixelated;object-fit:fill` })); }
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
-    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Enter the sietch', () => enter(s)], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ...(canEnter(s) ? [[held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
@@ -120,11 +123,11 @@ async function render() {
     cmds = [['See Dune map', () => go('map')]];
     for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push(nb === 1 && s.k !== 0 ? ['Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push(nb === 1 && s.k !== 0 ? [held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
-  } else if (V.kind === 'map') { return renderMap(sc); }
-  else if (V.kind === 'flight') { return renderMap(sc, true); }
+  } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
+  else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
   else if (V.kind === 'globe') {
     const men = g.menTotals();
     sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, `${g.day}th day on Dune`), h('div', { class: 'stat' }, h('span', { class: 'r' }, 'ATREIDES'), h('span', { class: 'bl' }, 'HARKONNENS')),
@@ -163,7 +166,7 @@ function chief(tr) {
   V.kind = 'chief'; V.sel = tr.i; render2chief(tr);
 }
 function render2chief(tr) {
-  const s = tr.at, sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
+  const s = tr.at, sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
   let cmds;
   if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
   else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
@@ -181,7 +184,7 @@ function infoTroop(t) {
 function troopMenu(i) {
   const t = g.troop(i), s = t.at;
   V.sel = i;
-  const sc = h('div', { id: 'scene' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
+  const sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
   const occ = (nib, label) => [label, () => { g.setJob(i, nib); V.msg = ({ 0: 'Ahh, spice.', 4: 'Ahh! There\'s nothing like military training.', 8: s.inv.bulbs ? 'We will start vegetation.' : 'We need bulbs to start vegetation.' }[nib]) ?? 'It shall be done.'; persist(); troopMenu(i); }, t.nib === nib];
   const cmds = [occ(0, 'Specialize in spice'), occ(4, 'Specialize in army'), occ(8, 'Specialize in ecology'),
     ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];

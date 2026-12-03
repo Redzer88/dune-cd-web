@@ -32,19 +32,32 @@ def data_segment(lst):
 def main(lst, out):
     ds = data_segment(lst)
     word = lambda o: ds[o] | ds[o + 1] << 8
-    ptrs = [word(0x13C4 + 2 * i) for i in range(0x24)]
-    bounds = sorted(set(ptrs))
+    # 0x31 entries (dh 0x00-0x30): 0x00-0x10 sietch cave types (0x11-0x1F alias 0x01-0x0F), 0x20 the palace,
+    # 0x21-0x27 Harkonnen 'Pyons' villages, 0x28-0x30 Harkonnen-held sietches (the game sets byte 8 of a captured sietch
+    # to 0x28 + (type & 7), seg000:74c0). Entries alias one another, so records are found by following the
+    # neighbour links from record 1, not by the distance to the next pointer.
+    ptrs = [word(0x13C4 + 2 * i) for i in range(0x31)]
     areas = {}
     for dh, p in enumerate(ptrs):
-        nxt = min([q for q in bounds if q > p] or [p + 20])
+        seen, todo = set(), [1]
+        while todo:
+            r = todo.pop()
+            if r in seen or r > 40:
+                continue
+            seen.add(r)
+            rec = ds[p + 5 * (r - 1):p + 5 * r]
+            for v in rec[1:5]:
+                v &= 0x7F
+                if 1 <= v < 0x7C:
+                    todo.append(v)
         rooms = []
-        for i in range(0, nxt - p, 5):
-            r = ds[p + i:p + i + 5]
-            n = r[0]
+        for r in range(1, max(seen) + 1):
+            rec = ds[p + 5 * (r - 1):p + 5 * r]
+            n = rec[0]
             res = 0x13 + ((n - 1) >> 4) if (n - 1) >> 4 else None
             rooms.append({"number": n, "layout": (n - 1) & 15,
                           "sheet": RESOURCES.get(res) if res else None,
-                          "neighbours": {"up": r[1], "right": r[2], "down": r[3], "left": r[4]}})
+                          "neighbours": {"up": rec[1], "right": rec[2], "down": rec[3], "left": rec[4]}})
         areas[dh] = {"pointer": p, "rooms": rooms}
     with open(out, "w") as f:
         json.dump(areas, f, indent=1)

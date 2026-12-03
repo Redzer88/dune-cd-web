@@ -493,10 +493,11 @@ async function render() {
     const turn = async d => {
       if (V.turning || !n) return; V.turning = true;
       const to = d > 0 ? (pos + 1 >= n ? -1 : pos + 1) : (pos < 0 ? n - 1 : pos - 1), A = sc.querySelector('canvas.pic'), B = await pageOf(to);
-      const steps = [470, 390, 310, 230, 150, 70, 0]; const seq = d > 0 ? steps.map(c => peelFrame(A, B, c)) : steps.slice().reverse().map(c => peelFrame(B, A, c));
       const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
-      let i = 0, j = 0; const peel = () => { if (i === 0) { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {} }
-        if (i < seq.length) { sc.querySelector('canvas.pic')?.replaceWith(seq[i++]); setTimeout(peel, 90); } else { V.turning = false; V.pos = to; render(); } };
+      let j = 0; const peel = () => { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {}   // the original changes the picture every frame for about 0.7 s (measured on the recordings: 60 fps, ~35 distinct frames)
+        const T = 700, t0 = performance.now(); const tick = now => { const t = Math.min(1, (now - t0) / T), c = 500 * (d > 0 ? 1 - t : t);
+          sc.querySelector('canvas.pic')?.replaceWith(d > 0 ? peelFrame(A, B, c) : peelFrame(B, A, c));
+          if (t < 1) requestAnimationFrame(tick); else { V.turning = false; V.pos = to; render(); } }; requestAnimationFrame(tick); };
       const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
     cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];

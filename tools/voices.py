@@ -14,6 +14,18 @@ def wav(samples, rate):
     return b'RIFF' + struct.pack('<I', 36 + len(samples)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate, 1, 8) + b'data' + struct.pack('<I', len(samples)) + samples
 
 
+def pauses(pcm, rate, step=0.04, quiet=3.0, minsteps=6):
+    """Silences of the sound as [first step, last step + 1] pairs (steps of 40 ms): the breaks between the pages of a long line."""
+    n = int(rate * step); out = []; run = None
+    for i in range(len(pcm) // n):
+        seg = pcm[i * n:(i + 1) * n]; q = sum(abs(x - 128) for x in seg) / len(seg) < quiet
+        if q and run is None: run = i
+        if not q and run is not None:
+            if i - run >= minsteps and run > 0: out.append([run, i])
+            run = None
+    return out
+
+
 def main(raw, out):
     vd = os.path.join(out, 'voice'); os.makedirs(vd, exist_ok=True)
     lip = {}; n = 0
@@ -37,10 +49,10 @@ def main(raw, out):
             if not pcm: continue
             name = fn[:-4]
             open(os.path.join(vd, name + '.wav'), 'wb').write(wav(pcm, rate))
-            lip[name] = shapes or []   # every voice is listed; the ones without lip data have an empty list
+            lip[name] = {'l': shapes or [], 'p': pauses(pcm, rate), 'q': pauses(pcm, rate, quiet=7.0, minsteps=4)}   # p = clear silences, q = looser ones (used only when p has too few)   # every voice is listed; the ones without lip data have an empty list
             n += 1
     json.dump(lip, open(os.path.join(vd, 'lip.json'), 'w'), separators=(',', ':'))
-    print(f'voices: {n} files, {sum(1 for v in lip.values() if v)} with lip data -> {vd}')
+    print(f'voices: {n} files, {sum(1 for v in lip.values() if v["l"])} with lip data -> {vd}')
 
 
 if __name__ == '__main__':

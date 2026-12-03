@@ -129,23 +129,25 @@ function voiceName(n, r, inside) {
   for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
   return null;
 }
-// A line with several pages ({FE}) is one voice file with a silence between the sentences: the longest silences in the lip data are the page breaks
-function voiceSegments(lip, pages) {
-  const runs = []; for (let i = 0; i < lip.length;) { let j = i; while (j < lip.length && lip[j] === 0) j++; if (j - i >= 6 && i > 0 && j < lip.length) runs.push([i, j]); i = Math.max(j, i + 1); }
-  const cuts = runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, pages - 1).sort((a, b) => a[0] - b[0]);
+// A line with several pages ({FE}) is one voice file with a silence between the sentences: the longest silences of the sound are the page breaks
+function voiceSegments(strict, loose, pages) {
+  const longest = l => [...l].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+  let cuts = longest(strict).slice(0, pages - 1);
+  for (const q of longest(loose)) if (cuts.length < pages - 1 && !cuts.some(c => q[0] < c[1] && c[0] < q[1])) cuts.push(q);   // looser silences only to make up the number
   if (cuts.length < pages - 1) return null;
+  cuts.sort((a, b) => a[0] - b[0]);
   const segs = []; let a = 0; for (const [s0, e0] of cuts) { segs.push([a, s0]); a = e0; } segs.push([a, null]); return segs;   // [first step, step where it stops]
 }
 function playSegment(k) {
-  if (!voice) return; const seg = voice.segs?.[k]; clearInterval(voiceWatch);
+  if (!voice) return; const seg = voice.segs?.[k]; if (!seg && k > 0) return; clearInterval(voiceWatch);   // no split found: the voice just runs on
   const t0 = seg ? seg[0] * 0.04 : 0; voice.audio.currentTime = t0; voice.stop = seg && seg[1] != null ? seg[1] * 0.04 + 0.1 : null;
   voice.audio.play().catch(() => {});
   if (voice.stop != null) voiceWatch = setInterval(() => { if (!voice || voice.audio.currentTime >= voice.stop) { try { voice?.audio.pause(); } catch {} clearInterval(voiceWatch); } }, 25);
 }
 function startVoice(w, r) {
   stopVoice(); const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
-  const audio = new Audio(fresh(`assets/voice/${name}.wav`)), pages = (r.text || '').split('{FE}').length, lip = LIPS[name] || [];
-  voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(lip, pages) : null }; playSegment(0);
+  const audio = new Audio(fresh(`assets/voice/${name}.wav`)), pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
+  voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
 }
 
 // ---------- dialogue close-ups (the talking heads, seg000:9197-9c25; data from tools/heads.py) ----------

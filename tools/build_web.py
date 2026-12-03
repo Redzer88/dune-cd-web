@@ -134,6 +134,19 @@ def build_rooms(src, out):
              "confirmed": [r["confirmed"] for r in meta[n]["rooms"]]} for n, f in res.items()]
 
 
+def fill_pinholes(data, w, h):
+    """Cosmetic (a choice, the real game leaves these seams): a transparent pixel with coloured pixels on both sides, left and right
+    or above and below, takes the colour of its left (or upper) neighbour. Applied once, from the original, so lines do not grow."""
+    out = bytearray(data)
+    for y in range(h):
+        for x in range(w):
+            i = y * w + x
+            if data[i]: continue
+            if 0 < x < w - 1 and data[i - 1] and data[i + 1]: out[i] = data[i - 1]
+            elif 0 < y < h - 1 and data[i - w] and data[i + w]: out[i] = data[i - w]
+    return bytes(out)
+
+
 def build_sky(src, out):
     odir = os.path.join(out, "sky")
     shutil.rmtree(odir, ignore_errors=True)
@@ -145,7 +158,8 @@ def build_sky(src, out):
     for k, sp in enumerate(img.parse_sheet(d, start) or []):
         if sp is None: continue
         w, h, po, px, mask = sp
-        open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
+        data = bytearray(px) if mask is None else bytearray(p if m else 0 for p, m in zip(px, mask))
+        open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(fill_pinholes(data, w, h))
     return "sky/sky.json"
 
 

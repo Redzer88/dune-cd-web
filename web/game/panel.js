@@ -67,7 +67,8 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? '');   // (drawn after the sun and moon, below)
   // the compass: window with the four arrows
-  if (o.left === 9) { const t = document.createElement('canvas'); t.width = 320; t.height = PANEL.h; const tx = t.getContext('2d'); put(tx, 33, 254, y0 + 10, th); tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = 'rgba(10,2,0,.55)'; tx.fillRect(0, 0, 320, PANEL.h); x.drawImage(t, 0, 0); }   // in the book the compass is dimmed, as in the original
+  if (o.left === 9) { const wi = x.getImageData(256, y0 + 9, 38, 32), wd = wi.data; for (let i = 0; i < wd.length; i += 4) if (!wd[i + 3]) wd[i + 3] = 255; x.putImageData(wi, 256, y0 + 9); }   // the window is dark, not see-through (the book's colour fix then makes it the original's brown-black)
+  if (o.left === 9) { const t = document.createElement('canvas'); t.width = 320; t.height = PANEL.h; const tx = t.getContext('2d'); put(tx, 33, 255, y0 + 11, th); const id = tx.getImageData(0, 0, 320, PANEL.h), d = id.data; for (let yy = 0; yy < 30; yy++) for (let xx = 0; xx < 40; xx++) if (xx < 7 || xx > 32 || yy < 8 || yy > 21) { const i = ((y0 + 11 + yy) * 320 + 255 + xx) * 4; d[i] *= .62; d[i + 1] *= .62; d[i + 2] *= .62; } tx.putImageData(id, 0, 0); x.drawImage(t, 0, 0); }   // the four arrows are much darker in the original   // in the book the compass ring is drawn a pixel right and a row lower (measured against the original)
   else if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 11, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
   if (o.dot && !o.noRed) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
   if (o.left !== 9) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon

@@ -64,7 +64,7 @@ function peopleHere(s, rec, recIdx) {
   }
   const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
   if (recIdx !== firstRec(s)) return out;
-  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[30] }] : out;
+  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[28] }] : out;
 }
 // slot = (person + low nibble of [C5h]) mod markers, as in the game
 function placePeople(sc, sheet, layout, who) {

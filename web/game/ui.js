@@ -480,7 +480,7 @@ async function render() {
     info = infoSietch(s);
   } else if (V.kind === 'book') {   // the book: the DUNE title picture; a topic shows the lines heard on it, one per page
     sc.className = 'room'; V.topic ??= 0; V.page ??= 0;
-    const list = bookLines(g.dlg, g.extra.bookOrder).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
+    const list = bookLines(g.dlg, g.extra.bookOrder, g.st).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
     const topics = [226, 228, 229, 230], turn = d => { V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); };
     if (V.topic && l) {
       const intro = l.who < 14 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(q => fmtText(q, g.st, placeNames(), ctx())).join('\n');   // the speaker's intro and the line form one text

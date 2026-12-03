@@ -108,9 +108,15 @@ export function say(st, r, news) {
 
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.
  *  Returns the lines said so far as {off, who, topic, text}, in the order of `order` (the offsets collected in play) and then the rest. */
-export function bookLines(dlg, order = []) {
-  const all = []; dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.note && r.text && (sc >> 3 >= 14 || dlg && dlg[r.off] & 0x80)) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text }); }));
+export function bookLines(dlg, order = [], st = null) {
+  const all = []; dialogue.forEach((recs, sc) => recs.forEach(r => {
+    if (!r.note || !r.text) return;
+    if (sc === 135) {   // the book's own pages (script 135) come with the story: page n appears when the story phase (byte 2A) reaches its value
+      const raw = conds[r.cond], need = raw && raw[0] === 1 && raw[1] === 0x2a ? (raw.length === 3 ? 1 : raw[4]) : 0;
+      if (st && st[0x2a] >= need) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text, need });
+    } else if (dlg && dlg[r.off] & 0x80) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text });
+  }));
   const rank = o => { const i = order.indexOf(o); return i < 0 ? 1e9 : i; };
-  return all.sort((a, b) => (b.who >= 14) - (a.who >= 14) || rank(a.off) - rank(b.off));   // the book's own opening pages (script 135) come first
+  return all.sort((a, b) => (b.who === 16) - (a.who === 16) || (a.need ?? 0) - (b.need ?? 0) || rank(a.off) - rank(b.off));   // story pages first, in the order the story reaches them
 }
 export const noteOf = r => r?.note || 0;

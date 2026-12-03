@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES } from './story.js';
+import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER } from './panel.js';
@@ -22,7 +22,36 @@ function snapScene() {
 }
 const MIXDEF = [0.89, 0.79, 0.44];
 const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
-let bookMusic = null;   // the WORMSUIT music under the book's credits
+// ---- the Mixer's settings: kept in the browser (not in the game save), applied at start ----
+const MIXKEY = 'dune.mix';
+function mixLoad() { try { const m = JSON.parse(localStorage.getItem(MIXKEY)); if (m) V.mix = { voice: true, subs: true, ...m }; } catch {} }
+function mixSave() { try { localStorage.setItem(MIXKEY, JSON.stringify(V.mix)); } catch {} }
+// ---- music: the ten tunes in the game's order (resource numbers 1-10 = SEKENCE ... CRYOMUS; WORMSUIT = 3 and MORNING = 6 are called by name in the code) ----
+const TUNES = ['SEKENCE', 'WATER', 'WORMSUIT', 'WORMINTR', 'WARSONG', 'MORNING', 'SIETCHM', 'BAGDAD', 'ARRAKIS', 'CRYOMUS'];
+const CD_ORDER = [9, 6, 8, 1, 4, 3, 7, 5, 2].map(n => TUNES[n - 1]);   // the play list at DS:37FA: the CD-style order
+let musicAudio = null, musicName = null, musicOverride = null, cdIdx = 0;
+/** The tune for this screen in "game relative" mode (an approximation of the table at DS:375C by screen: palace BAGDAD, sietches SIETCHM, fortresses WARSONG, outdoors ARRAKIS, map and flights WORMINTR, globe WATER). null = leave the current tune. */
+function tuneFor() {
+  if (musicOverride) return musicOverride;
+  if (V.kind === 'cave') { const s = here(); return s.k === 0 ? 'BAGDAD' : held(s) ? 'WARSONG' : 'SIETCHM'; }
+  if (V.kind === 'outside') return 'ARRAKIS';
+  if (V.kind === 'map' || V.kind === 'flight') return 'WORMINTR';
+  if (V.kind === 'globe') return 'WATER';
+  return null;
+}
+function applyMusic() {
+  const m = V.mix?.music ?? 1;
+  if (m === 0) { try { musicAudio?.pause(); } catch {} musicAudio = null; musicName = null; return; }
+  const want = musicOverride || (m === 2 ? (musicName && CD_ORDER.includes(musicName) ? musicName : CD_ORDER[cdIdx % CD_ORDER.length]) : tuneFor());
+  if (want && want !== musicName) {
+    try { musicAudio?.pause(); } catch {}
+    musicName = want; const a = new Audio(`assets/music/${want}_adlib.flac`); a.loop = m === 1 || !!musicOverride;
+    a.onended = () => { if (m === 2 && !musicOverride) { cdIdx = (CD_ORDER.indexOf(musicName) + 1) % CD_ORDER.length; musicName = null; applyMusic(); } };
+    musicAudio = a; a.volume = musicVol(); a.play().catch(() => {});
+  } else if (musicAudio && musicAudio.paused && !musicAudio.ended) musicAudio.play().catch(() => {});
+}
+const musicVol = () => { const talking = voice && voice.audio && !voice.audio.paused && !voice.audio.ended; return Math.max(0, Math.min(1, talking ? mixVol(2) : mixVol(1))); };
+setInterval(() => { if (musicAudio) musicAudio.volume = musicVol(); }, 120);   // "music during voices" while someone speaks
 const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -505,8 +534,8 @@ async function render() {
     sc.append(await pageOf(pos));
     if (pos >= n && n) {   // after the last page the game plays CREDITS.HNM with the WORMSUIT music (seg000:b011 -> 09f5)
       requestAnimationFrame(() => playFull('assets/video/CREDITS.mp4', document.getElementById('scene'), { sound: false }));
-      try { bookMusic?.pause(); bookMusic = new Audio('assets/music/WORMSUIT_adlib.flac'); bookMusic.volume = mixVol(1); bookMusic.play().catch(() => {}); } catch {}
-    } else { try { bookMusic?.pause(); } catch {} bookMusic = null; }
+      musicOverride = 'WORMSUIT'; applyMusic();
+    } else if (musicOverride) { musicOverride = null; applyMusic(); }
     const clip = pos >= 0 && pos < n ? clipOf(list[pos]) : -1;
     if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
       playFull(`assets/video/${CLIP_NAMES[clip]}.mp4`, sc); } }));
@@ -524,7 +553,7 @@ async function render() {
           if (t < 1) requestAnimationFrame(tick); else { V.turning = false; V.pos = to; render(); } }; requestAnimationFrame(tick); };
       const flip = () => { if (j < 2) { V.curl = curls[j++]; panelRepaint?.(); setTimeout(flip, 180); } else { V.curl = 0; panelRepaint?.(); peel(); } }; flip();
     };
-    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { try { bookMusic?.pause(); } catch {} bookMusic = null; V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
+    cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { musicOverride = null; applyMusic(); V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
     if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
     info = h('div', { class: 'dim' }, 'The book: click its left or right half (or the arrows) to turn the page.');
   } else if (V.kind === 'mixer') {   // the Mixer Panel: the scene behind, the panel over it, sliders / languages / subtitles to click, the music menu below
@@ -533,18 +562,18 @@ async function render() {
     const draw = () => drawMixer(panelPal(), mix); let cur = draw(); sc.append(cur);
     const pt = e => { const r = sc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 320 - MIXER.x, (e.clientY - r.top) / r.height * 152 - MIXER.y]; };
     const refresh = () => { const n = draw(); cur.replaceWith(n); cur = n; };
-    let drag = -1; const setVol = (i, y) => { mix.vol[i] = Math.max(0, Math.min(1, 1 - (y - 2.5 - MIXER.top) / MIXER.span)); if (i === 0) { mix.voice = mix.vol[0] > 0.02; if (!mix.voice) stopVoice(); } if (i === 1 && bookMusic) bookMusic.volume = mix.vol[1]; refresh(); };
+    let drag = -1; const setVol = (i, y) => { mix.vol[i] = Math.max(0, Math.min(1, 1 - (y - 2.5 - MIXER.top) / MIXER.span)); if (i === 0) { mix.voice = mix.vol[0] > 0.02; if (!mix.voice) stopVoice(); } if (musicAudio) musicAudio.volume = musicVol(); refresh(); };
     const hot = h('div', { style: 'position:absolute;inset:0;z-index:4;cursor:default' });
     hot.addEventListener('mousedown', e => { const [x, y] = pt(e);
       MIXER.tracks.forEach((tx, i) => { if (x >= tx - 4 && x < tx + 26 && y >= 22 && y < 100) { drag = i; setVol(i, y); } });
-      if (x >= MIXER.labelX && x < MIXER.labelX + 65) { MIXER.langs.forEach(([, , ly], i) => { if (y >= ly && y < ly + 7) { mix.lang = i; persist(); refresh(); } }); MIXER.subs.forEach(([, , sy], i) => { if (y >= sy && y < sy + 7) { mix.sub = i; mix.subs = i !== 2; persist(); refresh(); } }); }
+      if (x >= MIXER.labelX && x < MIXER.labelX + 65) { MIXER.langs.forEach(([, , ly], i) => { if (y >= ly && y < ly + 7) { mix.lang = i; mixSave(); setLanguage(i).then(() => render()); } }); MIXER.subs.forEach(([, , sy], i) => { if (y >= sy && y < sy + 7) { mix.sub = i; mix.subs = i !== 2; mixSave(); refresh(); } }); }
       const [tx0, ty0, tw, th] = MIXER.test; if (x >= tx0 && x < tx0 + tw && y >= ty0 && y < ty0 + th) { if (testAudio && !testAudio.paused && !testAudio.ended) return;   // one test at a time
         const nm = voiceName(4, { phrase: 293 }, true); if (nm) { try { testAudio = new Audio(fresh(`assets/voice/${nm}.wav`)); testAudio.volume = mixVol(0); testAudio.play().catch(() => {}); } catch {} } } });
-    window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; persist(); } };
+    window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; mixSave(); } };
     sc.append(hot);
     const music = [[COMMAND1[269], 0], [COMMAND1[266], 1], [COMMAND1[265], 2]];
-    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
-    info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language or a subtitle option. The previewer has only the American text; music is not played here yet.');
+    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; mixSave(); musicName = null; applyMusic(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
+    info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
   else if (V.kind === 'globe') {
@@ -664,6 +693,7 @@ function show(sc, cmds, info) {
   if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
+  applyMusic();
   if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }
 
@@ -765,6 +795,7 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 
 // ---------- boot ----------
 window.dune = { get g() { return g; }, V, render, start };
+mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
 window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo };

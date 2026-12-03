@@ -125,3 +125,12 @@ export const noteOf = r => r?.note || 0;
 const CLIP_PAGES = [[1110, 16], [1111, 16], [1113, 16], [132, 1], [313, 3], [1116, 16], [409, 4], [570, 5], [1117, 16], [633, 7], [1121, 16], [174, 1]];
 export const CLIP_NAMES = ['IRULAN', 'SEQA', 'SEQL', 'SEQM', 'SEQP', 'SEQG', 'SEQJ', 'SEQK', 'SEQI', 'SEQD', 'SEQN', 'SEQR'];
 export const clipOf = l => CLIP_PAGES.findIndex(([k, w]) => k === (l.off - 2) / 4 && w === l.who);
+
+/** The mixer's languages: [text file, PHRASE table suffix, language name]. The mixer list order is AMERICAN, ENGLISH, FRANCAIS, DEUTSCH, ITALIANO, ESPAÑOL, FREMEN (the game's seventh text set). */
+export const LANGS = [['text_1_en', 1], ['text_4_en2', 4], ['text_2_fr', 2], ['text_3_de', 3], ['text_5_it', 5], ['text_6_es', 6], ['text_7_fr2', 7]];
+/** Switch every text of the game in place: the phrase and command arrays keep their identity (others hold references), and each dialogue record takes its phrase from the new tables. */
+export async function setLanguage(i) {
+  const [file, n] = LANGS[i] ?? LANGS[0], t = await get(file), a = t['PHRASE' + n + '1'] ?? t.PHRASE11, b = t['PHRASE' + n + '2'] ?? t.PHRASE12, c = t['COMMAND' + n] ?? t.COMMAND1;
+  PHRASE11.splice(0, PHRASE11.length, ...a); PHRASE12.splice(0, PHRASE12.length, ...b); COMMAND1.splice(0, COMMAND1.length, ...c);
+  dialogue.forEach((recs, sc) => recs.forEach(r => { if (r.text == null || r.phrase == null) return; const tab = (sc >> 3) <= 5 ? a : b; if (tab[r.phrase] != null) r.text = tab[r.phrase]; }));
+}

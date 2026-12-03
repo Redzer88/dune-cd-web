@@ -77,10 +77,22 @@ export function drawPanel(cv, o) {
   if (o.left !== 9 && o.left !== 6) { x.save(); x.beginPath(); x.rect(0, y0 + 20, 60, 16); x.clip();   // the sun and moon stay above the date and the dome's horizon
     const [sx, sy, mx, my] = SUNMOON[(o.hour ?? 4) & 15]; if (sx) put(x, 74, sx, y0 + sy - 152, th); if (mx) put(x, 75, mx, y0 + my - 152, th); x.restore(); }   // the sun and the moon cross the dial (seg000:1a34, table at DS:1e7e)
   if (o.left !== 9 && o.left !== 6) { let w = -1; for (const ch of d) w += GW[ch.charCodeAt(0)] ?? 5; text(x, d, Math.round(18 - w / 2), y0 + 38, rgb(th[15])); }   // centred under the dome (x = 18 in the real recording)
-  if (o.left === 6) {   // the planet in the eye socket (the map's left piece)
-    const cx = 37, cy = y0 + 24, g = x.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, 11); g.addColorStop(0, 'rgb(255,236,120)'); g.addColorStop(.55, 'rgb(240,170,40)'); g.addColorStop(1, 'rgb(150,70,20)');
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 10.5, 0, 7); x.fill(); }
-  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
+  if (o.left === 6) {   // the planet in the eye socket (the map's left piece): measured on the real capture, 28 wide and 24 tall (the DOS pixel shape), centre (47.6, 24 below the panel top), lit from the right
+    const cx = 47.5, cy = y0 + 24.3; x.fillStyle = '#000'; x.beginPath(); x.ellipse(cx, cy, 21.5, 17, 0, 0, 7); x.fill();   // the black socket round it (43 x 34 in the capture)
+    x.save(); x.translate(cx, cy); x.scale(14, 12.1);
+    const g = x.createRadialGradient(.55, -.1, .05, .55, -.1, 1.6); g.addColorStop(0, 'rgb(255,244,130)'); g.addColorStop(.35, 'rgb(250,220,88)'); g.addColorStop(.6, 'rgb(238,160,50)'); g.addColorStop(.85, 'rgb(205,100,45)'); g.addColorStop(1, 'rgb(120,50,80)');
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore(); }
+  if (o.left === 6) {   // the map's compass (measured on the real capture): a navy window, four orange triangles round a pale box with the red pointer
+    const W = (gx, gy, w, h, c) => { x.fillStyle = c; x.fillRect(gx, y0 + gy - 152, w, h); };
+    W(251, 159, 42, 32, 'rgb(14,22,50)');
+    const tri = (cx0, cy0, dx, dy, len, half) => { for (let k = 0; k <= len; k++) { const hw = Math.round(half * (dx || dy ? (k === 0 ? .08 : k / len) : 0)); for (let m = -hw; m <= hw; m++) { const t = hw ? Math.abs(m) / hw : 0, u = k / len;
+        const c = t > .75 ? 'rgb(176,92,36)' : t > .4 || u < .25 ? 'rgb(228,140,56)' : 'rgb(255,226,112)'; x.fillStyle = c; const px = dy ? cx0 + m : cx0 + dx * k, py = dy ? cy0 + dy * k : cy0 + m; x.fillRect(px, y0 + py - 152, 1, 1); } } };
+    const ex = o.exits || {};
+    if (ex.up) tri(272, 160, 0, 1, 6, 6); if (ex.down) tri(272, 188, 0, -1, 5, 6); if (ex.left) tri(255, 176, 1, 0, 6, 4); if (ex.right) tri(288, 176, -1, 0, 6, 4);
+    W(263, 169, 19, 13, 'rgb(255,238,140)'); W(263, 169, 19, 1, 'rgb(214,150,60)'); W(263, 170, 19, 1, 'rgb(240,190,80)'); W(263, 171, 19, 1, 'rgb(235,205,100)');
+    const wing = ['   rrrrrrrrrrrr    ', '  rr  ..rrrr  ..r', ' r.rrrrrrrrrrrrr  ', '  r.. rrrrr.. rrrr ', '    r..rrrrr rrrrrr', '      rrrr.rr rrrr  ', '        r.rr        '];
+    wing.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = row[i]; if (c === ' ') continue; x.fillStyle = c === 'r' ? 'rgb(168,58,40)' : 'rgb(70,24,16)'; x.fillRect(264 + i, y0 + 173 + j - 152, 1, 1); } }); }
+  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9 && o.left !== 6) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
     const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;
     for (let yy = 0; yy < 47; yy++) for (let xx = 0; xx < 320; xx++) { if (xx >= 252 && xx <= 297 && yy >= 8) continue; const i = (yy * 320 + xx) * 4; if (dd[i + 3]) continue; const j = xx > 0 && dd[i - 1] ? i - 4 : xx < 319 && dd[i + 7] ? i + 4 : -1; if (j >= 0) { dd[i] = dd[j]; dd[i + 1] = dd[j + 1]; dd[i + 2] = dd[j + 2]; dd[i + 3] = 255; } }

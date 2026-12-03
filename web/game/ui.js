@@ -14,7 +14,7 @@ function playFull(src, sc, { sound = true, onEnd } = {}) {
   const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
   const end = () => { v.pause(); v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
 }
-let mixBg = null;
+let mixBg = null, testAudio = null;   // the Mixer's voice test is Gurney's line 'The Harkonnen forces seem to be much stronger than ours'
 /** The picture under the Mixer Panel is the scene it was opened from: copies of its pictures (canvases copied pixel by pixel). */
 function snapScene() {
   const sc = document.getElementById('scene'); if (!sc) return [];
@@ -538,11 +538,12 @@ async function render() {
     hot.addEventListener('mousedown', e => { const [x, y] = pt(e);
       MIXER.tracks.forEach((tx, i) => { if (x >= tx - 4 && x < tx + 26 && y >= 22 && y < 100) { drag = i; setVol(i, y); } });
       if (x >= MIXER.labelX && x < MIXER.labelX + 65) { MIXER.langs.forEach(([, , ly], i) => { if (y >= ly && y < ly + 7) { mix.lang = i; persist(); refresh(); } }); MIXER.subs.forEach(([, , sy], i) => { if (y >= sy && y < sy + 7) { mix.sub = i; mix.subs = i !== 2; persist(); refresh(); } }); }
-      const [tx0, ty0, tw, th] = MIXER.test; if (x >= tx0 && x < tx0 + tw && y >= ty0 && y < ty0 + th) { try { const a = new Audio(fresh('assets/voice/PA001I.wav')); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} } });
+      const [tx0, ty0, tw, th] = MIXER.test; if (x >= tx0 && x < tx0 + tw && y >= ty0 && y < ty0 + th) { if (testAudio && !testAudio.paused && !testAudio.ended) return;   // one test at a time
+        const nm = voiceName(4, { phrase: 293 }, true); if (nm) { try { testAudio = new Audio(fresh(`assets/voice/${nm}.wav`)); testAudio.volume = mixVol(0); testAudio.play().catch(() => {}); } catch {} } } });
     window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; persist(); } };
     sc.append(hot);
     const music = [[COMMAND1[269], 0], [COMMAND1[266], 1], [COMMAND1[265], 2]];
-    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
+    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); animateBust(10); }]];
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language or a subtitle option. The previewer has only the American text; music is not played here yet.');
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }

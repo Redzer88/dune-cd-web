@@ -810,8 +810,8 @@ async function renderMap(sc, flight = false) {
   if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
   if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
-  // the troop leader's portrait: the same Fremen as the one standing in his sietch (kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3), drawn from the sheet's own frame lists and scaled into the box
-  const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % 5 : 0; const key = sh + '.' + q;
+  // the troop leader's portrait: the same Fremen as the one standing in his sietch (seg000:9123: kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3; head = id div 3 mod 15 or 17, so the face stays with the troop wherever it moves), drawn from the sheet's own frame lists and scaled into the box
+  const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % ((t ? t.id : 0) % 3 === 0 ? 15 : 17) : 0; const key = sh + '.' + q;
     if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; x.drawImage(p, 0, 0, p.width, p.height, X0, Y0, w, hh); }

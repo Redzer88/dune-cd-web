@@ -617,7 +617,8 @@ function drawSphere(x, gl) {
   x.putImageData(im, 96, 22);
 }
 async function renderGlobe(sc) {
-  sc.className = 'room'; const gl = V.gl ??= { lam: 0, tilt: 0, results: false, last: performance.now() };
+  sc.className = 'room'; V.bust = 9;   // in the real Globe screen the head-and-shoulders figure sits a little lower: its top is about 3 rows below the map screen's
+  const gl = V.gl ??= { lam: 0, tilt: 0, results: false, last: performance.now() };
   if (!GLOBETEX) GLOBETEX = new Uint8Array(await (await fetch(fresh('assets/globe/tex.bin'))).arrayBuffer());
   const [a, b] = await Promise.all([fresk(0), fresk(1)]);
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;

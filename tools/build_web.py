@@ -237,6 +237,8 @@ def main(src=None, web=None):
     }
     import heads
     heads.main(os.path.join(src, "raw"), os.path.join(out, "heads.json"))
+    import panel
+    panel.main(os.path.join(src, "raw"), out)
     import voices
     voices.main(os.path.join(src, "raw"), out)
     with open(os.path.join(out, "manifest.json"), "w") as f:

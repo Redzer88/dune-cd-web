@@ -36,6 +36,8 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 #scene canvas.map{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
 #scene .tip{position:absolute;right:10px;top:10px;background:#000c;border:1px solid var(--line);padding:6px 10px;border-radius:4px;font-size:12px;max-width:300px}
 .panel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* the original panel: 320x64 canvas (48 rows of panel + 16 of ornament above it) scaled like the picture; the ornament overlaps the picture's last rows as in the game */
+.panel.orig{display:block}.origpanel{display:block;width:100%;height:auto;aspect-ratio:320/76.8;margin-top:-57.6px;position:relative;z-index:3;cursor:default;image-rendering:auto}.panel.orig .info{margin-top:8px;min-height:0}
 .cmds{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:4px;min-height:150px}
 .cmds button{text-align:left;letter-spacing:.03em;text-transform:uppercase;font-size:13px}
 .party{display:flex;gap:6px;margin-bottom:4px}.pbox{display:flex;flex-direction:column;align-items:center;padding:3px 6px;gap:2px;font-size:11px;text-transform:none!important;letter-spacing:0!important}.pbox img{width:62px;height:58px;image-rendering:pixelated;background:#000}.pbox:disabled{opacity:.6}

@@ -2,6 +2,7 @@
 import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
+import { drawPanel, PANEL } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -57,6 +58,7 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
+let origUI = (() => { try { return localStorage.getItem('dune.origui') !== '0'; } catch { return true; } })();   // the original control panel instead of buttons
 let crt = (() => { try { return localStorage.getItem('dune.crt') !== '0'; } catch { return true; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
 
@@ -473,15 +475,42 @@ function infoSietch(s) {
     trs.length ? h('div', {}, 'Troops: ' + trs.map(t => `${t.id} (${t.rallied ? JOBS[t.nib] ?? 'job ' + t.nib : 'waiting'})`).join(', ')) : h('div', { class: 'dim' }, 'No troop here.'));
 }
 
+// ---------- the original control panel ----------
+const MOVES = [[/^(Forward|Enter the (palace|sietch|fortress))$/i, 'up'], [/^(Right|Turn right)$/i, 'right'], [/^(Back|Go outside|Leave)/i, 'down'], [/^(Left|Turn left)$/i, 'left']];
+function origPanel(cmds) {
+  const theme = V.kind === 'cave' ? (here().k === 0 ? 'palace' : 'cave') : 'map';
+  const dirs = {}, rest = [];
+  for (const c of cmds) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else rest.push(c); }
+  const per = rest.length > 5 ? 4 : 5, pages = Math.ceil(rest.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
+  const shown = rest.slice(pg * per, pg * per + per), rows = shown.map(c => c[0]);
+  if (rest.length > 5) rows.push('Others...');
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
+  let sel = null, rects = [];
+  const paint = () => { rects = drawPanel(cv, { theme, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: 0, crt, exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  paint();
+  const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
+  cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
+  cv.addEventListener('mouseleave', () => { sel = null; paint(); });
+  cv.addEventListener('click', e => {
+    const [x, y] = at(e);
+    const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
+    if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
+    for (const [d, [ax, ay]] of Object.entries({ up: [265, 8], right: [281, 18], down: [265, 29], left: [249, 18] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
+  });
+  return cv;
+}
 function show(sc, cmds, info) {
   const m = g.menTotals();
   const hud = h('div', { class: 'hud' }, h('span', {}, h('b', {}, `Day ${g.day}`), ` · hour ${g.hour} (${HOURNAME(g.hour)})`), h('span', {}, 'spice ', h('b', {}, fmt(g.spice)), ' kg'), h('span', {}, 'production ', h('b', {}, g.production())),
     g.st[0xbf] & 0x80 ? h('span', {}, 'Emperor ', h('b', {}, g.st[0xbf] & 0x10 ? `wants ${fmt(g.w(0xbc) * 10)} kg` + (g.day - 1 > g.w(0x118d) ? ` (${g.day - 1 - g.w(0x118d)}d late)` : ' today') : `next in ${g.st[0xcf]}d`)) : '',
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
+    h('button', { onclick: () => { origUI = !origUI; try { localStorage.setItem('dune.origui', origUI ? '1' : '0'); } catch {} render(); }, title: 'The original control panel or plain buttons' }, origUI ? 'Original panel: on' : 'Original panel: off'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
-  const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
+  const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
+  const panel = orig ? h('div', { class: 'panel orig' }, orig, h('div', { class: 'info' }, info ?? '')) : h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
   if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);

@@ -170,6 +170,11 @@ def main(in_dir, out_dir, phase="9"):
     with open(os.path.join(in_dir, "PERS.unp"), "rb") as f:
         pers = parse_palette(f.read())[0]
     ui = list(gray); ui[224:256] = pers[224:256]
+    # PERS sprite 32 (the third kind of Fremen chief) uses colours 216-223, which the character palette does not set: the game takes
+    # them from the scene's palette, and in the caves that is SIET1's (checked: the cave palette defines exactly 216-223)
+    with open(os.path.join(in_dir, "SIET1.unp"), "rb") as f:
+        siet1 = parse_palette(f.read())[0]
+    pers_full = list(pers); pers_full[216:224] = siet1[216:224]
     done = skipped = 0
     for fn in sorted(os.listdir(in_dir)):
         if not fn.endswith(".unp"):
@@ -188,7 +193,7 @@ def main(in_dir, out_dir, phase="9"):
             w, h, po, px, mask = sp
             suffix = "" if len(sheet) == 1 else f"_{k:03d}"
             path = os.path.join(out_dir, f"{name}{suffix}.png")
-            colors = pal or (ui if name == 'ICONES' else gray)
+            colors = (pers_full if name == 'PERS' else pal) or (ui if name == 'ICONES' else gray)
             if mask is None:
                 png.write_indexed(path, w, h, px, colors)
             else:

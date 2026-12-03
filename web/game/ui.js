@@ -151,7 +151,7 @@ function peopleHere(s, rec, recIdx) {
   }
   const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
   if (recIdx !== firstRec(s) || held(s)) return out;   // a Harkonnen-held sietch has no Fremen chief
-  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[28] }] : out;
+  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[28 + 2 * (tr.id % 3)], sprite2: PERS[29 + 2 * (tr.id % 3)] }] : out;
 }
 // The game's rule (seg000:3d83 and 3d12): person n takes slot (n + low nibble of [C5h]) mod markers (first free slot if taken;
 // characters are 0-15, other people 16 up), and the script's markers read the slots from the LAST one backwards.
@@ -162,7 +162,10 @@ function placePeople(sc, sheet, layout, who) {
   who.forEach((w, i) => { const id = w.id < 16 ? w.id : 16 + i; let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
-    sc.append(h('img', { src: 'assets/img/' + sp.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${sp.w * 256 / f / 320 * 100}%;height:${sp.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
+    // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
+    for (const q of [sp, w.sprite2].filter(x => x && x.w > 10))
+      sc.append(h('img', { src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;

@@ -10,11 +10,12 @@ const sprites = {};
 for (let k = 0; k < P.sizes.length; k++) if (P.sizes[k]) sprites[k] = new Uint8Array(await (await fetch(asset(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
 
 const TOP = 16;   // rows above the panel that the ornament may use
+export const PANELDATA = P;
 export const PANEL = { w: 320, h: 48 + TOP, top: TOP };
 
-function put(ctx, k, x, y, pal, off = 239) {
+function put(ctx, k, x, y, pal, off = 239, idx = null) {
   const [w, h] = P.sizes[k], px = sprites[k], im = new ImageData(w, h);
-  for (let i = 0; i < px.length; i++) { const v = px[i]; if (!v) continue; const c = pal[v - off] || [255, 0, 255]; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; }
+  for (let i = 0; i < px.length; i++) { const v = px[i]; if (!v) continue; if (idx) { const X = x + i % w, Y = y + Math.floor(i / w); if (X >= 0 && X < 320 && Y >= 0 && Y < idx.h) idx[Y * 320 + X] = v; } const c = pal[v - off] || [255, 0, 255]; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; }
   const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); ctx.drawImage(t, x, y);
 }
 const width = s => { let n = 0; for (const ch of s) n += FONT[ch.charCodeAt(0)] || 4; return n; };
@@ -29,18 +30,18 @@ const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 export function drawPanel(cv, o) {
   const p3 = o.crt && P3_OK, src = document.createElement('canvas'); src.width = PANEL.w; src.height = PANEL.h;
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
-  const th = P.themes[o.theme] || P.themes.map, y0 = TOP;
-  put(x, 1, 92, y0, th); put(x, 2, 136, y0, th); put(x, 0, 0, y0, th); put(x, 3, 228, y0, th);
+  const th = o.pal || P.themes[o.theme] || P.themes.map, y0 = TOP;
+  put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, 0, 0, y0, th, 239, o.idx); put(x, 3, 228, y0, th, 239, o.idx);
   put(x, 15, 126, y0 - 4, th);
   put(x, 16 + (o.bust ?? 0), 150, y0 - 15, th);                                                       // the head-and-shoulders ornament (seg000:1797)
   // the menu: five rows of eight pixels in the dark box
-  x.fillStyle = rgb(th[2]); x.fillRect(93, y0 + 7, 134, 40);
+  x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // box = colour 242 (measured on the real captures)
   const rows = [];
   for (let i = 0; i < 5; i++) {
     const ry = y0 + 7 + i * 8, sel = o.sel === i && o.rows[i] != null;
-    if (sel) { x.fillStyle = rgb(th[9]); x.fillRect(93, ry, 134, 8); }
-    if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[3]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
-    if (o.rows[i] != null) text(x, o.rows[i].toUpperCase(), 96, ry + 1, rgb(sel ? th[1] : o.off?.[i] ? th[6] : th[14]));
+    if (sel) { x.fillStyle = rgb(th[10]); x.fillRect(93, ry, 134, 8); }
+    if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
+    if (o.rows[i] != null) text(x, o.rows[i].toUpperCase(), 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[7] : th[12]));
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette
@@ -48,8 +49,10 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? ''); text(x, d, 5 + 15 - Math.floor(width(d) / 2), y0 + 37, rgb(th[15]));
   // the compass: window with the four arrows
-  put(x, 33, 250, y0 + 7, th);
-  [[29, 265, 8, 'up'], [30, 281, 18, 'right'], [31, 265, 29, 'down'], [32, 249, 18, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
+  if (o.dot) put(x, 33, 249, y0 + 9, th); else put(x, 34, 249, y0 + 14, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
+  if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(268, y0 + 23, 3, 3); }                                    // where you are
+  if (!o.night) put(x, 74, 9, y0 + 27, th);                                                          // the sun in the dial (the moon phases are not drawn yet)
+  [[29, 264, 8, 'up'], [30, 283, 18, 'right'], [31, 264, 29, 'down'], [32, 243, 18, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
   cv.width = PANEL.w; cv.height = PANEL.h;
   const dx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); dx.clearRect(0, 0, PANEL.w, PANEL.h); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   return rows;

@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, PANEL } from './panel.js';
+import { drawPanel, PANEL, PANELDATA } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -476,9 +476,20 @@ function infoSietch(s) {
 }
 
 // ---------- the original control panel ----------
+// The panel's 15 colours (240-254) come from the room's own sprite sheet (checked against 27 real captures: error 5-11 of 255): the palace room's
+// sheet (POR, PROUGE, COMM, EQUI, CORR, SERRE), SIET1 in the caves, BUNK in fortress rooms; outdoors (and in the balcony) they are entries 224-238
+// of the time-of-day palette.
+const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: 'COMM', 6: 'COMM', 7: 'COMM', 8: 'EQUI', 9: 'EQUI', 10: 'BALCON', 11: 'BALCON', 12: 'CORR', 13: 'CORR', 14: 'SERRE' };
+function panelPal() {
+  let sheet = null;
+  if (V.kind === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
+  const own = sheet && PANELDATA.sheets[sheet];
+  if (own) return own;
+  const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
+}
 const MOVES = [[/^(Forward|Enter the (palace|sietch|fortress))$/i, 'up'], [/^(Right|Turn right)$/i, 'right'], [/^(Back|Go outside|Leave)/i, 'down'], [/^(Left|Turn left)$/i, 'left']];
 function origPanel(cmds) {
-  const theme = V.kind === 'cave' ? (here().k === 0 ? 'palace' : 'cave') : 'map';
+  const pal = panelPal();
   const dirs = {}, rest = [];
   for (const c of cmds) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else rest.push(c); }
   const per = rest.length > 5 ? 4 : 5, pages = Math.ceil(rest.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
@@ -488,7 +499,7 @@ function origPanel(cmds) {
   if (rest.length > 5) rows.push('Others...');
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { theme, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: 0, crt, exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: 0, crt, dot: V.kind === 'cave', exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;
@@ -501,7 +512,7 @@ function origPanel(cmds) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
-    for (const [d, [ax, ay]] of Object.entries({ up: [265, 8], right: [281, 18], down: [265, 29], left: [249, 18] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    for (const [d, [ax, ay]] of Object.entries({ up: [264, 8], right: [283, 18], down: [264, 29], left: [243, 18] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });
   return cv;

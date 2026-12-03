@@ -1,5 +1,6 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, fmtText, newTalk, talkOn, topicLine, speak } from './story.js';
+import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, fmtText, newTalk, talkOn, topicLine, speak, setPhase } from './story.js';
+import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
@@ -174,29 +175,42 @@ const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|sta
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id;
   if (fresh) { V.conv = newTalk(w.id); st[0x19] = 0; }
+  if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
   // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
-  if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames())}`; persist(); return render(); }
+  if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; persist(); return render(); }
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
-    if (speak(st, dlg, r, e => ev.push(e)) && topic == null) V.conv.ended = true;
+    if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
+    V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : null;   // the lines that ask for an answer
     if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
     if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
-    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '');
+    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
+      + (V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
   persist(); render();
 }
+// The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
+function tradeAct(w, a, ev) {
+  if (w.id === 13 && a === 8) { setPhase(g.st, 0x3c, e => ev.push(e)); if (!T.nextOffer(g)) ev.push('he has nothing in stock'); }   // the first smuggler visit starts chapter 15 (seg000:2388)
+  if (w.id === 3 && a === 8) T.loadOldestBill(g);
+  if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)
+}
+const answer = (w, fn) => { fn(g); V.conv.menu = null; V.conv.settle = w.id === 3; talk(w); };
 function convCmds(w) {
-  const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40;
+  const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames(), ctx())}` : `${w.name} has said nothing yet.`; render(); }];
+  if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
+  if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
-    ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames())}` : `${w.name} has said nothing yet.`; render(); }],
+    ['What?', () => { const r = V.conv?.last; V.msg = r ? `${w.name}: ${fmtText(r.text, g.st, placeNames(), ctx())}` : `${w.name} has said nothing yet.`; render(); }],
     ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }]];
 }
 
 // ---------- the Emperor's shipments ----------
 const placeNames = () => here().name.split('-');
+const ctx = () => ({ item: T.ITEMS[T.itemNow(g.st)] });
 const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
 // Duncan's offers (loc_022b1) and the lines the game gives each one (script 26, by condition tag).
 const KG = u => fmt(u * 10) + ' kg';

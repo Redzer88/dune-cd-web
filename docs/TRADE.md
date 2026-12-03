@@ -1,0 +1,17 @@
+# Smuggler trade and Duncan's bills (decoded from seg000:2239-2570 and DIALOGUE scripts 106 and 26)
+
+Implemented in `web/game/trade.js` on the saved state, so the dialogue conditions (which read these bytes) work unchanged.
+
+**Vendor table, DS:10D8, 17 bytes per vendor, ended by 0xFF** (six vendors, one per smuggler village; id = the village's first name byte):
+`+0 id, +1 stubbornness, +2 flags (0x08 visited, 0x20 bill answered "later", 0x40 bill refused), +3 day of the last visit, +4..+8 stock of five items, +9..+0D prices (low 7 bits x 2, in units of 10 kg like the spice stock), +0E/0F the bill you owe (word), +10 day the bill was made.`
+Items 0-4 = spice-harvester, orni, krys, laser-guns, weirding modules (COMMAND1 231-235), which are the sietch equipment bytes +0x14..+0x18.
+Check: Oxtyn's bill in the day-15 save is 274 = a harvester (100) + an orni haggled once from 198 to 174 (198 - 198>>3).
+
+**Visit (loc_02318):** `[10B4]` = the vendor, `[1C]` its flags, `w[20]` its bill, `[1F]` days since the bill, `[1D]` stubbornness, `[1E]` days since the last visit (1 on the first), `[11F1]` = a random starting item (`(w[0] & 7) mod 5`, +0xE8), `[114E]` the village record where purchases land.
+**Action 8 (the smuggler's "let me see if I have something for you", loc_02388):** story phase raised to 60 (chapter 15, the first visit), `[9E]` = random 0-3, last visit day set, `[1A]` = 0, then the next item with stock (wrapping twice at most) with `[9D]` = its price. No stock -> `[9D]` stays 0 ("I have nothing to trade").
+**Buttons:** ACCEPT (loc_023E6): bill and `w[20]` += price, stock--, village equipment++, `[9F]` = 1. ARGUE (loc_02453): 1 time in 4 "final price" (`[9E]` |= 0x10), else 12.5 percent off if `(random&1) + [1A] < stubbornness`, otherwise he withdraws (`[9D]` = 0); `[9F]` = 3. REFUSE (loc_02431): 1 time in 8 final price, else withdrawn, `[9F]` = 2.
+He refuses to deal while a bill is more than 2 days old (script 106 records 2-5).
+
+**Duncan (script 26 records 28-36):** action 8 (loc_02239) loads the oldest unanswered bill (flags & 0x60 == 0), else the next vendor with a bill in turn (`[113F]`). The question "Do you want me to send that much spice to this smuggler?" has three answers: PAY (`[9F]` 1: after "OK that'll be done." the bill is cleared, `[22]` -1, stock -= bill, `[1172]` += bill), REFUSE (2, flag 0x40, "I hope he'll wait"), LATER (3, flag 0x20, "I understand that you have more important things to think about now"). The answer takes effect after his reply (action 9), because the reply's own condition needs the bill still open.
+
+Not decoded: how vendor stock refills over time (the Oxtyn harvester stock went 1 -> 3 between day 1 and day 15), and the "Others..." menu.

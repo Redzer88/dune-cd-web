@@ -11,13 +11,14 @@ export const lineStarting = (script, start) => (dialogue[script] ?? []).find(r =
  *  {81}-{82} the place being talked about, {8B} Usul (Paul's Fremen name); the other context fields ({83}-{8C}) are left out until decoded. */
 const FIRSTN = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 const LASTN = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
-export function fmtText(t, st, place = ['', '']) {
+export function fmtText(t, st, place = ['', ''], ctx = {}) {
   const hx = x => parseInt(x, 16);
   return (t ?? '')
     .replace(/\{80\}\{([0-9A-F]{2})\}\{([0-9A-F]{2})\}/g, (_, a, b) => { const n = hx(a) || hx(b); return n <= 12 ? FIRSTN[n] : LASTN[n - 12] ?? ''; })
     .replace(/\{91\}\{([0-9A-F]{2})\}/g, (_, a) => st ? st[hx(a)] : '')
     .replace(/\{92\}\{([0-9A-F]{2})\}/g, (_, a) => st ? (st[hx(a)] | st[hx(a) + 1] << 8) : '')
     .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1]).replace(/\{8B\}/g, 'Usul')
+    .replace(/\{83\}/g, ctx.item ?? '')   // the equipment on offer
     .replace(/\{FE\}/g, ' ').replace(/\{[0-9A-F]{2}\}/g, '')
     .replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
 }
@@ -89,9 +90,9 @@ export function topicLine(st, dlg, n, t) { prep(st, n); const k = pick(st, dlg, 
 
 /** Apply a spoken line: run its story action (not again for a line already said) and mark it said. Returns true when the
  *  line ends the conversation (action 6, seg000:a1e8 -> a09d). */
-export function speak(st, dlg, r, news) {
+export function speak(st, dlg, r, news, hook) {
   const live = { ...r, flags_a: flagsOf(dlg, r) };
-  say(st, live, news); if (dlg) dlg[r.off] |= 0x80; st[0x19] = 0xff;
+  say(st, live, news); hook?.(r.flags_a & 15); if (dlg) dlg[r.off] |= 0x80; st[0x19] = 0xff;
   return (r.flags_a & 15) === 6;
 }
 

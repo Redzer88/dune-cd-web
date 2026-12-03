@@ -615,7 +615,7 @@ async function render() {
 // for each pixel step and each (tilted) code, the latitude row of MAP and a longitude offset. The tilt table (seg000:ba2d) turns a code into a signed row and a side of the pole;
 // each row's start comes from the rotation (0-397, one step per frame; seg000:b9f6). The colour is the map byte's height + 16 (the 12 terrain colours), as on the map screen.
 // The globe starts on the player's position (rotation = 398 x the x word / 65536, tilt = the row, kept at least 32 rows from the equator); the arrows tilt 8 rows and turn 32 steps.
-let GLOBDATA = null, globeArrow = null;
+let GLOBDATA = null, globeArrow = null; const globePick = new Int32Array(320 * 152 * 2).fill(-999);   // per pixel of the planet: the map row and x word it shows
 const GLOBE_TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
 let globeTimer = null, globePix = null, globePixTilt = null;
@@ -653,6 +653,7 @@ function drawSphere(x, gl) {
   for (let i = 0; i < P.length; i += 7) { const e = P[i + 2], off = T.getUint16(e * 8), wid = T.getUint16(e * 8 + 2), st = e === 0 ? rot : Math.floor(2 * wid * F / 65536) & 0xffff;
     const bx = P[i + 3] ? -off : off, ax = P[i + 4] ? wid - P[i + 5] : P[i + 5], n = 2 * wid; let L = st - ax; if (L < 0) L += n; let R = st + ax; if (R - n >= 0) R -= n;
     put(P[i], P[i + 1], M[25340 + bx + L]); put(P[i + 6], P[i + 1], M[25340 + bx + R]);
+    const pk = (P[i + 1] * 320 + P[i]) * 2, pk2 = (P[i + 1] * 320 + P[i + 6]) * 2, sr = P[i + 3] ? -e : e; globePick[pk] = sr; globePick[pk + 1] = Math.round(L / n * 65536) & 0xffff; globePick[pk2] = sr; globePick[pk2 + 1] = Math.round(R / n * 65536) & 0xffff;
     const srow = P[i + 3] ? -e : e; if (Math.abs(srow - py) <= 1) for (const [px, c] of [[P[i], L], [P[i + 6], R]]) { const dc = Math.min(Math.abs(c - pcol), n - Math.abs(c - pcol)), dd = dc + 2 * Math.abs(srow - py); if (dd <= 3 && (!best || dd < best[2])) best = [px, P[i + 1], dd]; } }
   x.putImageData(im, 96, 25);
   if (best && globeArrow?.naturalWidth) x.drawImage(globeArrow, best[0], best[1] - globeArrow.height);   // draw_globe_cursor_at_dx_bx: ICONES sprite 0x36, its bottom-left corner on the place, drawn only on the side facing you
@@ -676,6 +677,11 @@ async function renderGlobe(sc) {
   cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
   cv.addEventListener('mousemove', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152, inside = ((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 <= 1;
     cv.style.cursor = gameCursor(inside ? 'hand' : 'arrow'); });
+  cv.addEventListener('click', ev => {   // clicking a place on the planet opens the Dune Map there
+    const r = cv.getBoundingClientRect(), gx = Math.floor((ev.clientX - r.left) / r.width * 320), gy = Math.floor((ev.clientY - r.top) / r.height * 152), k = (gy * 320 + gx) * 2;
+    if (gx < 0 || gx >= 320 || gy < 0 || gy >= 152 || globePick[k] === -999) return;
+    const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
+    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
     [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
@@ -1009,7 +1015,7 @@ async function renderMap(sc, flight = false) {
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48); }
-  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'The ground is drawn the way the game draws it; where it sits against the sietches is not calibrated yet.'));
+  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

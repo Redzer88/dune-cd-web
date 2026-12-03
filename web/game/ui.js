@@ -3,9 +3,12 @@ import { lineFor, say, PHRASE12, lineByTag as rawLine, lineStarting, fmtText, ne
 import { crtCanvas, P3_OK } from './crt.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
+// pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
+const ASSET_V = Date.now().toString(36);
+const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); }
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : (tag === 'img' && k === 'src' ? fresh(v) : v)); }
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
   return e;
 };
@@ -92,7 +95,7 @@ async function skyCanvas(name) {
 // light mask (white where index 176 is drawn) is tinted here with the current sky palette entry
 const LIGHT_SLOT = 176;
 async function lightLayer(file) {
-  const im = new Image(); im.src = 'assets/rooms/' + file.replace('.png', '_light.png');
+  const im = new Image(); im.src = fresh('assets/rooms/' + file.replace('.png', '_light.png'));
   const cv = h('canvas', { class: 'pic', width: 320, height: 200, style: 'height:131.58%' });
   try { await im.decode(); } catch { return cv; }
   const x = cv.getContext('2d'), pal = SKY.palettes[skyPhase()];

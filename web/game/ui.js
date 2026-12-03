@@ -17,13 +17,38 @@ const siet = M.rooms.find(r => r.name === 'SIET'), palaceRooms = M.rooms.find(r 
 // 0x20 the palace, 0x21-0x27 Harkonnen villages ("Pyons"), 0x28-0x30 a sietch the Harkonnens hold (the game rewrites byte 8 to
 // 0x28 + (type & 7) when they take it, seg000:74c0, and back to the type when it is freed, seg000:6e3c).
 const held = s => s.k !== 0 && s.area >= 0x21;
-const salOf = s => s.k === 0 ? palaceRooms : held(s) ? hark : siet, areaOf = s => ROOMS[s.k === 0 ? 0x20 : s.area], firstRec = s => s.k === 0 ? 6 : 2;
+const salOf = s => s.k === 0 ? palaceRooms : held(s) ? hark : siet, areaOf = s => s.k === 0 ? palaceTable() : ROOMS[s.area], firstRec = s => 2;   // from outside (record 1) the way in is record 2: the palace's equipment room, a sietch's first chamber
+// Palace rooms by record (dl), as named in docs/STATE.md and checked against the playthrough captures (record 1 = outside).
+const PALACE_NAMES = { 1: 'outside', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
+// Outside pictures, from the game (seg000:380c, table DS:1972 by area class): the view index ([6] high byte, turned with the
+// left/right arrows) picks base + i. Sietch DS0-DS4, palace DP1 DP0 DP2 DP3, villages VILn then DV1-DV4, Harkonnen-held DF1-DF4,
+// the Harkonnen capital (0x30+) DH0-DH3.
+function views(s) {
+  if (s.k === 0) return ['DP1', 'DP0', 'DP2', 'DP3'];
+  if (s.area >= 0x30) return ['DH0', 'DH1', 'DH2', 'DH3'];
+  if (s.area >= 0x28) return ['DF1', 'DF2', 'DF3', 'DF4'];
+  if (s.area >= 0x21) return ['VIL' + Math.min(6, (g.st[0x100 + 28 * s.k] >> 1) + 1), 'DV1', 'DV2', 'DV3', 'DV4'];
+  return ['DS0', 'DS1', 'DS2', 'DS3', 'DS4'];
+}
+// The story edits the palace's room records (phase handlers, docs/PHASES.md): phase 4 swaps in the stocked equipment room
+// (room number 58 -> 57), and bit 0x80 on a neighbour = a closed way that later phases open: 8 equipment room -> hidden passage,
+// 12 corridor <-> communications room, 28 corridor -> empty room, 84 empty room -> greenhouse.
+const PALACE_EDITS = [[4, 0x122a, 'dec'], [8, 0x122e, 'open'], [12, 0x124a, 'open'], [12, 0x1247, 'open'], [28, 0x1245, 'open'], [84, 0x1259, 'open']];
+function palaceTable() {
+  const t = structuredClone(ROOMS[0x20]), K = ['number', 'up', 'right', 'down', 'left'];
+  for (const [ph, a, op] of PALACE_EDITS) {
+    if (g.phase < ph) continue;
+    const r = t.rooms[Math.floor((a - 0x1225) / 5)], b = (a - 0x1225) % 5;
+    if (b === 0) { r.number -= 1; r.layout = (r.number - 1) & 15; } else r.neighbours[K[b]] &= 0x7f;
+  }
+  return t;
+}
 const canEnter = s => { const nb = (areaOf(s)?.rooms[0]?.neighbours.up ?? 0) & 0x7f; return s.k === 0 || (nb >= 1 && nb < 100); };
 const ROOMS = await (await fetch('assets/text/room_table.json')).json();
 const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor', 'Harkonnen', 'Smuggler'];
-const PALACE_NAMES = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
+const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
 let crt = (() => { try { return localStorage.getItem('dune.crt') === '1'; } catch { return false; } })();   // DOSBox-like CRT look
@@ -100,7 +125,7 @@ const reach = () => g.charisma * 1.1;                               // MODEL: ho
 const inReach = s => g.dist(here(), s) <= reach();
 const fmt = n => n.toLocaleString('en');
 
-function gotoSietch(k, hours) { V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
+function gotoSietch(k, hours) { V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
 // ---------- rendering ----------
 async function render() {
@@ -108,25 +133,26 @@ async function render() {
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   const s = here();
   if (V.kind === 'outside') {
-    const pic = s.k === 0 ? 'DV1' : held(s) ? 'DH0' : 'DS0';
+    const vs = views(s), vi = ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi];
     sc.append(await skyCanvas(pic));
-    if (held(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // the fort is drawn over the landscape by HARK.SAL (record 1's room number)
-    if (pic === 'DS0') { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w * 3 * 0.62}px;height:auto;image-rendering:pixelated;object-fit:fill` })); }
+    if (vi === 0 && held(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
+    if (vi === 0 && s.area < 0x21) { const o = ORNY[0]; sc.append(h('img', { src: 'assets/img/' + o.f, style: `position:absolute;inset:auto;left:48%;top:44%;width:${o.w / 320 * 100 * 0.62 * 3 / 3}%;height:auto;image-rendering:pixelated;object-fit:fill` })); }   // MODEL: ornithopter position not decoded yet
+    if (s.k === 0) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · outside`), h('div', { class: 'cap' }, V.msg || ('An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
-    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ...(canEnter(s) ? [[held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
     if (!rec) { V.kind = 'outside'; return render(); }
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
-    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[rec.number] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
+    sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
     placePeople(sc, salOf(s), layout, who);
     sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
     cmds = [['See Dune map', () => go('map')]];
     for (const w of who) if (V.talkTo?.id === w.id || g.st[0xfd8 + 16 * w.id + 15] & 0x40) for (const [c, label] of [g.st[0xfd8 + 16 * w.id + 15] & 0x40 ? [6, 'Stay here'] : [5, 'Come with me']]) if (lineFor(g.st, w.id, c)) cmds.push([`${w.name}: ${label}`, () => talk(w, c)]);
     for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const nb = rec.neighbours[d] & 0x7f; if (nb && nb < 100) cmds.push(nb === 1 && s.k !== 0 ? [held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
     if (V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     info = infoSietch(s);
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }

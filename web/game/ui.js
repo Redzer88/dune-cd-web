@@ -82,6 +82,30 @@ const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 // ---------- helpers ----------
 const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(s).rooms[0]).layout];
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
+// The two companion boxes (DS:1152/1153, drawn by loc_0d763 as ICONES 65 + portrait, empty frame = 64). Joining (loc_09673):
+// first free box; with both full the first one leaves, the second moves up and the newcomer takes the second. Leaving (loc_09655).
+const boxes = () => [g.st[0x1152], g.st[0x1153]];
+function join(n) {
+  const st = g.st, pic = st[0xfd8 + 16 * n + 14]; let out = null;
+  if (st[0x1152] !== pic && st[0x1153] !== pic) {
+    if (st[0x1152] === 0xff) st[0x1152] = pic; else if (st[0x1153] === 0xff) st[0x1153] = pic;
+    else { out = st[0x1152]; st[0x1152] = st[0x1153]; st[0x1153] = pic; st[0xfd8 + 16 * out + 15] &= ~0x40; }
+  }
+  st[0xfd8 + 16 * n + 15] |= 0x40; return out;
+}
+function leave(n) {
+  const st = g.st, pic = st[0xfd8 + 16 * n + 14];
+  if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }
+  st[0xfd8 + 16 * n + 15] &= ~0x40;
+}
+const ICON = M.images.find(s => s.name === 'ICONES').sprites;
+function partyBoxes() {
+  return h('div', { class: 'party' }, boxes().map(p => {
+    const n = p === 0xff ? null : [...Array(14).keys()].find(k => g.st[0xfd8 + 16 * k + 14] === p);
+    return h('button', { class: 'pbox', title: n == null ? 'Nobody' : `${PEOPLE[n]}: talk`, disabled: n == null, onclick: () => n != null && talk({ id: n, name: PEOPLE[n] }) },
+      h('img', { src: 'assets/img/' + ICON[n == null ? 64 : 65 + p].f }), h('span', {}, n == null ? '' : PEOPLE[n].split(' ')[0]));
+  }));
+}
 const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n; if (g.st[r + 15] & 0x40 && g.st[r + 3] !== 0xff) o.push(n); } return o; };
 function peopleHere(s, rec, recIdx) {
   if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
@@ -98,6 +122,7 @@ function peopleHere(s, rec, recIdx) {
 // characters are 0-15, other people 16 up), and the script's markers read the slots from the LAST one backwards.
 // Checked: pillared hall, [C5]&15 = 2 -> Jessica at marker 3 and Duncan at marker 1, as in the real capture.
 function placePeople(sc, sheet, layout, who) {
+  who = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
   who.forEach((w, i) => { const id = w.id < 16 ? w.id : 16 + i; let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
@@ -114,8 +139,8 @@ function talk(w, topic) {
   let r = null; for (const c of order) { r = lineFor(st, w.id, c); if (r) break; }
   if (r) { say(st, r, e => ev.push(e));
     const o = 0xfd8 + 16 * w.id;
-    if (topic === 5 && !REFUSAL.test(r.text || '')) { st[o + 15] |= 0x40; ev.push(w.name + ' comes with you'); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
-    if (topic === 6) { st[o + 15] &= ~0x40; ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${fmtText(r.text, st, placeNames()) || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
+    if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
+    if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); } V.msg = `${w.name}: ${fmtText(r.text, st, placeNames()) || '(an event follows)'}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); }
   else V.msg = `${w.name} has nothing to say right now.`;
   persist(); render();
 }
@@ -140,7 +165,7 @@ function shipChoice(kind) {
   const st = g.st, s = V.ship; if (!s) return;
   if (kind === 'argue') { let j = s.i + 1; while (j < 4 && !s.opts[j]) j++; if (j < 4) { s.i = j; st[0x1a] = j; return shipTalk(); } kind = 'refuse'; }
   if (kind === 'accept' && s.opts[s.i] > 0) {
-    g.setw(0xc0, s.opts[s.i]); st[0x9f] = 1; st[0xfd8 + 16 * 3 + 15] |= 0x40;   // Duncan carries the load and follows Paul
+    g.setw(0xc0, s.opts[s.i]); st[0x9f] = 1; join(3);   // Duncan carries the load and follows Paul
     V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send; Duncan comes with you]`;
   } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
   V.ship = null; persist(); render();
@@ -156,7 +181,7 @@ function readMail() {
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
   const load = g.w(0xc0);
   if (!load || !companions().includes(3)) return;
-  g.deliver(load); g.answer(); g.st[0xfd8 + 16 * 3 + 15] &= ~0x40;
+  g.deliver(load); g.answer(); leave(3);
   V.msg = `Duncan Idaho: ${lineByTag(28, 208)} ... ${lineByTag(25, 155)}`; persist();
 }
 
@@ -200,7 +225,8 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const who = peopleHere(s, rec, V.rec);
     placePeople(sc, salOf(s), layout, who);
-    sc.append(h('div', { class: 'cap' }, V.msg || (who.length ? who.map(w => w.name).join(', ') + (who.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.')));
+    { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
+      sc.append(h('div', { class: 'cap' }, V.msg || ((inRoom.length ? inRoom.map(w => w.name).join(', ') + (inRoom.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.') + (withYou.length ? ' With you: ' + withYou.join(', ') + '.' : '')))); }
     cmds = [['See Dune map', () => go('map')]];
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
@@ -240,7 +266,7 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
-  const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
+  const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
   if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); sc.append(h('div', { class: 'scan' })); }
   root.replaceChildren(hud, sc, panel, news);

@@ -289,7 +289,7 @@ function show(sc, cmds, info) {
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));
-  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); sc.append(h('div', { class: 'scan' })); if (P3_OK) sc.classList.add('p3'); }
+  if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
   if (crt && P3_OK && sc.classList.contains('room')) for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
 }

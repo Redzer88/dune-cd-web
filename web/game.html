@@ -21,8 +21,7 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 #scene.room canvas.pic{object-fit:fill}
 /* CRT look: colour matrix + per-channel curves fitted to 18 of the player's DOSBox captures (crt-hyllian shader + P22 profile;
    tools/crt_pairs.py + tools/fit_crt.py; targets converted from the captures' Display-P3 values to sRGB, since the
-   browser colour-manages the page and DOSBox does not; dark tones lifted (about +35% at the bottom) to offset the scanline overlay in dark scenes),
-   plus one dark scanline per game row (152 rows) */
+   browser colour-manages the page and DOSBox does not; real DOSBox shows no scanline pattern at this window size, so there is no overlay) */
 #scene.crt img,#scene.crt canvas.pic{filter:url(#crt)}
 #scene.crt.p3 img,#scene.crt.p3 canvas.pic{filter:none}
 #scene canvas.p3c{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:fill}
@@ -46,9 +45,9 @@ button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}butto
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute"><filter id="crt" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.9239 -0.2225 0.0530 0.0000 0.0317  -0.0458 0.9260 0.0766 0.0000 0.0289  -0.1098 -0.0242 0.9640 0.0000 0.0193  0 0 0 1 0"/><feComponentTransfer>
-<feFuncR type="table" tableValues="0.001 0.053 0.116 0.159 0.189 0.237 0.320 0.430 0.530 0.619 0.724 0.845 0.968 1.000 1.000 1.000 1.000"/>
-<feFuncG type="table" tableValues="0.003 0.061 0.110 0.154 0.204 0.255 0.317 0.386 0.463 0.520 0.577 0.659 0.736 0.849 1.000 1.000 1.000"/>
-<feFuncB type="table" tableValues="0.000 0.059 0.124 0.191 0.248 0.331 0.430 0.527 0.622 0.705 0.826 0.999 1.000 1.000 1.000 1.000 1.000"/>
+<feFuncR type="table" tableValues="0.000 0.023 0.080 0.115 0.121 0.182 0.263 0.388 0.465 0.536 0.627 0.743 0.842 0.956 0.956 0.956 0.956"/>
+<feFuncG type="table" tableValues="0.002 0.035 0.073 0.099 0.149 0.206 0.273 0.329 0.418 0.454 0.493 0.576 0.659 0.678 0.953 1.000 1.000"/>
+<feFuncB type="table" tableValues="0.000 0.035 0.070 0.146 0.187 0.283 0.385 0.450 0.558 0.609 0.687 0.905 0.996 0.996 1.000 1.000 1.000"/>
 </feComponentTransfer></filter></svg>
 <div id="game"></div>
 <script type="module" src="game/ui.js"></script>

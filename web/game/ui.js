@@ -645,6 +645,8 @@ function globePixels(tilt) {   // per pixel: screen x, y, the MAP row entry, whe
 function drawSphere(x, gl) {
   const M = MAPTEX.d, T = MAPTEX.t, rot = ((Math.round(gl.rot) % 398) + 398) % 398, F = Math.floor(((rot << 16) + 0x8000) / 0x18e);
   if (globePixTilt !== gl.tilt) { globePix = globePixels(gl.tilt); globePixTilt = gl.tilt; }
+  // put back the clean background first, so the arrow drawn last frame leaves no trail around the planet's edge
+  if (!x._globeBg) x._globeBg = x.getImageData(86, 12, 156, 126); else x.putImageData(x._globeBg, 86, 12);
   const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b) => { const v = b & 15, c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))], o = ((py - 25) * 128 + (px - 96)) * 4;
     d[o] = c[0] * .88; d[o + 1] = c[1] * .8; d[o + 2] = c[2] * .74; d[o + 3] = 255; };
   // the player's place (map row and column, as map_func reads them) for the blue arrow

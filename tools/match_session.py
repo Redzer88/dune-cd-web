@@ -31,7 +31,7 @@ def main(shots, rooms, out):
     tmp = tempfile.mkdtemp()
     cands = {}
     for f in sorted(os.listdir(rooms)):
-        if f.startswith(("SIET_", "PALACE_", "HARK_05", "HARK_06")) and f.endswith(".png"):
+        if f.startswith(tuple(os.environ.get("CANDS", "SIET_,PALACE_").split(","))) and f.endswith(".png"):
             d = os.path.join(tmp, "c_" + f); prep(os.path.join(rooms, f), d, "crop=320:152:0:0"); cands[f[:-4]] = d
     files = []
     for f in sorted(os.listdir(shots)):

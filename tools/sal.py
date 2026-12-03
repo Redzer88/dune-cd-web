@@ -166,9 +166,8 @@ BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
 def fill_cave(rgba, mask, W=320, H=152, shade=0.55, sky=True):
-    """The real cave pictures (docs/FORMATS.md; ref_c19/c20) show the desert through the root openings: a pale sky-to-sand
-    gradient up to a flat horizon, dark sand below. My composed script leaves those spots empty, so uncovered pixels get that
-    gradient (a stand-in for the polygons I do not draw correctly yet). sky=False: nearest-colour fill (fort rooms)."""
+    """The real cave pictures (ref_sietch_entrance_fremen) are dark brown wherever no sprite is drawn (the bright openings are
+    sprites, drawn by the script); the script leaves those spots empty, so uncovered pixels get a very dark brown gradient (a stand-in for the polygons I do not draw correctly yet). sky=False: nearest-colour fill (fort rooms)."""
     HOR = 100
     for y in range(H):
         row = [x for x in range(W) if mask[y * W + x]] if not sky else None
@@ -178,9 +177,9 @@ def fill_cave(rgba, mask, W=320, H=152, shade=0.55, sky=True):
             if sky:
                 if y < HOR:
                     t = (y / HOR) ** 1.6
-                    c = (int(45 + 190 * t), int(28 + 185 * t), int(18 + 175 * t))
+                    c = (int(34 + 40 * t), int(20 + 26 * t), int(13 + 18 * t))
                 else:
-                    c = (78, 52, 36)
+                    c = (74, 48, 33)
             else:
                 left = [a for a in row if a < x]; right = [a for a in row if a > x]
                 if left or right:

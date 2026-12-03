@@ -483,7 +483,7 @@ async function render() {
     const list = bookLines(g.dlg, g.extra.bookOrder, g.st).filter(l => !V.topic || l.topic === V.topic), n = list.length, pg = Math.min(V.page, Math.max(0, n - 1)), l = list[pg];
     const topics = [226, 228, 229, 230], turn = d => { V.page = Math.max(0, Math.min(n - 1, pg + d)); render(); };
     if (V.topic && l) {
-      const intro = l.who < 14 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(q => fmtText(q, g.st, placeNames(), ctx())).join('\n');   // the speaker's intro and the line form one text
+      const intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(q => fmtText(q, g.st, placeNames(), ctx())).join('\n');   // the speaker's intro and the line form one text
       await loadBookArt(); sc.append(drawBookPage(body, l.who >= 12 ? 0 : l.who, pg + 1, crt));
     } else {
       sc.append(h('img', { src: fresh('assets/img/BOOK_000.png'), style: 'height:100%;object-fit:fill' }));

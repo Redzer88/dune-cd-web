@@ -95,7 +95,7 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra, V: { kind: V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
 async function start(name) {
   V.saveName = name;
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null; T.tidyVendors(g);

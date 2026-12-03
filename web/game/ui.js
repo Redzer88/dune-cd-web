@@ -60,7 +60,10 @@ function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st
 async function start(name) {
   V.saveName = name;
   g = new Game(decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()).state);
-  const st = g.st; V.k = (st[4] === 0 || st[5] !== 0x20) ? 0 : 0; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; V.msg = 'A new game is loaded from ' + name + '.';
+  const st = g.st; V.k = 0; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
+  // where the save left Paul: [4] = room record (dl), [5] = area (dh); in the palace that is a room, record 1 is outside
+  if (st[5] === 0x20 && st[4] > 1) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
+  V.msg = name === 'DUNE37S0.SAV' ? 'A new game begins: day 1, in the palace.' : 'A new game is loaded from ' + name + '.';
   g.extra.gurneyAt = null; render();
 }
 function restore() {
@@ -264,7 +267,7 @@ function show(sc, cmds, info) {
     g.st[0xbf] & 0x80 ? h('span', {}, 'Emperor ', h('b', {}, g.st[0xbf] & 0x10 ? `wants ${fmt(g.w(0xbc) * 10)} kg` + (g.day - 1 > g.w(0x118d) ? ` (${g.day - 1 - g.w(0x118d)}d late)` : ' today') : `next in ${g.st[0xcf]}d`)) : '',
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => go('globe') }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   const panel = h('div', { class: 'panel' }, h('div', { class: 'cmds' }, partyBoxes(), cmds.map(([label, fn, dis]) => h('button', { onclick: fn, disabled: !!dis }, label))), h('div', { class: 'info' }, info ?? ''));
   const news = h('div', { class: 'news' }, g.log.slice(-8).reverse().map(l => h('div', {}, l)));

@@ -14,11 +14,12 @@ export function decodeSave(buf) {
   let i = 6, o = 0;
   while (i < end) { if (d[i] === marker) { out.fill(d[i + 2], o, o + d[i + 1]); o += d[i + 1]; i += 3; } else out[o++] = d[i++]; }
   // the dialogue table (4496 bytes, with the game's said-marks) is saved 4600 bytes before the state block
-  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496) };
+  // the image starts with the map plane: bits 4-5 of every MAP byte (who holds that piece of land), two bits per byte, 0x317F bytes (seg000:b427 / b473)
+  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496), plane: out.slice(0, 0x317f) };
 }
 
 export class Game {
-  constructor(state, dlg = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
+  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
@@ -30,6 +31,8 @@ export class Game {
   get spice() { return this.w(0xa0) * 10; }
   set spice(kg) { this.setw(0xa0, Math.max(0, Math.round(kg / 10))); }
   get harkSpice() { return this.w(0xa8) * 10; }
+  /** The land flags (0, 0x10, 0x20, 0x30) of MAP byte i from the saved map plane, or null when the game has none. */
+  mapFlag(i) { return this.plane ? ((this.plane[i >> 2] >> (6 - 2 * (i & 3))) & 3) << 4 : null; }
   say(m) { this.log.push(`day ${this.day} h${this.hour}: ${m}`); if (this.log.length > 200) this.log.shift(); }
 
   // ---- sietches (70 records of 28 bytes at DS:0100) ----

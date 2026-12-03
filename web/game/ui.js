@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -151,10 +151,10 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
 async function start(name) {
   V.saveName = name;
-  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg); V.conv = null; T.tidyVendors(g);
+  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
@@ -164,7 +164,7 @@ async function start(name) {
 }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
-    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
+    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
 }
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)
@@ -617,6 +617,11 @@ async function render() {
 // The globe starts on the player's position (rotation = 398 x the x word / 65536, tilt = the row, kept at least 32 rows from the equator); the arrows tilt 8 rows and turn 32 steps.
 let GLOBDATA = null, globeArrow = null; const globePick = new Int32Array(320 * 152 * 2).fill(-999);   // per pixel of the planet: the map row and x word it shows
 const GLOBE_TERR = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
+// FRESK palette entries used by the results screen: 36-47 the Atreides reds, 52-63 the Harkonnen blues, 240-254 the blue-greys of the texts and the background
+const FRESK_PAL = (() => { const P = []; [[36, [222, 12, 0], [242, 52, 8], [230, 8, 0], [218, 12, 0], [182, 12, 0], [157, 8, 0], [113, 4, 0], [52, 0, 0], [85, 0, 0], [80, 0, 0], [60, 0, 0], [28, 0, 0]],
+  [52, [0, 52, 129], [0, 68, 141], [0, 40, 117], [0, 28, 105], [0, 24, 97], [0, 16, 89], [0, 12, 80], [0, 4, 72], [0, 4, 64], [0, 0, 56], [0, 0, 52], [0, 85, 157]],
+  [240, [20, 36, 64], [32, 52, 72], [40, 64, 85], [52, 76, 97], [60, 89, 113], [72, 101, 125], [85, 117, 141], [101, 129, 153], [113, 145, 165], [129, 161, 178], [145, 174, 194], [161, 190, 210], [182, 206, 222], [198, 222, 238], [222, 242, 255]]]
+  .forEach(([at, ...cs]) => cs.forEach((c, k) => { P[at + k] = c; })); return P; })();
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
 let globeTimer = null, globePix = null, globePixTilt = null;
 const s8 = b => b > 127 ? b - 256 : b;
@@ -647,18 +652,21 @@ function drawSphere(x, gl) {
   if (globePixTilt !== gl.tilt) { globePix = globePixels(gl.tilt); globePixTilt = gl.tilt; }
   // put back the clean background first, so the arrow drawn last frame leaves no trail around the planet's edge
   if (!x._globeBg) x._globeBg = x.getImageData(86, 12, 156, 126); else x.putImageData(x._globeBg, 86, 12);
-  const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b) => { const v = b & 15, c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))], o = ((py - 25) * 128 + (px - 96)) * 4;
+  // in the results screen ([dd02] set) the land is coloured by who holds it: flags 0 the terrain (16 + height), 0x10/0x20 the Atreides reds (32 + height), 0x30 the Harkonnen blues (48 + height)
+  const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b, mi) => { const v = b & 15, o = ((py - 25) * 128 + (px - 96)) * 4;
+    let c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))];
+    if (gl.results) { const f = g.mapFlag(mi) ?? (M[mi] & 0x30); if (f) c = FRESK_PAL[(f === 0x30 ? 48 : 32) + Math.max(4, v)]; }
     d[o] = c[0] * .88; d[o + 1] = c[1] * .8; d[o + 2] = c[2] * .74; d[o + 3] = 255; };
   // the player's place (map row and column, as map_func reads them) for the blue arrow
   const s = here(), py = s.y, pw = T.getUint16(Math.min(98, Math.abs(py)) * 8 + 2), pcol = Math.round(2 * pw * ((g.st[s.o + 2] | g.st[s.o + 3] << 8) / 65536)) % (2 * pw);
   let best = null;
   for (let i = 0; i < P.length; i += 7) { const e = P[i + 2], off = T.getUint16(e * 8), wid = T.getUint16(e * 8 + 2), st = e === 0 ? rot : Math.floor(2 * wid * F / 65536) & 0xffff;
     const bx = P[i + 3] ? -off : off, ax = P[i + 4] ? wid - P[i + 5] : P[i + 5], n = 2 * wid; let L = st - ax; if (L < 0) L += n; let R = st + ax; if (R - n >= 0) R -= n;
-    put(P[i], P[i + 1], M[25340 + bx + L]); put(P[i + 6], P[i + 1], M[25340 + bx + R]);
+    put(P[i], P[i + 1], M[25340 + bx + L], 25340 + bx + L); put(P[i + 6], P[i + 1], M[25340 + bx + R], 25340 + bx + R);
     const pk = (P[i + 1] * 320 + P[i]) * 2, pk2 = (P[i + 1] * 320 + P[i + 6]) * 2, sr = P[i + 3] ? -e : e; globePick[pk] = sr; globePick[pk + 1] = Math.round(L / n * 65536) & 0xffff; globePick[pk2] = sr; globePick[pk2 + 1] = Math.round(R / n * 65536) & 0xffff;
     const srow = P[i + 3] ? -e : e; if (Math.abs(srow - py) <= 1) for (const [px, c] of [[P[i], L], [P[i + 6], R]]) { const dc = Math.min(Math.abs(c - pcol), n - Math.abs(c - pcol)), dd = dc + 2 * Math.abs(srow - py); if (dd <= 3 && (!best || dd < best[2])) best = [px, P[i + 1], dd]; } }
   x.putImageData(im, 96, 25);
-  if (best && globeArrow?.naturalWidth) x.drawImage(globeArrow, best[0], best[1] - globeArrow.height);   // draw_globe_cursor_at_dx_bx: ICONES sprite 0x36, its bottom-left corner on the place, drawn only on the side facing you
+  if (best && !gl.results && globeArrow?.naturalWidth) x.drawImage(globeArrow, best[0], best[1] - globeArrow.height);   // draw_globe_cursor_at_dx_bx: ICONES sprite 0x36, its bottom-left corner on the place, drawn only on the side facing you
 }
 function globeHome() {   // set_globe_tilt_and_rotation: from the player's map position
   const s = here(), xw = g.st[s.o + 2] | g.st[s.o + 3] << 8, row = s.y; let t = row & 0xffff; if (t < 0x20) t = 0x20; if (t >= 0xffe0) t = 0xffe0;
@@ -671,9 +679,11 @@ async function renderGlobe(sc) {
   const gl = V.gl && V.gl.rot != null ? V.gl : (V.gl = { ...globeHome(), results: false, last: performance.now() });
   const [a, b] = await Promise.all([fresk(0), fresk(1)]);
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-  x.fillStyle = 'rgb(14,20,46)'; x.fillRect(0, 0, 320, 152); x.drawImage(a, 0, 0); x.drawImage(b, 214, 0);
+  x.fillStyle = 'rgb(14,20,46)'; x.fillRect(0, 0, 320, 152);
+  if (gl.results) { x.drawImage(a, -98, 0); x.drawImage(b, 312, 0); await drawResults(x); }   // the side panels slid out to the edges (seg000:b8f3), then the texts and the legend
+  else { x.drawImage(a, 0, 0); x.drawImage(b, 214, 0); }
   drawSphere(x, gl);
-  if (gl.results) { const men = g.menTotals(), L = [`${g.day}th day on Dune`, `Charisma ${g.charisma >> 1}`, `Spice production ${g.production()} · ${fmt(g.harkSpice / 10)}`, `Men ${fmt(men.atreides)} · ${fmt(men.harkonnen)}`]; boxAt(x, 60, 34, 200, 52, BLUEBOX, BLUEEDGE); L.forEach((ln, i) => tallText(x, ln, 68, 38 + i * 11, 'rgb(8,8,40)')); }
+  if (gl.results) growBars(x, cv);
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
   sc.append(cv);
   cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
@@ -684,10 +694,63 @@ async function renderGlobe(sc) {
     if (gx < 0 || gx >= 320 || gy < 0 || gy >= 152 || globePick[k] === -999) return;
     const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
     V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); });
+  if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+    if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1) { gl.results = false; render(); } });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
     [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
+  const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
+    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); };
+  if (gl.results) return show(sc, [[COMMAND1[181], seeMap]], h('div', {}, h('h4', {}, 'Results'), h('div', {}, 'Blue: land the Harkonnens hold; red: yours. Click outside the planet to go back to the globe.')));
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the yellow rectangle puts it back in the middle.')));
+}
+// ---------- the results screen (SEE RESULTS on the Globe screen: seg000:be1d results_draw_text_and_icones, bed7 the figures, be57 the bars) ----------
+const fpal = (i, k = 1) => { const c = FRESK_PAL[i]; return `rgb(${Math.round(c[0] * .88 * k)},${Math.round(c[1] * .8 * k)},${Math.round(c[2] * .74 * k)})`; };
+const lastDigit = t => { for (let j = t.length - 1; j >= 0; j--) if (t[j] >= '0' && t[j] <= '9') return j; return -1; };
+function put3(t, v) {   // string_replace_number_ending_at_es_si: three places ending at the template's last digit, leading zeros blank
+  const j = lastDigit(t); v = Math.min(999, v); const H = Math.floor(v / 100), T = Math.floor(v / 10) % 10, U = v % 10;
+  const s3 = (H ? String(H) : ' ') + (H || T ? String(T) : ' ') + U; return t.slice(0, j - 2) + s3 + t.slice(j + 1);
+}
+function put5(t, v) {   // seg000:bf61: the last digit stays a 0 (the figure is in tens) and five places before it take the number
+  const j = lastDigit(t); const s5 = String(Math.min(99999, v)).padStart(5, ' '); return t.slice(0, j - 5) + s5 + t.slice(j);
+}
+const ordinal = (t, n) => { const j = lastDigit(t), u = n % 10, tens = Math.floor(n / 10) % 10; return t.slice(0, j + 1) + (tens === 1 || u >= 4 ? 'th' : ['th', 'st', 'nd', 'rd'][u]) + t.slice(j + 3); };
+function resultsFigures() {   // seg000:bed7 -> c02e (map_func + men) and bf26 (the trend marks)
+  const st = g.st, M = MAPTEX.d, si = 0xc5f9 - 0x188 + 1; let all = 0, atr = 0;
+  for (let i = 0; i < 0xc5f9; i++) { const f = g.mapFlag(i) ?? (M[i] & 0x30); if (f) { all++; if (f !== 0x30) atr++; } }
+  const pct = n => { const f = Math.floor(n * 65536 / si) & 0xffff, p = f * 100; return Math.floor(p / 65536) + ((p & 0xffff) >= 0x8000 ? 1 : 0); };
+  g.setw(0xa4, pct(all - atr)); g.setw(0xa2, pct(atr) + 1);
+  const pr = Math.max(0, g.w(0xa0) + g.w(0x1172) - g.w(0x1170)); if (pr >= g.w(0xa6)) g.setw(0xa6, pr);
+  let ac = 0, aa = 0; for (let o = 0x8aa; ; o += 27) { const n = st[o + 0x1a]; if (!(st[o + 3] & 0x20)) { if (st[o + 0x10] & 0x80) ac += n; else if (!(st[o + 3] & 0x80)) aa += n; } if (!st[o + 27]) break; }
+  g.setw(0xac, ac & 0xffff); g.setw(0xaa, aa & 0xffff);
+  const vals = [0xa4, 0xa2, 0xa8, 0xa6, 0xac, 0xaa].map(a => g.w(a)), day = g.w(2) & 0xfff0;
+  vals.forEach((v, k) => { const old = g.w(0x115e + 2 * k); g.setw(0x115e + 2 * k, v); if (v !== old) st[0x116a + k] = v < old ? 2 : 1; else if (g.w(0x115c) !== day) st[0x116a + k] = 3; });
+  g.setw(0x115c, day);
+  return { vals, bars: [g.w(0xa4) / 2 + 1, g.w(0xa2) / 2 + 1, (g.w(0xa8) >> 4) + 1, (g.w(0xa6) >> 4) + 1, (g.w(0xac) >> 8) + 1, (g.w(0xaa) >> 8) + 1].map(v => Math.floor(v) & 255) };
+}
+let resultsBars = null; const barBins = {};
+async function drawResults(x) {
+  await Promise.all([55, 56, 57].map(async k => { if (!barBins[k]) barBins[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_0${k}.bin`))).arrayBuffer()); }));
+  const [e, r] = await Promise.all([fresk(3), fresk(4)]); x.drawImage(e, 11, 124); x.drawImage(r, 11, 136);   // the legend (DS:2506): the eagle and the ram
+  const F = resultsFigures(), [a4, a2, a8, a6, ac, aa] = F.vals; resultsBars = F.bars;
+  // the tall font (DS:2482): the day and the charisma
+  tallText(x, ordinal(put3(COMMAND1[193], g.day), g.day), 16, 6, fpal(253)); tallText(x, put3(COMMAND1[194], g.charisma >> 1), 216, 6, fpal(253));
+  // the compact font (DS:2494): figure, x, y, colour (0x3f the Harkonnen blue, 0x25 the Atreides red, 0xfb the captions)
+  [[put3(COMMAND1[195], a4), 20, 69, 63], [put3(COMMAND1[196], a2), 48, 69, 37], [COMMAND1[197], 8, 80, 251],
+   [put5(COMMAND1[198], a8), 240, 60, 63], [put5(COMMAND1[199], a6), 272, 60, 37], [COMMAND1[200], 236, 71, 251],
+   [put5(COMMAND1[201], ac), 240, 131, 63], [put5(COMMAND1[202], aa), 272, 131, 37], [COMMAND1[203], 236, 142, 251],
+   [COMMAND1[174], 35, 125, 37], [COMMAND1[175], 35, 139, 63]].forEach(([t, px, py, c]) => smallText(x, t, px, py, fpal(c)));
+}
+function barSprite(x, k, px, py) {   // ICONES 0x37 / 0x38 (the blue and red slabs, 12x4) and 0x39 (12x12 of background colour, wiping above the bar)
+  const b = barBins[k], w = 12; for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; x.fillStyle = v === 240 ? 'rgb(14,20,46)' : fpal(v); x.fillRect(px + i % w, py + Math.floor(i / w), 1, 1); }
+}
+function growBars(x, cv) {   // one step a frame for each bar toward its figure (capped at 30), then the trend mark above it (seg000:be57)
+  const at = [[26, 62], [54, 62], [252, 54], [280, 54], [252, 125], [280, 125]], cur = [0, 0, 0, 0, 0, 0], want = resultsBars.slice();
+  const tm = setInterval(() => { if (!cv.isConnected) return clearInterval(tm); let busy = false;
+    for (let k = 0; k < 6; k++) { if (cur[k] === want[k]) continue; busy = true; cur[k] += cur[k] < want[k] ? 1 : -1;
+      const hgt = Math.min(30, cur[k]), [dx, by] = at[k], y = by - hgt; barSprite(x, 55 + (k & 1), dx, y); barSprite(x, 57, dx, y - 10);
+      if (cur[k] === want[k]) { const m = g.st[0x116a + k]; if (m) smallText(x, String.fromCharCode(m), dx + 4, y - 10, fpal(k & 1 ? 37 : 63)); } }
+    if (!busy) clearInterval(tm); }, 50);
 }
 let globeCur = null;
 async function globeCursor() {   // the blue arrow the pointer becomes over the globe (ICONES sprite 54)
@@ -1035,7 +1098,7 @@ function doneOrder() {
   const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }
   V.order = null; if (V.mp) { V.mp.mode = 'troop'; V.mp.troop = t.i; } V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
 }
-function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
+function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }
 
 // ---------- boot ----------
 window.dune = { get g() { return g; }, V, render, start };

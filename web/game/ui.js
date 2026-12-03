@@ -768,7 +768,7 @@ const BOUNDS = () => { const S = g.sietches; return { x0: Math.min(...S.map(s =>
 // Harkonnen fortresses 123, troops the little soldiers; the boxes, menus and texts are the game's own (COMMAND1 76-111, 162, 225).
 const onmapImgs = {};
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
-let MAPTEX = null, groundCv = null, frm1 = null;
+let MAPTEX = null, groundCv = null; const portraits = {};
 const WORLD = { w: 1194, h: 420 };   // the map is wider than the screen: no zoom, the compass scrolls it sideways and up and down (each texel of the globe texture is 3x3 pixels)
 async function groundCanvas() {
   if (groundCv) return groundCv;
@@ -810,7 +810,12 @@ async function renderMap(sc, flight = false) {
   if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
   if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
-  const face = async (X0, Y0, w, hh) => { if (!frm1) { frm1 = new Image(); frm1.src = fresh('assets/img/FRM1_000.png'); try { await frm1.decode(); } catch {} } x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); x.drawImage(frm1, 0, 0, frm1.width, frm1.height, X0, Y0, w, hh); x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
+  // the troop leader's portrait: the Fremen face of the FRM3 sheet (green robe), one of its heads by troop, drawn from the sheet's own frame lists and scaled into the box
+  const face = async (X0, Y0, w, hh) => { const H = HEADS?.FRM3, q = H ? (t ? t.i : 0) % 5 : 0; const key = 'FRM3.' + q;
+    if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
+      for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic('FRM3', sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
+    x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; x.drawImage(p, 0, 0, p.width, p.height, X0, Y0, w, hh); }
+    x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
   const eqIcons = async (list, X0, Y0) => { let px = X0; for (const [kind, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); x.drawImage(im, px, Y0); px += im.width + 3; } };
   const troopTop = async (lines, withEq) => { boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
     if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); const eq = g.extra.equip?.[t.i] ?? {}; await eqIcons(Object.entries(eq).filter(([, n]) => n), 134, 50); } };
@@ -862,7 +867,7 @@ async function renderMap(sc, flight = false) {
     tallText(x, COMMAND1[100], 84, 98, 'rgb(220,230,255)'); tallText(x, '-', 152, 98, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 160, 100); tallText(x, '+', 222, 98, 'rgb(220,230,255)');
     x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([1, 2]); const R = reach(); x.strokeRect(ix + (me.x - R - B.x0) / (B.x1 - B.x0) * iw, iy + (me.y - R * .6 - B.y0) / (B.y1 - B.y0) * ih, 2 * R / (B.x1 - B.x0) * iw, 1.2 * R * .6 / (B.y1 - B.y0) * ih * 1); x.setLineDash([]);
   }
-  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Ground colours are the game's own; the terrain shapes are a stand-in until the texture's layout is decoded.'));
+  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Ground colours are the game\'s own; the terrain shapes are a stand-in until the texture layout is decoded.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

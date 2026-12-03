@@ -57,9 +57,9 @@ export function drawPanel(cv, o) {
   const rows = [];
   for (let i = 0; i < 5; i++) {
     const ry = y0 + 7 + i * 8, sel = o.sel === i && o.rows[i] != null;
-    if (sel) { x.fillStyle = rgb(th[10]); x.fillRect(93, ry, 134, 8); }
+    if (sel) { x.fillStyle = o.left === 9 ? 'rgb(191,105,41)' : rgb(th[10]); x.fillRect(93, ry, 134, 8); }
     if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
-    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, rgb(sel ? th[2] : o.off?.[i] ? th[6] : th[9]));
+    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + (o.left === 9 ? 0 : 1), o.left === 9 && !sel && !o.off?.[i] ? 'rgb(178,97,38)' : rgb(sel ? th[2] : o.off?.[i] ? th[6] : th[9]));   // (the book's colour fix darkens the text, so its colour is chosen to come out as the original's)
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette

@@ -191,13 +191,13 @@ async function headCanvas(w) {
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
-  let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = { n: null, purple: false };
+  let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
     const vo = voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
     const talking = vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
-    if (n != null) last = { n, purple };
+    if (n != null) last = V.cardLast = { n, purple };
     if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
     else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: H.seqs[l], i: 0 }; }   // and lowers
     const shownN = n ?? last.n, cardOn = n != null || anim;

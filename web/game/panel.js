@@ -97,7 +97,9 @@ export function drawPanel(cv, o) {
       x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33);
       const box = (gx, gy, w, h, col) => { const c = cap(col); x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(gx, y0 + gy - 152, w, h); };
       box(266, 171, 19, 13, MAP_PAL[1]); box(266, 171, 19, 2, MAP_PAL[4]); box(266, 182, 19, 2, MAP_PAL[3]); box(266, 171, 1, 13, MAP_PAL[5]); box(284, 171, 1, 13, MAP_PAL[3]);
-    } else { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33); grid(MAP_COMPASS, (i, j) => (i > 12 && i < 32 && j > 9 && j < 22) ? [60, 18, 8] : [16, 26, 56]); } }
+    } else { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33); grid(MAP_COMPASS, (i, j) => (i > 12 && i < 32 && j > 9 && j < 22) ? [60, 18, 8] : [16, 26, 56]);
+      const ex = o.exits || {}, off = (gx, gy, w, h) => { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(gx, y0 + gy - 152, w, h); };   // a way that is not open (the map's edge) has its triangle blanked
+      if (!ex.up) off(266, 162, 19, 8); if (!ex.down) off(266, 184, 19, 9); if (!ex.left) off(257, 171, 8, 13); if (!ex.right) off(285, 171, 8, 13); } }
   const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9 && o.left !== 6) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
     const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;

@@ -638,6 +638,9 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
   if (!globeCur) { const im = new Image(); im.src = fresh('assets/img/ICONES_054.png'); try { await im.decode(); } catch {} const c = document.createElement('canvas'); c.width = im.width * 3; c.height = Math.round(im.height * 3.6); const t = c.getContext('2d'); t.imageSmoothingEnabled = false; t.drawImage(im, 0, 0, c.width, c.height); globeCur = `url(${c.toDataURL()}) 0 0, default`; }
   return globeCur;
 }
+// the arrow keys scroll the Dune Map like the compass
+if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if (V.kind !== 'map' || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); V.mp.sx += d[0]; V.mp.sy += d[1]; render(); }); }
 function go(kind) { V.plan = false; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null;
@@ -724,6 +727,9 @@ function origPanel(cmds0) {
     if (V.kind === 'globe') { const gl = V.gl; const hit = (ax, ay) => x >= ax && x < ax + 11 && y >= ay && y < ay + 11;
       if (hit(39, 9)) gl.tilt = Math.min(88, gl.tilt + 12); else if (hit(39, 33)) gl.tilt = Math.max(-88, gl.tilt - 12); else if (hit(23, 18)) gl.lam = (gl.lam + 350) % 360; else if (hit(55, 18)) gl.lam = (gl.lam + 10) % 360;
       else if (x >= 266 && x < 285 && y >= 19 && y < 32) { gl.tilt = 0; gl.lam = 0; } return; }
+    if (V.kind === 'map' || V.kind === 'flight') {   // the map's compass: the four orange triangles (their places as drawn in panel.js)
+      for (const [d, [rx, ry, rw, rh]] of Object.entries({ up: [266, 9, 19, 10], down: [266, 31, 19, 10], left: [255, 18, 11, 15], right: [284, 18, 11, 15] })) if (dirs[d] && x >= rx && x < rx + rw && y >= ry && y < ry + rh) { V.menuPage = 0; dirs[d][1](); return; }
+    }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
     if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(0, null, 40); return; }   // the head goes fully down and stays down while the book is open   // the head dips while the book opens   // the book icon

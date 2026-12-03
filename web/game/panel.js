@@ -13,6 +13,8 @@ for (let k = 0; k < P.sizes.length; k++) if (P.sizes[k]) sprites[k] = new Uint8A
 const SUNMOON = [[6, 187, 25, 186], [6, 186, 26, 188], [6, 185, 0, 0], [7, 183, 0, 0], [9, 182, 0, 0], [10, 181, 0, 0], [13, 181, 0, 0], [16, 181, 0, 0], [18, 182, 0, 0], [20, 183, 0, 0], [20, 185, 0, 0], [20, 186, 8, 188], [20, 187, 9, 186], [0, 0, 12, 183], [0, 0, 17, 182], [0, 0, 23, 183]];
 const planSprites = {};
 for (let k = 0; k < (P.plan || []).length; k++) if (P.plan[k]) planSprites[k] = new Uint8Array(await (await fetch(asset(`assets/panel/PALPLAN_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
+const mixr = {};
+for (let k = 0; k < (P.mixr || []).length; k++) if (P.mixr[k]) mixr[k] = new Uint8Array(await (await fetch(asset(`assets/panel/MIXR_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
 const TOP = 16;   // rows above the panel that the ornament may use
 export const PANELDATA = P;
 export const PANEL = { w: 320, h: 48 + TOP, top: TOP };
@@ -57,7 +59,7 @@ export function drawPanel(cv, o) {
   x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // box = colour 242 (measured on the real captures)
   const rows = [];
   for (let i = 0; i < 5; i++) {
-    const ry = y0 + 7 + i * 8, sel = o.sel === i && o.rows[i] != null;
+    const ry = y0 + 7 + i * 8, sel = (o.sel === i || (o.sel == null && o.mark === i)) && o.rows[i] != null;   // mark = the row for the current setting (the Mixer's music mode)
     if (sel) { x.fillStyle = o.left === 9 ? 'rgb(218,124,52)' : rgb(th[10]); x.fillRect(93, ry, 134, 8); }
     if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
     if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, o.left === 9 && !sel && !o.off?.[i] ? 'rgb(218,124,52)' : rgb(sel ? th[2] : o.off?.[i] ? th[6] : th[9]));   // (the book's colour fix darkens the text, so its colour is chosen to come out as the original's)
@@ -165,4 +167,19 @@ export function peelFrame(A, B, c) {
   x.setTransform(0, -1 / K, -K, 0, c, c / K); x.fillStyle = `rgb(${Math.round(pr * .91)},${Math.round(pg * .95)},${Math.min(255, Math.round(pb * 1.13))})`; x.fillRect(0, 0, W, H);
   if (A.dataset?.cover) x.drawImage(A, 0, 0); else { x.globalCompositeOperation = 'darken'; x.drawImage(A, 0, 0); } x.restore();   // the old page's back, mirrored across the fold
   return o;
+}
+
+// The Mixer Panel (seg000 mixer screen; MIXR sprites in the room's panel colours): the big panel (sprite 0, 210x142) at (40, 2) of the picture; on top the three slider handles
+// (sprite 2), the knobs under them (sprites 3-27 by value), and the selected language and subtitle labels (even sprites 28-52; the panel itself already shows all as plain text).
+// Positions found by matching the label sprites inside sprite 0 (exact) and the user's capture (sliders, knobs).
+export const MIXER = { x: 40, y: 2, tracks: [11, 49, 87], top: 28, span: 62,
+  langs: [[28, 29, 39], [34, 35, 46], [30, 31, 53], [32, 33, 60], [36, 37, 67], [38, 39, 74], [40, 41, 81]], subs: [[44, 45, 109], [46, 47, 116], [48, 49, 123]], labelX: 134, test: [43, 119, 52, 11] };
+export function drawMixer(pal, st) {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 152; cv.className = 'pic'; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  const putM = (k, px, py) => { const [w, h] = P.mixr[k], b = mixr[k], im = new ImageData(w, h); for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v - 239] || pal[pal.length - 1]; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; } const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); x.drawImage(t, MIXER.x + px, MIXER.y + py); };
+  putM(0, 0, 0);
+  MIXER.tracks.forEach((tx, i) => { const t = st.vol[i]; putM(2, tx, Math.round(MIXER.top + (1 - t) * MIXER.span)); putM(3 + Math.round((1 - t) * 24), tx + 5, 102); });
+  const [sl, , ly] = MIXER.langs[st.lang]; putM(sl, MIXER.labelX, ly);
+  const [ss, , sy] = MIXER.subs[st.sub]; putM(ss, MIXER.labelX, sy);
+  return cv;
 }

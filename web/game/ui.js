@@ -2,7 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -14,6 +14,14 @@ function playFull(src, sc, { sound = true, onEnd } = {}) {
   const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
   const end = () => { v.pause(); v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
 }
+let mixBg = null;
+/** The picture under the Mixer Panel is the scene it was opened from: copies of its pictures (canvases copied pixel by pixel). */
+function snapScene() {
+  const sc = document.getElementById('scene'); if (!sc) return [];
+  return [...sc.querySelectorAll(':scope > img, :scope > canvas.pic, :scope > canvas.p3c')].map(n => { if (n.tagName === 'IMG') return n.cloneNode(); const c = document.createElement('canvas'); c.width = n.width; c.height = n.height; c.className = n.className; c.getContext('2d').drawImage(n, 0, 0); return c; });
+}
+const MIXDEF = [0.89, 0.79, 0.44];
+const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
 let bookMusic = null;   // the WORMSUIT music under the book's credits
 const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {
@@ -171,7 +179,7 @@ function playSegment(k) {
 }
 function startVoice(w, r) {
   stopVoice(); if (V.mix?.voice === false) return; const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
-  const audio = new Audio(fresh(`assets/voice/${name}.wav`)), pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
+  const audio = new Audio(fresh(`assets/voice/${name}.wav`)); audio.volume = mixVol(0); const pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
   voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
 }
 
@@ -497,7 +505,7 @@ async function render() {
     sc.append(await pageOf(pos));
     if (pos >= n && n) {   // after the last page the game plays CREDITS.HNM with the WORMSUIT music (seg000:b011 -> 09f5)
       requestAnimationFrame(() => playFull('assets/video/CREDITS.mp4', document.getElementById('scene'), { sound: false }));
-      try { bookMusic?.pause(); bookMusic = new Audio('assets/music/WORMSUIT_adlib.flac'); bookMusic.play().catch(() => {}); } catch {}
+      try { bookMusic?.pause(); bookMusic = new Audio('assets/music/WORMSUIT_adlib.flac'); bookMusic.volume = mixVol(1); bookMusic.play().catch(() => {}); } catch {}
     } else { try { bookMusic?.pause(); } catch {} bookMusic = null; }
     const clip = pos >= 0 && pos < n ? clipOf(list[pos]) : -1;
     if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
@@ -510,7 +518,7 @@ async function render() {
       if (to >= n || pos >= n) { V.turning = false; V.pos = to; render(); return; }   // to and from the credits: no peel, the picture changes at once
       const _ = 0, A = sc.querySelector('canvas.pic'), B = await pageOf(to);
       const curls = d > 0 ? [10, 11] : [11, 10];   // the little page flip on the book in the panel comes first, then the sound and the peel (seg000:b1af, b02c)
-      let j = 0; const peel = () => { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.play().catch(() => {}); } catch {}   // the original changes the picture every frame for about 0.7 s (measured on the recordings: 60 fps, ~35 distinct frames)
+      let j = 0; const peel = () => { try { const a = new Audio(fresh('assets/voice/SFX2.wav')); a.volume = mixVol(0); a.play().catch(() => {}); } catch {}   // the original changes the picture every frame for about 0.7 s (measured on the recordings: 60 fps, ~35 distinct frames)
         const T = 700, t0 = performance.now(); const tick = now => { const t = Math.min(1, (now - t0) / T), c = 500 * (d > 0 ? 1 - t : t);
           sc.querySelector('canvas.pic')?.replaceWith(d > 0 ? peelFrame(A, B, c) : peelFrame(B, A, c));
           if (t < 1) requestAnimationFrame(tick); else { V.turning = false; V.pos = to; render(); } }; requestAnimationFrame(tick); };
@@ -519,10 +527,23 @@ async function render() {
     cmds = [...topics.map((t, i) => [COMMAND1[t], () => { V.topic = i; V.pos = 0; render(); }]), [COMMAND1[227].trim(), () => { try { bookMusic?.pause(); } catch {} bookMusic = null; V.kind = V.back || 'outside'; V.topic = 0; V.pos = -1; render(); }]];
     if (n) { cmds.push(['Left', () => turn(-1)]); cmds.push(['Right', () => turn(1)]); }
     info = h('div', { class: 'dim' }, 'The book: click its left or right half (or the arrows) to turn the page.');
-  } else if (V.kind === 'mixer') {   // the Mixer Panel: what you hear and see (voices, subtitles)
-    const mix = V.mix ??= { voice: true, subs: true };
-    sc.append(h('div', { style: 'padding:30px;font-size:16px' }, h('h2', {}, 'Mixer Panel'), h('p', {}, `Voices: ${mix.voice ? 'on' : 'off'}`), h('p', {}, `Subtitles: ${mix.subs ? 'on' : 'off'}`), h('p', { class: 'dim' }, 'Music is not played in the previewer yet.')));
-    cmds = [[`Voices ${mix.voice ? 'off' : 'on'}`, () => { mix.voice = !mix.voice; if (!mix.voice) stopVoice(); persist(); render(); }], [`Subtitles ${mix.subs ? 'off' : 'on'}`, () => { mix.subs = !mix.subs; persist(); render(); }], ['Done', () => { V.kind = V.back || 'outside'; render(); }]];
+  } else if (V.kind === 'mixer') {   // the Mixer Panel: the scene behind, the panel over it, sliders / languages / subtitles to click, the music menu below
+    sc.className = 'room'; const mix = V.mix ??= { voice: true, subs: true }; mix.vol ??= MIXDEF.slice(); mix.lang ??= 0; mix.sub ??= mix.subs === false ? 2 : 0; mix.music ??= 1;
+    for (const n of mixBg ?? []) sc.append(n);
+    const draw = () => drawMixer(panelPal(), mix); let cur = draw(); sc.append(cur);
+    const pt = e => { const r = sc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 320 - MIXER.x, (e.clientY - r.top) / r.height * 152 - MIXER.y]; };
+    const refresh = () => { const n = draw(); cur.replaceWith(n); cur = n; };
+    let drag = -1; const setVol = (i, y) => { mix.vol[i] = Math.max(0, Math.min(1, 1 - (y - 2.5 - MIXER.top) / MIXER.span)); if (i === 0) { mix.voice = mix.vol[0] > 0.02; if (!mix.voice) stopVoice(); } if (i === 1 && bookMusic) bookMusic.volume = mix.vol[1]; refresh(); };
+    const hot = h('div', { style: 'position:absolute;inset:0;z-index:4;cursor:default' });
+    hot.addEventListener('mousedown', e => { const [x, y] = pt(e);
+      MIXER.tracks.forEach((tx, i) => { if (x >= tx - 4 && x < tx + 26 && y >= 22 && y < 100) { drag = i; setVol(i, y); } });
+      if (x >= MIXER.labelX && x < MIXER.labelX + 65) { MIXER.langs.forEach(([, , ly], i) => { if (y >= ly && y < ly + 7) { mix.lang = i; persist(); refresh(); } }); MIXER.subs.forEach(([, , sy], i) => { if (y >= sy && y < sy + 7) { mix.sub = i; mix.subs = i !== 2; persist(); refresh(); } }); }
+      const [tx0, ty0, tw, th] = MIXER.test; if (x >= tx0 && x < tx0 + tw && y >= ty0 && y < ty0 + th) { try { const a = new Audio(fresh('assets/voice/PA001I.wav')); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} } });
+    window.onmousemove = e => { if (drag >= 0) setVol(drag, pt(e)[1]); }; window.onmouseup = () => { if (drag >= 0) { drag = -1; persist(); } };
+    sc.append(hot);
+    const music = [[COMMAND1[269], 0], [COMMAND1[266], 1], [COMMAND1[265], 2]];
+    cmds = [...music.map(([t, m]) => [t, () => { mix.music = m; persist(); render(); }]), [COMMAND1[186], () => { persist(); V.msg = 'Saved. Close this tab to leave the game.'; render(); }], [COMMAND1[160], () => { window.onmousemove = window.onmouseup = null; V.kind = V.back || 'outside'; render(); }]];
+    info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language or a subtitle option. The previewer has only the American text; music is not played here yet.');
   } else if (V.kind === 'map') { sc.className = ''; return renderMap(sc); }
   else if (V.kind === 'flight') { sc.className = ''; return renderMap(sc, true); }
   else if (V.kind === 'globe') {
@@ -561,8 +582,8 @@ const isNight = () => g.hour >= 10 || g.hour === 0;
 // of the time-of-day palette.
 const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: 'COMM', 6: 'COMM', 7: 'COMM', 8: 'EQUI', 9: 'EQUI', 10: 'BALCON', 11: 'BALCON', 12: 'CORR', 13: 'CORR', 14: 'POR' };   // (14, the greenhouse, has no capture: brown-gold like the rest of the palace)
 function panelPal() {
-  let sheet = null;
-  if (V.kind === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
+  let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
+  if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
   if (V.kind === 'book') sheet = 'BOOK';   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
@@ -594,7 +615,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book') items.push({ label: COMMAND1[157], fn: () => { V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -604,7 +625,7 @@ function origPanel(cmds0) {
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : ''), width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, dot: V.kind === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? V.mix?.music : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : 0, exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the list is drawn again row by row (the original redraws its command box)
   const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
   const full = rows.slice(), paint0 = paint;

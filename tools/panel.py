@@ -28,6 +28,12 @@ def main(raw, out):
         if sp is None: plan.append(None); continue
         w, h, po, px, mask = sp
         open(os.path.join(od, 'PALPLAN_%03d.bin' % k), 'wb').write(bytes(p if (mask is None and p) or (mask is not None and m) else 0 for p, m in zip(px, mask if mask is not None else px))); plan.append([w, h])
+    # the Mixer Panel sheet (MIXR): same panel colours (240-255 of the room's palette)
+    md = hsq.decompress(open(os.path.join(raw, 'MIXR.HSQ'), 'rb').read()); mp, mstart = img.parse_palette(md); mixr = []
+    for k, sp in enumerate(img.parse_sheet(md, mstart)):
+        if sp is None: mixr.append(None); continue
+        w, h, po, px, mask = sp
+        open(os.path.join(od, 'MIXR_%03d.bin' % k), 'wb').write(bytes(p if (mask is None and p) or (mask is not None and m) else 0 for p, m in zip(px, mask if mask is not None else px))); mixr.append([w, h])
     themes = {}
     # every sheet that defines the panel colours (240-254) is a candidate: the game takes them from the room's own sheet
     allsheets = {}
@@ -37,14 +43,14 @@ def main(raw, out):
             sd = hsq.decompress(open(os.path.join(raw, fn), 'rb').read()); sp, _ = img.parse_palette(sd)
         except Exception: continue
         df = getattr(sp, 'defined', set()) if sp else set()
-        if sp and all(i in df for i in range(241, 254)): allsheets[fn[:-4]] = [list(sp[i]) if i in df else [0, 0, 0] for i in range(239, 255)]
+        if sp and all(i in df for i in range(241, 254)): allsheets[fn[:-4]] = [list(sp[i]) if i in df else ([0, 0, 0] if i < 255 else list(sp[254])) for i in range(239, 256)]
     for name, sheet in THEMES.items():
         s = hsq.decompress(open(os.path.join(raw, sheet + '.HSQ'), 'rb').read()); p, _ = img.parse_palette(s)
         df = getattr(p, 'defined', set())
-        themes[name] = [list(p[i]) if i in df else [0, 0, 0] for i in range(239, 255)]
+        themes[name] = [list(p[i]) if i in df else ([0, 0, 0] if i < 255 else list(p[254]) if 254 in df else [0, 0, 0]) for i in range(239, 256)]
     s = hsq.decompress(open(os.path.join(raw, 'PERS.HSQ'), 'rb').read()); p, _ = img.parse_palette(s); df = getattr(p, 'defined', set())
     pers = [list(p[i]) if i in df else [0, 0, 0] for i in range(256)]   # the character palette: the companion portraits use 223-233
-    json.dump({'sizes': sizes, 'plan': plan, 'themes': themes, 'sheets': allsheets, 'pers': pers}, open(os.path.join(od, 'panel.json'), 'w'), separators=(',', ':'))
+    json.dump({'sizes': sizes, 'plan': plan, 'mixr': mixr, 'themes': themes, 'sheets': allsheets, 'pers': pers}, open(os.path.join(od, 'panel.json'), 'w'), separators=(',', ':'))
     fd = os.path.join(out, 'font'); os.makedirs(fd, exist_ok=True)
     for f in ('DNCHAR.BIN', 'DNCHAR2.BIN'):
         open(os.path.join(fd, f), 'wb').write(open(os.path.join(raw, f), 'rb').read())

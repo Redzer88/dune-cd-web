@@ -625,6 +625,8 @@ const FRESK_PAL = (() => { const P = []; [[36, [222, 12, 0], [242, 52, 8], [230,
 // the Globe screen's tone: fitted per channel on the real capture (cell averages, the planet left out) against our background and side panels
 const GLOBE_TONE = [[.882, .6], [.882, -1.5], [.99, -2]], globeTone = c => c.map((v, k) => Math.max(0, Math.min(255, Math.round(v * GLOBE_TONE[k][0] + GLOBE_TONE[k][1]))));
 function toneCanvas(x) { const im = x.getImageData(0, 0, 320, 152), d = im.data; for (let i = 0; i < d.length; i += 4) { const c = globeTone([d[i], d[i + 1], d[i + 2]]); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } x.putImageData(im, 0, 0); }
+// the planet's tone: per channel, fitted on the quantiles of the real Globe screen's planet (five captured frames) against ours (ours was too gold: too little green and blue)
+const PLANET_TONE = [[1.30, -60.4], [1.124, 11.3], [1.20, 32]];
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
 let globeTimer = null, globePix = null, globePixTilt = null;
 const s8 = b => b > 127 ? b - 256 : b;
@@ -658,8 +660,9 @@ function drawSphere(x, gl) {
   // in the results screen ([dd02] set) the land is coloured by who holds it: flags 0 the terrain (16 + height), 0x10/0x20 the Atreides reds (32 + height), 0x30 the Harkonnen blues (48 + height)
   const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b, mi) => { const v = b & 15, o = ((py - 25) * 128 + (px - 96)) * 4;
     let c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))];
-    if (gl.results) { const f = g.mapFlag(mi) ?? (M[mi] & 0x30); if (f) c = FRESK_PAL[(f === 0x30 ? 48 : 32) + Math.max(4, v)]; }
-    d[o] = c[0] * .88; d[o + 1] = c[1] * .8; d[o + 2] = c[2] * .74; d[o + 3] = 255; };
+    let held = false; if (gl.results) { const f = g.mapFlag(mi) ?? (M[mi] & 0x30); if (f) { c = FRESK_PAL[(f === 0x30 ? 48 : 32) + Math.max(4, v)]; held = true; } }
+    const r = c[0] * .88, gg = c[1] * .8, bb = c[2] * .74, T = PLANET_TONE;
+    if (held) { d[o] = r; d[o + 1] = gg; d[o + 2] = bb; } else { d[o] = T[0][0] * r + T[0][1]; d[o + 1] = T[1][0] * gg + T[1][1]; d[o + 2] = T[2][0] * bb + T[2][1]; } d[o + 3] = 255; };
   // the player's place (map row and column, as map_func reads them) for the blue arrow
   const s = here(), py = s.y, pw = T.getUint16(Math.min(98, Math.abs(py)) * 8 + 2), pcol = Math.round(2 * pw * ((g.st[s.o + 2] | g.st[s.o + 3] << 8) / 65536)) % (2 * pw);
   let best = null;

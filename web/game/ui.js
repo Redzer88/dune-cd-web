@@ -482,11 +482,17 @@ function origPanel(cmds) {
   const dirs = {}, rest = [];
   for (const c of cmds) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else rest.push(c); }
   const per = rest.length > 5 ? 4 : 5, pages = Math.ceil(rest.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
-  const shown = rest.slice(pg * per, pg * per + per), rows = shown.map(c => c[0]);
+  // what you say in a conversation is shown in quotation marks, without the person's name (as in the original)
+  const lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
+  const shown = rest.slice(pg * per, pg * per + per), rows = shown.map(c => lab(c[0]));
   if (rest.length > 5) rows.push('Others...');
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel', width: PANEL.w, height: PANEL.h });
   let sel = null, rects = [];
   const paint = () => { rects = drawPanel(cv, { theme, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: g.hour < 6 || g.hour >= 20, icons: pics, bust: 0, crt, exits: Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  // when the options change the list is drawn again row by row (the original redraws its command box)
+  const key = rows.join('|'); let shownRows = V.panelKey === key ? rows.length : 0; V.panelKey = key;
+  const full = rows.slice(), paint0 = paint;
+  if (shownRows < rows.length) { rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); const t = setInterval(() => { shownRows++; rows.splice(0, rows.length, ...full.map((r, i) => i < shownRows ? r : null)); if (cv.isConnected) paint0(); if (shownRows >= full.length || !cv.isConnected) clearInterval(t); }, 70); }
   paint();
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
   cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });

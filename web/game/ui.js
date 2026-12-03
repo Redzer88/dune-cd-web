@@ -493,7 +493,7 @@ function infoSietch(s) {
 // The panel's 15 colours (240-254) come from the room's own sprite sheet (checked against 27 real captures: error 5-11 of 255): the palace room's
 // sheet (POR, PROUGE, COMM, EQUI, CORR, SERRE), SIET1 in the caves, BUNK in fortress rooms; outdoors (and in the balcony) they are entries 224-238
 // of the time-of-day palette.
-const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: 'COMM', 6: 'COMM', 7: 'COMM', 8: 'EQUI', 9: 'EQUI', 10: 'BALCON', 11: 'BALCON', 12: 'CORR', 13: 'CORR', 14: 'SERRE' };
+const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: 'COMM', 6: 'COMM', 7: 'COMM', 8: 'EQUI', 9: 'EQUI', 10: 'BALCON', 11: 'BALCON', 12: 'CORR', 13: 'CORR', 14: 'POR' };   // (14, the greenhouse, has no capture: brown-gold like the rest of the palace)
 function panelPal() {
   let sheet = null;
   if (V.kind === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
@@ -542,7 +542,7 @@ function origPanel(cmds0) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
-    for (const [d, [ax, ay]] of Object.entries({ up: [264, 8], right: [283, 18], down: [264, 29], left: [243, 18] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
+    for (const [d, [ax, ay]] of Object.entries({ up: [269, 10], right: [283, 20], down: [269, 29], left: [254, 20] })) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     const bx = [34, 59]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 29 && y < 44) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });
   return cv;

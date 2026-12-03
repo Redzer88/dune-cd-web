@@ -32,8 +32,11 @@ export function drawPanel(cv, o) {
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;
   const th = o.pal || P.themes[o.theme] || P.themes.map, y0 = TOP;
   put(x, 1, 92, y0, th, 239, o.idx); put(x, 2, 136, y0, th, 239, o.idx); put(x, 0, 0, y0, th, 239, o.idx); put(x, 3, 228, y0, th, 239, o.idx);
-  put(x, 15, 126, y0 - 4, th);
-  put(x, 16 + (o.bust ?? 0), 150, y0 - 15, th);                                                       // the head-and-shoulders ornament (seg000:1797)
+  const L = Object.assign({ s14: [92, 1], s15: [126, -3], head: [150, -14], s27: null }, o.layout);   // positions found by matching five captures with the same panel over different scenery (error 96 -> 24)
+  if (L.s14) put(x, 14, L.s14[0], y0 + L.s14[1], th);
+  if (L.s27) put(x, 27, L.s27[0], y0 + L.s27[1], th);
+  if (L.s15) put(x, 15, L.s15[0], y0 + L.s15[1], th);
+  put(x, 16 + (o.bust ?? 10), L.head[0], y0 + L.head[1], th);                                                       // the head-and-shoulders ornament (seg000:1797)
   // the menu: five rows of eight pixels in the dark box
   x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // box = colour 242 (measured on the real captures)
   const rows = [];
@@ -49,10 +52,10 @@ export function drawPanel(cv, o) {
   // the dial and the day
   const d = String(o.day ?? ''); text(x, d, 5 + 15 - Math.floor(width(d) / 2), y0 + 37, rgb(th[15]));
   // the compass: window with the four arrows
-  if (o.dot) put(x, 33, 249, y0 + 9, th); else put(x, 34, 249, y0 + 14, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
-  if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(268, y0 + 23, 3, 3); }                                    // where you are
+  if (o.dot) put(x, 33, 254, y0 + 10, th); else put(x, 34, 254, y0 + 15, th);                          // the compass window's ring: solid with a red dot in rooms, dotted outdoors
+  if (o.dot) { x.fillStyle = 'rgb(200,10,10)'; x.fillRect(273, y0 + 24, 3, 3); }                                    // where you are
   if (!o.night) put(x, 74, 9, y0 + 27, th);                                                          // the sun in the dial (the moon phases are not drawn yet)
-  [[29, 264, 8, 'up'], [30, 283, 18, 'right'], [31, 264, 29, 'down'], [32, 243, 18, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
+  [[29, 269, 10, 'up'], [30, 283, 20, 'right'], [31, 269, 29, 'down'], [32, 254, 20, 'left']].forEach(([k, ax, ay, dir]) => { if (o.exits?.[dir]) put(x, k, ax, y0 + ay, th); });   // open ways light up
   cv.width = PANEL.w; cv.height = PANEL.h;
   const dx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); dx.clearRect(0, 0, PANEL.w, PANEL.h); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   return rows;

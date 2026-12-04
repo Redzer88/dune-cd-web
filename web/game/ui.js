@@ -490,7 +490,7 @@ const fmt = n => n.toLocaleString('en');
 function flyTo(s) {
   const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one
-  const move = () => {};   // a flight changes no stock: the take-off / landing changes (seg000:4789 / 4fdc) run only when [11C9] & 3 = 1, and the cockpit sets [11C9] = 4 (42fa)
+  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land (they run when [11C9] & 3 = 1: the cockpit sets 4 (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2))
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
   if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
@@ -512,7 +512,7 @@ async function drawParked(octx, s, takeoff) {
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
   if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
   else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
-  const others = s.inv.ornithopters - 1;   // the one taking off is one of the place's own (a flight leaves the stock as it is)
+  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;   // during take-off the stock has already lost the one leaving (4789 runs before the animation is redrawn from it)
   for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
 }
 // take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F

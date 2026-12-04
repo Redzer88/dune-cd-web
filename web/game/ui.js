@@ -162,7 +162,8 @@ async function start(name) {
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
   if (st[4] > 1 && g.sietch(V.k).area === st[5]) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
   V.msg = name === 'DUNE37S0.SAV' ? 'A new game begins: day 1, in the palace.' : 'A new game is loaded from ' + name + '.';
-  g.extra.gurneyAt = null; render();
+  g.extra.gurneyAt = null; V.mp = null; V.mapFrom = null; V.takeoff = null; V.bust = 10; V.desert = false; V.mode = null; V.overlay = false; V.conv = null; V.orniTot = null;
+  persist(); render();
 }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
@@ -488,16 +489,21 @@ const fmt = n => n.toLocaleString('en');
 
 // Flying: the ornithopter you take stays where you land (the real game shows one parked at the village you flew to), so one moves from the
 // stock where you took off to the stock where you land
+// the ornithopter ledger: the total over all places only changes by a flight moving one; anything else is reported (and logged) with the last events
+const orniTotal = () => g.sietches.reduce((a, q) => a + g.st[q.o + 21], 0);
+function orniCheck() { if (!g) return; const n = orniTotal(); if (V.orniTot != null && n !== V.orniTot) { const msg = `ornithopter count changed ${V.orniTot} -> ${n} outside a flight; last events: ${g.log.slice(-3).join(' / ')}`; g.say(msg); console.warn(msg); } V.orniTot = n; }
 function flyTo(s) {
   const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one
-  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land (they run when [11C9] & 3 = 1: the cockpit sets 4 (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2))
+  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; g.say(`ornithopter: ${from.name} ${g.st[from.o + 21] + 1} -> ${g.st[from.o + 21]}, ${s.name} ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.orniTot = orniTotal(); };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land (they run when [11C9] & 3 = 1: the cockpit sets 4 (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2))
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
-  // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
-  if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
+  // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked); this
+  // happens on every ornithopter flight, whether the head is up or already down
+  if (origUI && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
     const frames = prepTakeOff(from, Math.max(0, g.st[from.o + 21] - 1));   // built while the head drops
-    animateBust(0, async () => { const f = await frames; move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }, false, f); }); }
-  else { move(); gotoSietch(s.k, hrs); render(); }
+    const fly = async () => { const f = await frames; move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }, false, f); };
+    if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
+  else { if (orni) playSfx(6); move(); gotoSietch(s.k, hrs); render(); }
 }
 // draw_orni (seg000:3aa9) for frame counter c ([4731]): body 0, joint 1 (+6,+30), legs 2 + min(max(c-15,0),5) (+4,+50), wings 8 + min(c,14)
 // (-81,-3); c = 0 is the parked ornithopter (sheet ORNY), c > 0 a take-off or landing frame (sheet ORNYTK, which holds all the legs and wings)
@@ -539,7 +545,7 @@ function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; set
 
 // ---------- rendering ----------
 async function render() {
-  if (!g) return;
+  if (!g) return; orniCheck();
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv) stopVoice();
@@ -948,7 +954,7 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { muted = !muted; try { localStorage.setItem('dune.mute', muted ? '1' : '0'); } catch {} if (musicAudio) musicAudio.volume = musicVol(); if (muted) stopVoice(); render(); }, title: 'Mute all sound (the page\'s own switch; the Mixer Panel keeps its settings)' }, muted ? 'Sound: off' : 'Sound: on'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; start('DUNE37S0.SAV'); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;

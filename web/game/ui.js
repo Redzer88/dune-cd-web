@@ -971,7 +971,7 @@ async function dIcon(x, k, cx, cy, recruited) {
   const pal = k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
-let MAP2TEX = null, densGid = null, introTimer = 0;
+let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0;
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
@@ -1020,6 +1020,11 @@ async function renderMap(sc, flight = false) {
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawGround(x, mp.sx, mp.sy, B);
   const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
+  // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
+  const anims = [];
+  const animSprite = async (frames, px, py) => { const ims = await Promise.all(frames.map(k => onmap(k))), w = Math.max(...ims.map(i => i.width)), hh = Math.max(...ims.map(i => i.height));
+    const bx = Math.max(0, Math.round(px - w / 2) - 1), by = Math.max(0, Math.round(py - hh / 2) - 1), bw = Math.min(320 - bx, w + 2), bh = Math.min(152 - by, hh + 2); if (bw <= 0 || bh <= 0) return;
+    const bg = x.getImageData(bx, by, bw, bh), im = ims[Math.floor(Date.now() / 250) % ims.length]; x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); anims.push({ ims, px, py, bg, bx, by }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
@@ -1028,7 +1033,7 @@ async function renderMap(sc, flight = false) {
     // hold (a fort: its rooms are the fortress set, area above 0x21) the small blue tower with their red troops beside it, any other discovered sietch the grey dome
     const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : s.discovered ? 122 : 127;
     await sprite(icon, px, py); if (icon === 125 && hk.length) await sprite(27, px + 1, py + 15);
-    for (const [n, t] of trs.slice(0, 3).entries()) await sprite(troopSprite(t), px - 8 + n * 8, py + 11);
+    for (const [n, t] of trs.slice(0, 3).entries()) await animSprite(troopFrames(t), px - 8 + n * 8, py + 11);
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
   // troops on the move (the only Fremen seen walking): a figure on the line from the sietch they left to the one they are going to, by the days travelled
@@ -1036,7 +1041,7 @@ async function renderMap(sc, flight = false) {
     const need = Math.max(1, Math.ceil(g.travelHours(q.at, q.dest) * 3 / 16)), f = Math.min(1, (g.extra.prospectDays[q.i] ?? 0) / need);
     const wx = q.at.x + (q.dest.x - q.at.x) * f, wy = q.at.y + (q.dest.y - q.at.y) * f, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
     const ddx = (q.dest.x - q.at.x) * MAPX, ddy = (q.dest.y - q.at.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
-    await sprite(troopSprite(q, dir), px, py);
+    await animSprite(troopFrames(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
@@ -1164,13 +1169,16 @@ async function renderMap(sc, flight = false) {
       const zone = h('div', { title: '', style: `position:absolute;z-index:5;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
         onmousemove: ev => { const r = zone.getBoundingClientRect(), wx = Math.floor((ev.clientX - r.left) / r.width * 160), wy = Math.floor((ev.clientY - r.top) / r.height * 89), id = densGid?.[wy * 160 + wx], q = id && !mp.occ ? S.find(t => g.st[t.o + 16] === id && t.discovered && t.prospected) : null;
           if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; } });
-      hot.append(zone, hlStep);   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
+      hot.append(zone, hlStep);
+      hot.append(h('div', { title: 'Close', style: `position:absolute;z-index:8;left:${75 / 3.2}%;top:${15 / 1.52}%;width:${11 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('hand')}`, onclick: ev => { ev.stopPropagation(); V.overlay = false; mp.dens = null; render(); } }));   // the X at the window's top left closes it   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
       strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -44) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 44) strip('down', 75, 123, 170, 16, 0, 20); }
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
+  if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
+    const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const im = a.ims[k % a.ims.length]; x.drawImage(im, Math.round(a.px - im.width / 2), Math.round(a.py - im.height / 2)); } }, 250); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

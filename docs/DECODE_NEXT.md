@@ -19,3 +19,10 @@
 
 ## Suggested order
 (1) decode the troop record and occupation bits from the saves I now have (S1 day 15, S2 day 29, backups of days 17/19/23/27), (2) the spice-field table behind the density map, (3) the daily update routine in DNCDPRG.lst, (4) combat once I have a battle capture.
+
+## Dune Map and spice density window (decoded Dec 2026)
+- Window: seg000:5406-5575 opens it (frame ONMAP 141 at (75,15), interior (80,22) 160x89). It loads MAP2 (resource 0x3a, the field-region map, one field id per byte) and draws it with map_draw_zoomed_globe -> b714 / b7d2: one pixel per byte, one table row per screen row, centred on [197c] (x word) / [197e] (row), the row clamped so the window reaches row 88 each way; short rows near a pole are centred (the dashed arc).
+- Colours: seg000:57e5 builds a 256-byte table, default 0x70 (undiscovered); per sietch (not hidden) at its field id (+0x10): 0x75 discovered, 0x50 + density>>4 prospected. Mode [4722] (click the label, 5970) is TROOP OCCUPATION: 583f / callback 5728 count troops at each field by job (spice 0-3 except 2, army 4-7, ecology 8+) and pick a colour per combination (table 588b).
+- Icons: 5dce/5e42 choose the icon by the sietch area byte (+8): ICONES 0x3a + (area <0x20 sietch, 0x20 palace, <0x28 village, <0x30 fort, else Harkonnen palace); on the main map the same choice starts at ONMAP 0x7a.
+- Main map extras found, not yet ported: 633b scans map bytes with flag 0x10 and draws the vegetation sprites ONMAP 0x78/0x79 every 4 pixels (the green of ecology); 6314 draws ICONES 0x4c at the player's position; 62f2 draws 0x36 for a troop being followed.
+- Troop figures: 6770-68ae (tables DS:16b6, 179c, 18bf) - now animated in the web map (one frame per quarter second).

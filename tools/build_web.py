@@ -170,6 +170,20 @@ def build_sky(src, out):
         # (tools/orni_patch.json: sprite index -> [pixel index, palette index]; 228 pixels in the body, seating and wing)
         for i, ci in ORNI_PATCH.get(str(k), []): data[i] = ci
         open(os.path.join(odir, "ORNY_%03d.bin" % k), "wb").write(fill_pinholes(data, w, h) if ORNY_FILL else bytes(data))
+    # the take-off / landing frames (ORNYTK, seg000:4821) are palette-less too: sky/ORNYTK_<k>.bin
+    d = open(os.path.join(src, "unpacked", "ORNYTK.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    for k, sp in enumerate(img.parse_sheet(d, start) or []):
+        if sp is None: continue
+        w, h, po, px, mask = sp
+        open(os.path.join(odir, "ORNYTK_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
+    # the sky bands draw_sky tiles (seg000:38b4): SKY sprites 0-3 (40x20, 40x20, 40x20, 40x18), each 8 times across at y 0, 20, 40, 60:
+    # sky/SKY_<k>.bin (the rest of the resource are larger bands and palettes, not used here)
+    d = open(os.path.join(src, "unpacked", "SKY.unp"), "rb").read()
+    offs = [struct.unpack_from("<H", d, 2 + 2 * i)[0] for i in range(5)]
+    for k in range(4):
+        w, h, po, px, mask = img._sprite(d, 2 + offs[k], 2 + offs[k + 1])
+        open(os.path.join(odir, "SKY_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
     return "sky/sky.json"
 
 

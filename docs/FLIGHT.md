@@ -1,0 +1,51 @@
+# Ornithopter: cockpit, take-off, flight, landing
+
+Decoded from the game's code (listing `seg000:xxxx`) and checked against the user's recording of real flights (2026-12-04, 93 s: a targeted flight
+Carthag-Tuek -> Carthag-Timin, then a directional flight into the open desert).
+
+## Resource numbers
+
+`open_resource_by_index` (seg000:c13e) / `open_resource_by_index_si_into_esdi` (f0b9) take an index into the pointer table at DS:31FF
+(each entry: a size word, then the file name). The flight's resources:
+
+| index | file | use |
+|---|---|---|
+| 0x24 | ORNYPAN | cockpit frame and instruments |
+| 0x28 / 0x29 | SKY / SKYDN | sky palettes |
+| 0x2a | ORNYTK | take-off / landing frames of the ornithopter |
+| 0x33 | ORNY | parked ornithopter (draw_orni, 3aa9) |
+| 0x34 | ORNYCAB | (opened at 1898, 36ae, 3763, 5a28 ... not the cockpit) |
+| 0x42-0x54 | DN20-DN38 | flight landscapes (first opened at 55d5) |
+| 0x63-0x68 | MNT1-4.LOP, SIET.LOP, PALACE.LOP | approach loops |
+
+Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's history / `tools`).
+
+## Cockpit (seg000:42e9)
+
+- The "Take an ornithopter" screen is the Dune Map's own code with `[473E]` = 1 and `[11C9]` = 4 (the Dune Map: `[11C9]` = 8 at 42b5).
+  The same `map_draw_zoomed_globe` draws the map; only the frame differs.
+- Background (`439f` -> `43cc`): the sky (`draw_sky`, unless `[2B]`), then ORNYPAN icon list DS:14B4:
+  sprite 0 at (0,19) the cockpit, sprite 1 at (10,43) the instruments' lights.
+- Over the map each redraw (4358, 4386): ORNYPAN list DS:14C0: sprite 2 (the green grid) at (79,45).
+- The map is clipped to the rectangle at DS:149C, copied to `[46E3]`: (81,45)-(241,134).
+- Icon lists are (sprite, x, y) word triples ending with FFFF (`draw_icons_list_at_si`, c21b).
+
+## Take-off and landing of the parked ornithopter (seg000:47ce, 4821)
+
+- One routine for both: frame counter `[4731]` steps every 0x14 ticks (`wait_processing_frame_tasks_interruptable`).
+  Take-off: counter 1 -> 0x21, step +1, sound 6. Landing (48e5): from 0x1F, step -1, sound 7.
+- Each step redraws the scene and draws the ornithopter from ORNYTK at `get_orni_position`; past frame 0x0E it also moves:
+  n = counter - 0x0E, x -= 5n (take-off; +5n when landing), y -= n^2 / 2. Other parked ornithopters (`[46FF]`) stay drawn.
+- At frame 0x0D (take-off) and 0x1A the sound driver is called (`call_pcm_audio_vtable_func_5`).
+
+## Arriving at a place (seg000:488a)
+
+- `calc_SAL_index` of the place: below 8 an approach video plays (HNM, until frame 0x3C for index 6 else 0x16, then to the end);
+  index 9: `c8fb`; otherwise the landing animation above.
+- Story: arriving from a flight at phase < 0x50 ... (4795: `set_game_phase 0x50` path, to be read).
+
+## Still to decode
+
+- The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",
+  directional flight's arrows and "Back to starting point".
+- The approach videos per place type (MNT1-4, SIET, PALACE, FORT .HNM) and which place gets which.

@@ -139,7 +139,7 @@ function palaceTable() {
 }
 const canEnter = s => { const nb = (areaOf(s)?.rooms[0]?.neighbours.up ?? 0) & 0x7f; return s.k === 0 || (nb >= 1 && nb < 100); };
 const ROOMS = await (await fetch('assets/text/room_table.json')).json();
-const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites;
+const PERS = M.images.find(s => s.name === 'PERS').sprites, ORNY = M.images.find(s => s.name === 'ORNY').sprites, ORNYTK = M.images.find(s => s.name === 'ORNYTK').sprites;
 const SCALE = [0x100, 0x120, 0x140, 0x160, 0x180, 0x1C0, 0x200, 0x280];
 const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gurney Halleck', 'Stilgar', 'Kynes', 'Chani', 'Harah', 'Baron Harkonnen', 'Feyd-Rautha', 'Emperor', 'Harkonnen', 'Smuggler'];
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
@@ -488,12 +488,38 @@ const fmt = n => n.toLocaleString('en');
 // Flying: the ornithopter you take stays where you land (the real game shows one parked at the village you flew to), so one moves from the
 // stock where you took off to the stock where you land
 function flyTo(s) {
-  const from = here(), hrs = g.travelHours(from, s);
-  if (from.k !== s.k && V.mode !== 'worm') { if (from.inv.ornithopters > 0) g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; }   // the orni you flew always lands with you, even when none was recorded where you took off
+  const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
+  // the orni you flew always lands with you, even when none was recorded where you took off; it leaves the stock as it takes off
+  const move = () => { if (orni) { if (from.inv.ornithopters > 0) g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
-  // as in the real game the head-and-shoulders figure stays up while you choose, then drops as the ornithopter takes off (recording of the flight)
-  if (origUI && (V.bust ?? 10) > 0) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.msg = ''; render(); animateBust(0, () => { gotoSietch(s.k, hrs); render(); }); }
-  else { gotoSietch(s.k, hrs); render(); }
+  // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
+  if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
+    animateBust(0, () => { move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }); }); }
+  else { move(); gotoSietch(s.k, hrs); render(); }
+}
+// draw_orni (seg000:3aa9) for frame counter c ([4731]): body 0, joint 1 (+6,+30), legs 2 + min(max(c-15,0),5) (+4,+50), wings 8 + min(c,14)
+// (-81,-3); c = 0 is the parked ornithopter (sheet ORNY), c > 0 a take-off or landing frame (sheet ORNYTK, which holds all the legs and wings)
+async function drawOrni(octx, x, y, c) {
+  const sheet = c ? 'ORNYTK' : 'ORNY', S = c ? ORNYTK : ORNY;
+  for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2 + Math.min(Math.max(c - 15, 0), 5), 4, 50], [8 + Math.min(c, 14), -81, -3]]) { const o = S[i];   // no palette: the scene's time-of-day palette
+    octx.drawImage(await spriteCanvas(sheet + '_' + String(i).padStart(3, '0'), o.w, o.h), x + dx, y + dy); }
+}
+// the parked ornithopters (get_orni_position 3a95: (149,57), (202,73) for areas 0x20+; each next one +70,+10). takeoff = null: all parked;
+// a counter c: the one taking off or landing is drawn at the first place with frame c, moved once past frame 14 (seg000:4840: n = c - 14,
+// x - 5n, y - n*n/2), and the others ([46FF], those still here) parked after it
+async function drawParked(octx, s, takeoff) {
+  octx.clearRect(0, 0, 320, 152);
+  let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
+  if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
+  else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
+  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;
+  for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
+}
+// take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F
+async function takeOff(s, done, landing = false) {
+  const steps = landing ? Array.from({ length: 0x1f }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i + 1);
+  for (const c of steps) { V.takeoff = c; const cv = V.orniCanvas; if (cv?.isConnected) await drawParked(cv.getContext('2d'), s, c); await new Promise(r => setTimeout(r, 100)); }
+  V.takeoff = null; done();
 }
 function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
@@ -517,14 +543,11 @@ async function render() {
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
     if (cuW) zoomBack(sc, '78% 40%');
     if (at && !cuW) {
-      let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
-      const orn = h('canvas', { class: 'pic', width: 320, height: 152 }), octx = orn.getContext('2d');
-      for (let n = 0; n < Math.min(s.inv.ornithopters, 4); n++, x += 70, y += 10)
-        for (const [i, dx, dy] of [[0, 0, 0], [1, 6, 30], [2, 4, 50], [8, -81, -3]]) { const o = ORNY[i];   // the sheet has no palette: drawn with the scene's time-of-day palette like the landscape
-          octx.drawImage(await spriteCanvas('ORNY_' + String(i).padStart(3, '0'), o.w, o.h), x + dx, y + dy); }
-      sc.append(orn);
+      const orn = h('canvas', { class: 'pic', width: 320, height: 152 });
+      await drawParked(orn.getContext('2d'), s, V.takeoff ?? null);
+      V.orniCanvas = orn; sc.append(orn);
     }
     if (cuW) sc.append(await headCanvas(cuW));
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)

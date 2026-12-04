@@ -1049,7 +1049,8 @@ function drawGround(x, sx, sy, B) {
   x.putImageData(im, 0, 0);
 }
 const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
-function boxAt(x, X, Y, W, H, fill, edge) { x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
+let BOXES = [];   // the boxes drawn on the map this time: the emblem's layer leaves them clear, so a box is always in front
+function boxAt(x, X, Y, W, H, fill, edge) { BOXES.push([X, Y, W, H]); x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, krys: 116, bulbs: 118, atomics: 119 };
 const EQIDX = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 };
@@ -1130,6 +1131,7 @@ function cockpitTitle(sc, hot, ck, icons, pick) {
 }
 const TITLE_RED = 'rgb(220,90,70)';
 async function renderMap(sc, flight = false) {
+  BOXES = [];
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
@@ -1198,7 +1200,7 @@ async function renderMap(sc, flight = false) {
     for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy + 1 < ih && gid[i + iw] && gid[i + iw] !== id) || (wx + 1 < iw && gid[i + 1] && gid[i + 1] !== id); if (!edge) continue;
       const o = i * 4; img.data[o] = GREY70[0]; img.data[o + 1] = GREY70[1]; img.data[o + 2] = GREY70[2]; }
     x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
-    const fr = await onmap(141); x.drawImage(fr, WX, WY);
+    const fr = await onmap(141); x.drawImage(fr, WX, WY); BOXES.push([WX, WY, fr.width, fr.height]);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
     for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
       densIcons.push({ s, px, py }); await dIcon(x, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
@@ -1312,7 +1314,7 @@ async function renderMap(sc, flight = false) {
       blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else { sc.append(cv);
     // the Dune Map: the same blinking emblem over the place you are (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), px = Math.round(X(me.x)), py = Math.round(Y(me.y));
-    if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 9 + 5); sc.append(ev); blinkLayer(ev); } }   // the Dune Map's emblem is the larger ICONES 76 (22x10), its top-left 13 left of and 9 above the dome's centre (your close-up)
+    if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 9 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); blinkLayer(ev); } }   // the Dune Map's emblem is the larger ICONES 76 (22x10), its top-left 13 left of and 9 above the dome's centre (your close-up)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }

@@ -591,14 +591,14 @@ export class Game {
     const st = this.st, t = () => this.troop(i);
     if (!(st[0x0a] & 1) || !(st[o + 0x19] & 0x80) || (this.time & 15) !== (st[o] & 15)) return;
     if (st[0x2a] >= 0x35 && (this.w(o + 0x12) & 0x40)) { this.coin(); this.coin(); this.coin();
-      if (!(this.w(0) & 7)) { this.setw(o + 0x10, this.w(o + 0x10) | 0x8200); st[o + 3] |= 0x10; st[d + 10] |= 4; this.notice(0x0f03, d); this.say(`troop ${t().id} at ${t().at?.name}: message 3`); } }   // NOT PORTED: the message itself (029f0)
+      if (!(this.w(0) & 7)) { this.setw(o + 0x10, this.w(o + 0x10) | 0x8200); st[o + 3] |= 0x10; st[d + 10] |= 4; this.notice(0x0f03, d); this.say(`troop ${t().id} at ${t().at?.name}: message 3`); } }
     const [, ah] = this.rand(); if (WORM[st[d]] < ah) return;
     this.setw(o + 0x10, this.w(o + 0x10) | 0x4000);
     if (st[o + 0x19] & 0x40) return;                     // ornithopters keep watch
     const k = ah & 3;
     if (k === 1) { this.setw(o + 0x10, this.w(o + 0x10) | 0x2000); if (st[o + 0x1a] > 2) st[o + 0x1a] -= 2; this.say(`a worm attacks troop ${t().id}'s harvester: 20 men lost`); }
     else if (k === 2) { this.setw(o + 0x10, this.w(o + 0x10) | 0x200); st[o + 3] |= 0x10; this.say(`troop ${t().id} stops mining: a worm is near`); }
-    else if (k === 3) { this.setw(o + 0x10, this.w(o + 0x10) | 0x1000); st[o + 0x19] &= 0x7f; st[d + 0x14] = st[d + 0x14] - 1 & 255; this.notice(0x0f06, d); this.say(`a worm swallows troop ${t().id}'s harvester`); }   // NOT PORTED: message 6 (029f0)
+    else if (k === 3) { this.setw(o + 0x10, this.w(o + 0x10) | 0x1000); st[o + 0x19] &= 0x7f; st[d + 0x14] = st[d + 0x14] - 1 & 255; this.notice(0x0f06, d); this.say(`a worm swallows troop ${t().id}'s harvester`); }
   }
   /** seg000:70cc: one hour of spice prospecting at sietch record d. Hours needed (+0C) = (field size +11) x 16 / (motivation + spice skill); +0E the percent done; +0A the hour the job began. */
   prospectHour(i, d) {

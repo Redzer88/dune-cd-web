@@ -97,10 +97,19 @@ export class Game {
   // ---- player orders ----
   setJob(i, nib, { harvester = false } = {}) {
     const t = this.troop(i); if (!t.rallied) return false;
-    this.setTroop(i, { job: nib === 0 ? 0 : nib | (nib === 8 ? 0 : 0), startDay: this.day }); this.jobStart(t.o);
+    this.setJobCode(t.o, nib);                            // the order goes through 6acb (the start day is left alone: only rallying and talking set it)
     this.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[nib] ?? nib}`); return true;
   }
-  rally(i) { const t = this.troop(i); if (t.rallied) return false; this.setTroop(i, { job: 0, startDay: this.day, motivation: Math.max(t.motivation, 30) }); this.st[0x28]++; this.st[0x29] = Math.min(200, this.st[0x29] + 1); this.say(`troop ${t.id} at ${t.at?.name} rallied`); return true; }
+  /** seg000:66ce: an unrallied Fremen troop joins Paul: [28] + 1, charisma + 1, job 2 (+3 keeps 0x20), the job clock and the start day (+14) restart; a place with no land yet gets a ring of radius 2 (644e).
+   * NOT PORTED: phase 0x4C when [28] reaches [1178] (set_game_phase). */
+  rally(i) {
+    const st = this.st, o = 0x8aa + 27 * i; if (!(st[o + 3] & 0x80) || (st[o + 0x10] & 0x80)) return false;
+    st[0x28] = st[0x28] + 1 & 255; this.charismaUp(1); st[o + 3] = st[o + 3] & 0x20 | 2; this.jobStart(o); st[o + 0x14] = (this.time >> 4) & 255;
+    const d = this.w(o + 4); if (d >= 0x100 && d < 0x100 + 28 * 70 && !st[d + 0xb]) { st[d + 0xb] = 2; this.holdRing(d, 0x20); }
+    this.say(`troop ${st[o]} at ${this.sietchByPtr(d)?.name} rallied`); return true;
+  }
+  /** seg000:7b6a: Paul stops talking to a troop's leader: +10 keeps only bits 0x3F0, +12 loses 0x1A00, the start day (+14) is today. NOT PORTED: 1ebe (phase 0x64 for a released troop in phases 0x60-0x63). */
+  endTalk(i) { const o = 0x8aa + 27 * i; this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
   moveTroop(i, dests) {  // army/spice: one destination; prospectors: up to three (queue)
     const t = this.troop(i); const list = (Array.isArray(dests) ? dests : [dests]).filter(Boolean); if (!list.length || !t.rallied) return false;
     this.extra.queues[i] = list.slice(1).map(s => s.k); this.extra.prospectDays[i] = 0;
@@ -111,13 +120,13 @@ export class Game {
     const st = this.st, o = 0x8aa + 27 * i, p = 0x100 + 28 * d.k;
     if (st[o + 3] & 0x40) { st[o + 4] = p & 255; st[o + 5] = p >> 8; if ((st[o + 3] & 3) === 3) st[o + 3] &= 0xfc; return; }
     // NOT PORTED: 6ebf (the job figures of troops there), 7f75, 8461 (redraw)
-    this.listRemove(o);
+    this.listRemove(o); const from = this.w(o + 4);
     if (st[o + 3] === 6) {
-      const from = this.w(o + 4);
       if (st[from + 10] & 2) { const [h, f] = this.fighters(from); if (h && f - 1 <= 0) this.attackLost(from); }   // 84dc: the last attacker leaving a battle loses it
       if (st[d.o + 8] < 0x28 && !(st[d.o + 10] & 2)) this.lowerMotivation(i, 3);   // attackers sent to a place that is not a fort and not under attack lose heart
     }
     st[o + 4] = p & 255; st[o + 5] = p >> 8; st[o + 3] |= 0x40; st[o + 2] = 0;
+    this.equipment(o, from, -1);                          // 7f75
     if (!(st[o + 0x10] & 0x10)) this.walk(i, 7);
   }
   /** seg000:6f93 decrease_troop_motivation: below 5 it is held at 4, the troop stops (7085: idle) and +12 gets 0x20. */
@@ -162,10 +171,9 @@ export class Game {
     if (nib === 5 || nib === 6) this.setJobCode(o, st[o + 3] & 0xfc);
     this.settle(o);
   }
-  /** seg000:83bc: joins the sietch's troop list (851f), stops walking and takes up its job there (6ad4). NOT PORTED: 85cc (a full list), 7f5f, the figure on screen. */
+  /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: 85cc (a full list), the figure on screen. */
   settle(o) {
-    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf;
-    st[o + 0x14] = this.day & 255;                       // MODEL: the start day (7f5f not decoded)
+    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf; this.equipment(o, this.w(o + 4), 1);
     if (st[o + 3] < 0x80) this.setJobCode(o, st[o + 3] & 15, true);
   }
   /** seg000:6acb / 6ad4: a troop takes job cl (the whole +3 byte): flags cleared, whether it can work (6c15), the job clock restarts (6b25),
@@ -205,13 +213,14 @@ export class Game {
   /** seg000:7693: one hour of irrigation and tree care at d. It needs no flags 0x30, water (+1B), a wind-trap (+0A 0x20) and bulbs on the troop (+19 bit 2).
    * The first hour plants the place: vegetated (+0A 1), spice density 0, the centre (+0C x, +0E row) and radius 4 (+0B), and the ring of land is drawn (6515).
    * Then +0F grows by a quarter of the ecology skill (at least 1) an hour; each time it overflows: ecology +1, 12 water used (none left: the troop stops),
-   * the radius +1 (at most 12), the centre 2 rows north (not past row -82), and the ring is drawn again. NOT PORTED: 6e20 new-day checks. */
+   * the radius +1 (at most 12), the centre 2 rows north (not past row -82), and the ring is drawn again. */
   ecoHour(o, d) {
     const st = this.st; if (st[o + 3] & 0x10) return;
     if (!this.canWork(o, !(this.w(o + 0x12) & 0x30) && st[d + 0x1b] >= 1 && !!(st[d + 10] & 0x20) && !!(st[o + 0x19] & 2))) return;
     this.ecoWorked = true; this.setw(o + 0x10, this.w(o + 0x10) | 0x100);
     if (!(st[d + 10] & 1)) { st[d + 10] |= 1; st[d + 0x12] = 0; this.setw(d + 0xc, this.w(d + 2)); this.setw(d + 0xe, st[d + 4]); st[d + 0xb] = 4;
       this.say(`plants take root at ${this.sietchByPtr(d)?.name}`); return this.plantRing(d); }
+    this.newDay(o, d);                                   // 76cb: 6e20
     const t = st[d + 0xf] + ((st[o + 0x18] >> 2) || 1); st[d + 0xf] = t & 255; if (t < 256) return;
     this.addSkill(o, 2, 1);
     if (st[d + 0x1b] < 12) { st[d + 0x1b] = 0; st[o + 3] |= 0x10; this.say(`troop ${st[o]} at ${this.sietchByPtr(d)?.name} has no water left for the plants`); return; }
@@ -293,6 +302,37 @@ export class Game {
     st[best + 0x1a] = st[best + 0x1a] + st[o + 0x1a] & 255; const e = st[o + 0x19]; st[o + 0x19] &= st[best + 0x19]; st[best + 0x19] |= e;
     this.setw(best + 0x12, this.w(best + 0x12) | 0x200); this.say(`troop ${st[o]} joins troop ${st[best]}`); this.disband(o); return true;
   }
+  /** seg000:7f5f / 7f75: each piece of equipment the troop carries (+19 bits 0x80 harvester .. 0x02 bulbs) is counted at sietch d (+14 harvesters .. +1A bulbs): +1 arriving, -1 leaving (not below 0). */
+  equipment(o, d, k) {
+    if (d < 0x100 || d >= 0x100 + 28 * 70) return; const st = this.st, e = st[o + 0x19];
+    for (let b = 0; b < 8; b++) if (e & (0x80 >> b)) { const a = d + 0x14 + b; if (k > 0) st[a] = st[a] + 1 & 255; else if (st[a]) st[a]--; }
+  }
+  /** seg000:6e20: the checks on the first hour of a new day ([46DE]) for a troop mining, training or tending plants at d:
+   * a taken fort turns back into a sietch 2 days on ([27] + 1, the people there, 6dbb; meanwhile nothing else is checked); the place's land grows by one ring a day up to 12 (6cfc: not forts or villages, not planted);
+   * after 8 days on the job (since +14) motivation - 1; and the first troop in the list checks whether the low-spirited miners there (motivation < 40) are of both kinds (+12 0x80 set and not):
+   * then the troops there with motivation < 40 mining or training stop (+12 0x10, idle). NOT PORTED: message 0x302 (029f0). */
+  newDay(o, d) {
+    const st = this.st; if (this.time & 15) return; const day = (this.time >> 4) & 255;
+    if (st[d + 10] & 8) {
+      if ((day - st[d + 11] & 255) >= 0xfe) return;
+      st[d + 10] &= 0xf7; st[d + 8] &= 7; st[0x27] = st[0x27] + 1 & 255; this.people(d, 1); st[d + 11] = 5;
+      for (const q of this.listed(d)) if (this.w(q + 0x10) & 0x20) { this.setw(q + 0x10, this.w(q + 0x10) & 0xdf); this.setw(q + 0x12, this.w(q + 0x12) | 0x1000); }   // 6e0f
+      this.say(`${this.sietchByPtr(d)?.name} is a sietch again`);
+    }
+    if (st[d + 8] < 0x20 && st[d + 11] < 12 && !(st[d + 10] & 1)) { st[d + 11]++; this.holdRing(d, 0x20); }   // 6cfc
+    if ((day - st[o + 0x14] & 255) > 8) this.lowerMotivation((o - 0x8aa) / 27, 1);
+    if (st[o] !== st[d + 9]) return;
+    let dl = 0; for (const q of this.rallied(d)) { if (d === this.w(0x114e) || st[d + 8] >= 0x21 || st[q + 0x15] >= 0x28 || (st[q + 3] & 0x2f)) continue; dl |= st[q + 0x12] & 0x80 ? 2 : 1; }
+    if (dl !== 3) return;
+    for (const q of this.rallied(d)) if (st[q + 0x15] < 0x28 && !(st[q + 3] & 0x2b)) { st[q + 3] |= 0x10; st[q + 0x12] |= 0x10; }
+    this.say(`the troops at ${this.sietchByPtr(d)?.name} refuse to work`);
+  }
+  /** seg000:040ae + 6dbb / 74c7: the person records (12 x 16 bytes at DS:0FD8) and Paul ([4]/[6]) at sietch d get its new area (+8) and the state code c (1 kept as 1, otherwise 2; 3 when it falls). */
+  people(d, c) {
+    const st = this.st, bx = 0x80 | ((d - 0x100) / 28 + 1) << 8, dh = st[d + 8], code = a => c === 3 ? 3 : a === 1 ? 1 : 2;
+    for (let k = 0; k < (c === 3 ? 9 : 12); k++) { const r = 0xfd8 + 16 * k; if (this.w(r + 2) === bx) { st[r] = code(st[r]); st[r + 1] = dh; } }
+    if (c !== 3 && this.w(6) === bx) { st[4] = code(st[4]); st[5] = dh; st[0xb] = st[4]; st[8] = dh; }   // NOT PORTED: [473B] |= 0x80 (redraw)
+  }
   /** seg000:66b1: the troop is gone (out of its list, +4 = 0FBC, not rallied, no men). */
   disband(o) { this.listRemove(o); this.setw(o + 4, 0xfbc); this.st[o + 3] = 0xa0; this.st[o + 0x1a] = 0; }
 
@@ -360,9 +400,9 @@ export class Game {
   blow(o, dx) { const p = dx * ((255 - 2 * this.st[o + 0x17]) & 255), al = p >= 0x10000 ? 255 : p >> 8 & 255; return Math.min(al, this.st[o + 0x1a]); }
   /** seg000:6e20 + 71ef: one hour of military training at d. +0C counts the hours to the next army skill point: 200 (atomics or weirding modules), 250 (laser guns), 300 (krys knives) or 400
    * / (2 x how far the teacher is above the troop + motivation, at least 30); the teacher is the average army skill of the trainers there, or 160 where Gurney is (+10 0x800).
-   * At a raided place (sietch +0A bit 4) the trainers stand guard instead: +0E counts 64 - army skill hours, then the raid mark is lifted (727d). NOT PORTED: 6e20 new-day checks. */
+   * At a raided place (sietch +0A bit 4) the trainers stand guard instead: +0E counts 64 - army skill hours, then the raid mark is lifted (727d). */
   trainHour(o, d) {
-    const st = this.st; this.setw(o + 0x10, this.w(o + 0x10) & 0xfdff);
+    const st = this.st; this.newDay(o, d); this.setw(o + 0x10, this.w(o + 0x10) & 0xfdff);
     if (st[d + 10] & 4) {
       let ax = this.w(o + 0xe); if ((ax >> 8) !== 0xff) ax = 0xff00 | (0x40 - st[o + 0x17]) & 255;
       let al = (ax & 255) - 1 & 255;
@@ -447,11 +487,11 @@ export class Game {
     this.setw(0xa8, cx + this.randRange(cx >> 4) & 0xffff); return n;
   }
   /** seg000:74b6: the attack on d fails (no Fremen attacker left): a sietch falls to the Harkonnens and becomes a fort ([27] - 1); the Fremen there are out of the fight, Harkonnen troops stand down.
-   * NOT PORTED: the person records there (040ae, DS:0FD8), the land ring (6447), 5d44; at the place Paul is ([114E]) it only sets [46D9] = 6 (the battle screen). */
+   * NOT PORTED: 5d44; at the place Paul is ([114E]) it only sets [46D9] = 6 (the battle screen). */
   attackLost(d) {
     const st = this.st; st[d + 10] &= 0xfd;
     if (d === this.w(0x114e)) { this.extra.battleScreen = 6; return; }   // [46D9] = 6 (outside the saved block)
-    const was = st[d + 8] < 0x28; if (was) { st[d + 8] = (st[d + 8] & 7) + 0x28; st[0x27] = st[0x27] - 1 & 255; }
+    const was = st[d + 8] < 0x28; if (was) { st[d + 8] = (st[d + 8] & 7) + 0x28; st[0x27] = st[0x27] - 1 & 255; this.people(d, 3); }
     for (const o of this.listed(d)) { if (st[o + 0x10] & 0x80) st[o + 0x10] |= 0x10; else st[o + 3] |= 0x20; }
     this.holdRing(d, 0x30, 5);                            // 6447
     st[d + 10] &= 0xf6; this.say(was ? `${this.sietchByPtr(d)?.name} has fallen to the Harkonnens` : `the attack on ${this.sietchByPtr(d)?.name} has failed`);
@@ -510,7 +550,7 @@ export class Game {
   /** seg000:6fe5: one hour of spice mining at sietch record d. */
   mineHour(i, d) {
     const st = this.st, o = 0x8aa + 27 * i;
-    // NOT PORTED: 6e20 (on a new day: a field's +0A bit 8 timer, motivation -1 after 8 days, 661d / 6e82 / 6ea8 and message 0x302)
+    this.newDay(o, d);                                   // 6e20
     if (this.w(o + 0x10) & 0x200) {                     // halted (a worm came near): it waits for its own hour of the day (id & 15), then tries again
       if ((this.time & 15) !== (st[o] & 15)) { this.setw(o + 0xc, 0); st[o + 3] |= 0x10; return; }
       this.setw(o + 0x10, this.w(o + 0x10) & ~0x200); if (!this.canMine(o, d)) return;

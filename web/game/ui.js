@@ -907,8 +907,8 @@ function chief(tr) {
 function render2chief(tr) {
   const s = tr.at, sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
   let cmds;
-  if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
-  else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
+  if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { g.endTalk(tr.i); V.kind = 'cave'; V.msg = ''; render(); }]];
+  else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { g.endTalk(tr.i); V.kind = 'cave'; V.msg = ''; render(); }]];
   show(sc, cmds, infoTroop(tr));
 }
 

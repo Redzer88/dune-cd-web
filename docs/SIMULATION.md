@@ -48,6 +48,7 @@ Calls `1cda`, `1d66`, `1e43`, `rand`, then `c02e` + `bf26` (the results figures:
 3. `739e` attacks and `71ef` training (done).
 4. `7693` / `7711` / `767d` ecology (done).
 5. `1c46` daily update and `1d9f` world events (Harkonnen moves, the Emperor).
+6. `6e20` new-day checks (done).
 
 ## Movement `8308` / `8604` (ported: core.js `walk`, `stepOf`, `depart`, `arrive`)
 - While a troop walks, `+4` is the sietch it is going to and `+6`/`+8` its own position (x word, signed row); your saves confirm it (S1 troop 3: at x 55623 going to Sihaya-Clam at 52958). `+0C` is not the destination.
@@ -91,7 +92,19 @@ Checked against your saves: day 15 -> 16 and day 17 -> 20 give every trainer's a
 - No save has a troop doing ecology, so this was checked only by test runs.
 - Called but NOT ported: `633b` (the plant sprites on the Dune Map), `6e20` (whose `6cfc` grows each sietch's land ring by 1 a day up to 12: the changes your saves show), `5d50` / `8461` (refresh).
 
+## New-day checks `6e20` (ported: core.js `newDay`, `people`; with `rally` 66ce, `endTalk` 7b6a, `equipment` 7f5f / 7f75)
+Checked against your saves: day 15 -> 16 gives every troop's motivation, charisma and every map byte exactly; day 17 -> 20 too once your rally of troop 23 (hour 294) is replayed, except troops 7 and 9 and Habbanya-Tabr's ring, which follow the random worm halt of troop 9 (the hold order).
+- Run on the first hour of each day ([46DE]) by each troop mining (`6fe5`), training (`71ef`) or tending plants (`76cb`), for its place d.
+- A taken fort (`+0A` bit 8) turns back into a sietch on the second day after (`+0B` holds the day + 2): `+8` &= 7, `[27]` + 1, the person records there and Paul's (`6dbb`, DS:0FD8, `[4]`/`[6]`) get the new area, `+0B` = 5, and troops there with `+10` 0x20 swap it for `+12` 0x1000 (`6e0f`). Until then the check stops there.
+- `6cfc`: the place's land grows by one ring a day (`+0B` + 1 up to 12, ring `644e`), not for forts and villages (`+8` >= 0x20) or planted places. Several troops there make it grow several rings a day.
+- More than 8 days since the start day (`+14`): motivation - 1 (`6f93`; below 5 the troop stops and `+12` gets 0x20).
+- The first troop in the list: when the miners there with motivation < 40 (not where Paul is, not at a fort) include both troops with `+12` 0x80 and without, all troops there with motivation < 40 mining or training stop (`+12` 0x10, idle). NOT PORTED: message 0x302.
+- The start day is set only by rallying (`66ce`) and by Paul leaving a talk with the troop's leader (`7b6a`, which also clears `+10` to 0x3F0 and `+12` 0x1A00), not by arriving or a new job (the earlier MODEL was wrong).
+- `66ce` rally: `[28]` + 1, charisma + 1, job 2, start day today, a place with no land gets a ring of radius 2. NOT PORTED: phase 0x4C when `[28]` reaches `[1178]`.
+- `7f5f` / `7f75`: a troop's equipment (`+19` bits 0x80..0x02) is counted at its place (`+14`..`+1A`) on arrival and taken off when it leaves.
+- `74c7`: a sietch that falls gives its person records code 3 and the fort's area.
+
 ## Status in the web game (keep this list current)
-Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`), troop movement (`8308`, `8604`, `84a6`, the step table `00e7`), arrival (`8357`, `83bc`, `8403`), spice mining (`6fe5`, `708a`, `714c`, `71bc`, `6b96`, `6b25`, `6edd`, `6efd`), prospecting (`70cc`), military training (`71ef`, `727d`), attacks (`739e`, `73ef`, `751d`, `7552`, `758d`, `7429`, `74b6`, `75af`, `75ea`, `762a`, `668f`), strengths and counts (`33be`, `342d`, `34a5`), the sietch troop lists (`851f`, `858c`, `6603`, `661d`), job changes (`6acb`, `6ad4`), `6d19`, `6d7b`, charisma (`6f78`, `6fb0`, `6f56`), `1cda`, the hour-15 Harkonnen growth (`1d10`), `rand` (`e3cc`), `rand_masked` (`e3b7`), `e3df`, the troop loop (`6c6f`, `6cd3`, the `[0C2]` gate), the hold and release events (`1e43`, `1d9f` -> `1e01` / `1eda` / `1eb1`), ecology (`7693`, `7711`, `767d`, `6bd7`), the land rings (`64b2`, `644e`, `6447`, `6515`, `b58b`, `409a`).
-Stand-ins that are NOT the game's code yet (web/game/core.js, marked MODEL): the start day set on arrival (`7f5f`).
-Not done at all: `72b0` espionage, `1c46` daily update (its `1d66`), the rest of `1d9f` world events (Harkonnen counter-attacks `1f64`), `6e20` new-day checks, the event messages (`029f0`, `071b2`), the hour handlers `1dd4` / `1dd7` / `1dda`, `7317` battle screen, `633b` plant sprites, `6314` player marker, `62f2` followed-troop marker.
+Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`), troop movement (`8308`, `8604`, `84a6`, the step table `00e7`), arrival (`8357`, `83bc`, `8403`), spice mining (`6fe5`, `708a`, `714c`, `71bc`, `6b96`, `6b25`, `6edd`, `6efd`), prospecting (`70cc`), military training (`71ef`, `727d`), attacks (`739e`, `73ef`, `751d`, `7552`, `758d`, `7429`, `74b6`, `75af`, `75ea`, `762a`, `668f`), strengths and counts (`33be`, `342d`, `34a5`), the sietch troop lists (`851f`, `858c`, `6603`, `661d`), job changes (`6acb`, `6ad4`), `6d19`, `6d7b`, charisma (`6f78`, `6fb0`, `6f56`), `1cda`, the hour-15 Harkonnen growth (`1d10`), `rand` (`e3cc`), `rand_masked` (`e3b7`), `e3df`, the troop loop (`6c6f`, `6cd3`, the `[0C2]` gate), the hold and release events (`1e43`, `1d9f` -> `1e01` / `1eda` / `1eb1`), ecology (`7693`, `7711`, `767d`, `6bd7`), the land rings (`64b2`, `644e`, `6447`, `6515`, `b58b`, `409a`), the new-day checks (`6e20`, `6cfc`, `6dbb`, `6e82`, `6ea8`), rally (`66ce`), leaving a talk (`7b6a`), equipment counts (`7f5f`, `7f75`).
+Stand-ins that are NOT the game's code yet: none left in the hourly troop update.
+Not done at all: `72b0` espionage, `1c46` daily update (its `1d66`), the rest of `1d9f` world events (Harkonnen counter-attacks `1f64`), the event messages (`029f0`, `071b2`), the hour handlers `1dd4` / `1dd7` / `1dda`, `7317` battle screen, `633b` plant sprites, `6314` player marker, `62f2` followed-troop marker.

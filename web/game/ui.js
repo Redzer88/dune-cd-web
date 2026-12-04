@@ -1144,7 +1144,7 @@ async function renderMap(sc, flight = false) {
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48); }
   if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {   // just outside the window's frame the pointer becomes an arrow, and a click there scrolls the map the way the window shows it (as in your capture: the arrow at its right side)
     const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } }));
-    if (mp.sx > 0) strip('left', 67, 15, 8, 108, -64, 0); if (mp.sx < WORLD.w - 320) strip('right', 245, 15, 8, 108, 64, 0); if (mp.sy > 0) strip('up', 75, 8, 170, 7, 0, -48); if (mp.sy < WORLD.h - 152) strip('down', 75, 123, 170, 7, 0, 48);
+    if (mp.sx > 0) strip('left', 48, 15, 14, 108, -64, 0); if (mp.sx < WORLD.w - 320) strip('right', 258, 15, 14, 108, 64, 0); if (mp.sy > 0) strip('up', 75, 0, 170, 8, 0, -48); if (mp.sy < WORLD.h - 152) strip('down', 75, 132, 170, 8, 0, 48);   // 10-13 pixels clear of the frame
   }
   sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);

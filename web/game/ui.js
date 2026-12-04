@@ -29,7 +29,8 @@ async function fadeToNewHour() {
   setTimeout(() => old.forEach(n => n.remove()), 4300);
 }
 const MIXDEF = [0.89, 0.79, 0.44];
-const mixVol = i => (V.mix?.vol ?? MIXDEF)[i];
+let muted = (() => { try { return localStorage.getItem('dune.mute') === '1'; } catch { return false; } })();   // the page's own mute (not the game's mixer): every sound goes through mixVol
+const mixVol = i => muted ? 0 : (V.mix?.vol ?? MIXDEF)[i];
 // ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT runs at 200 Hz, 12001 ticks make one clock unit = about 60 s, 16 units a day = 16 minutes; the clock stands still while
 // [2788] is raised, which happens when the head goes down: the book, the Mixer, save and load, message screens) ----
 let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; } catch { return true; } })(), clockLast = performance.now();
@@ -935,6 +936,7 @@ function show(sc, cmds, info) {
     h('span', {}, 'men ', h('b', { class: 'r' }, fmt(m.atreides)), ' vs ', h('b', { class: 'bl' }, fmt(m.harkonnen))), h('span', {}, 'charisma ', h('b', {}, g.charisma >> 1)), h('span', {}, 'phase ', h('b', {}, g.phase)),
     h('button', { onclick: () => { origUI = !origUI; try { localStorage.setItem('dune.origui', origUI ? '1' : '0'); } catch {} render(); }, title: 'The original control panel or plain buttons' }, origUI ? 'Original panel: on' : 'Original panel: off'),
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
+    h('button', { onclick: () => { muted = !muted; try { localStorage.setItem('dune.mute', muted ? '1' : '0'); } catch {} if (musicAudio) musicAudio.volume = musicVol(); if (muted) stopVoice(); render(); }, title: 'Mute all sound (the page\'s own switch; the Mixer Panel keeps its settings)' }, muted ? 'Sound: off' : 'Sound: on'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
     h('button', { onclick: () => { if (confirm('Start a new game from day 1? Unsaved progress is lost.')) start('DUNE37S0.SAV'); } }, 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));

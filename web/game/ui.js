@@ -828,9 +828,9 @@ function animateBust(to, done, ms = 110) {
 
 function infoSietch(s) {
   const trs = troopsAt(s.k);
-  return h('div', {}, h('h4', {}, s.name), h('div', { class: 'dim' }, `field: ${s.prospected ? 'spice density ' + s.density : 'unprospected'} · water: ${s.windtrap ? 'wind-trap' : 'no wind-trap'}`),
+  return h('div', {}, h('h4', {}, s.name), h('div', { class: 'dim' }, `field: ${s.prospected ? 'spice density ' + s.density : 'unprospected'}` + (s.windtrap ? ' · water: wind-trap' : '')),   // (water and equipment only when there is some, as in the game)
     h('div', {}, companions().length ? 'Companions: ' + companions().map(n => PEOPLE[n]).join(', ') : 'Alone'),
-    h('div', {}, 'Equipment here: ' + (Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
+    ...(Object.values(s.inv).some(n => n) ? [h('div', {}, 'Equipment here: ' + Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', '))] : []),
     trs.length ? h('div', {}, 'Troops: ' + trs.map(t => `${t.id} (${t.rallied ? JOBS[t.nib] ?? 'job ' + t.nib : 'waiting'})`).join(', ')) : h('div', { class: 'dim' }, 'No troop here.'));
 }
 

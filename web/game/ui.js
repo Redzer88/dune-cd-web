@@ -538,7 +538,8 @@ let actx = null; const sfxBufs = new Map();
 function audioUnlock() { try { actx ??= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { audioUnlock(); for (const n of ['SFX6', 'PZ2BCI']) sfxBuffer(n); }, { capture: true });
 function sfxBuffer(name) { if (!sfxBufs.has(name)) sfxBufs.set(name, (async () => { audioUnlock(); if (!actx) return null; const ab = await (await fetch(fresh(`assets/voice/${name}.wav`))).arrayBuffer(); return await new Promise((ok, no) => actx.decodeAudioData(ab, ok, no)); })().catch(() => null)); return sfxBufs.get(name); }
-async function playFile(name) { try { audioUnlock(); const buf = await sfxBuffer(name); if (!buf || !actx) return; const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); src.start(); } catch {} }
+async function playFile(name) { try { audioUnlock(); const buf = await sfxBuffer(name); if (!buf || !actx) return; const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); stopVoiceFile(); curSrc = src; src.start(); await new Promise(r => { src.onended = r; setTimeout(r, buf.duration * 1000 + 200); }); } catch {} }   // resolves when it has finished
+let curSrc = null; function stopVoiceFile() { try { curSrc?.stop(); } catch {} curSrc = null; }   // seg000:ab45 stops the voice playing before it starts the next
 const playSfx = n => playFile(`SFX${n}`);   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
   frames ??= await prepTakeOff(s, g.sietch(s.k).inv.ornithopters, landing); playSfx(landing ? 7 : 6);
@@ -1177,7 +1178,13 @@ function cockpitTitle(sc, hot, ck, icons, pick, me) {
     const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1);
     say(COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : ''), 'rgb(255,255,255)'); });
   hot.addEventListener('mouseleave', () => say(COMMAND1[86], typeCol, true));
-  hot.addEventListener('click', ev => { const [, , ic] = at(ev); if (ic) pick(ic.s); });
+  // a click on a place (seg000:450e-4569): its voice starts (456c: 0x2BC + ((first name - 1) << 4 | last name), file PZ<hex>I), the title blinks nine times
+  // (100 ms shown, 50 ms blank) while it speaks, the game waits for the voice to end, then the flight begins; your own place does nothing (452d)
+  let busy = false; V.cockpitIcons = icons;
+  hot.addEventListener('click', async ev => { const [, , ic] = at(ev); if (!ic || busy || ic.s.k === here().k) return; busy = true; const s = ic.s;
+    const id = 0x2bc + ((((g.st[s.o] - 1) << 4) | g.st[s.o + 1]) & 255), voice = playFile('PZ' + id.toString(16).toUpperCase().padStart(3, '0') + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
+    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
+    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await voice; pick(s); });
   sc.append(tc);
 }
 async function renderMap(sc, flight = false) {

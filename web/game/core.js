@@ -301,7 +301,7 @@ export class Game {
     const at = {}; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; at[this.w(e + 6)] = e; }   // 01a1 marks each place's byte (+6) with 0x40; 409a finds it
     this.mapDisc(this.w(d + 0xc), st[d + 0xe] << 24 >> 24, st[d + 0xb], 0x56, i => {
       if (this.mapFlag(i) === 0x10) return;
-      const e = at[i]; if (e !== undefined) { st[e + 0x12] = 0; if (st[e + 8] >= 0x28 && !(st[e + 10] & 8) && e >= 0x138) { st[e + 10] &= 0x7f; this.attackWon(e); } }
+      const e = at[i]; if (e !== undefined) { st[e + 0x12] = 0; if (st[e + 8] >= 0x28 && !(st[e + 10] & 8) && e >= 0x138) { st[e + 10] &= 0x7f; this.attackWon(e, false); } }
       let f = 0x20; if (MAPH && (MAPH[i] & 0x0e) < 8) { const c = pat >> 7; pat = (pat << 1 | c) & 255; if (c) f = 0x10; }
       this.setFlag(i, f);
     });
@@ -329,7 +329,7 @@ export class Game {
   /** seg000:6e20: the checks on the first hour of a new day ([46DE]) for a troop mining, training or tending plants at d:
    * a taken fort turns back into a sietch 2 days on ([27] + 1, the people there, 6dbb; meanwhile nothing else is checked); the place's land grows by one ring a day up to 12 (6cfc: not forts or villages, not planted);
    * after 8 days on the job (since +14) motivation - 1; and the first troop in the list checks whether the low-spirited miners there (motivation < 40) are of both kinds (+12 0x80 set and not):
-   * then the troops there with motivation < 40 mining or training stop (+12 0x10, idle). NOT PORTED: message 0x302 (029f0). */
+   * then the troops there with motivation < 40 mining or training stop (+12 0x10, idle), and message 0x302. */
   newDay(o, d) {
     const st = this.st; if (this.time & 15) return; const day = (this.time >> 4) & 255;
     if (st[d + 10] & 8) {
@@ -344,7 +344,7 @@ export class Game {
     let dl = 0; for (const q of this.rallied(d)) { if (d === this.w(0x114e) || st[d + 8] >= 0x21 || st[q + 0x15] >= 0x28 || (st[q + 3] & 0x2f)) continue; dl |= st[q + 0x12] & 0x80 ? 2 : 1; }
     if (dl !== 3) return;
     for (const q of this.rallied(d)) if (st[q + 0x15] < 0x28 && !(st[q + 3] & 0x2b)) { st[q + 3] |= 0x10; st[q + 0x12] |= 0x10; }
-    this.say(`the troops at ${this.sietchByPtr(d)?.name} refuse to work`);
+    this.notice(0x302, d); this.say(`the troops at ${this.sietchByPtr(d)?.name} refuse to work`);   // 6e77: message 0x302
   }
   /** seg000:040ae + 6dbb / 74c7: the person records (12 x 16 bytes at DS:0FD8) and Paul ([4]/[6]) at sietch d get its new area (+8) and the state code c (1 kept as 1, otherwise 2; 3 when it falls). */
   people(d, c) {
@@ -438,14 +438,14 @@ export class Game {
     this.setw(o + 0xc, Math.floor(base / cx)); this.addSkill(o, 1, 1);
   }
   /** seg000:739e: one hour of attacking at d (each attacking troop in turn): a random byte below the balance [9C] means this troop strikes (73ef), otherwise the Harkonnens strike it (751d).
-   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. NOT PORTED: 7317 (the battle shown where Paul is), the messages (071b2: 7 victory, 0x0A), the map ring (644e / 6447). */
+   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. NOT PORTED: 7317 (the battle shown where Paul is), the map ring (644e / 6447). */
   attackHour(o, d) {
     const st = this.st; st[0x11bc] |= 1;
     if (d === 0x11c) {
       st[0xc2]++; for (const q of this.rallied(d)) st[q + 3] = 4;
       for (;;) { const hk = this.listed(d).filter(q => st[q + 3] >= 0x80 && (st[q + 0x10] & 0x80)); if (!hk.length) break; hk.forEach(q => this.disband(q)); }
       if (this.plane) for (let i = 0; i < 0xc5f9; i++) if (this.mapFlag(i) === 0x30) { const s = 6 - 2 * (i & 3); this.plane[i >> 2] &= ~(1 << (s + 0)); }   // 73bf: land flag 0x30 -> 0x20
-      this.say('the Harkonnen palace has fallen'); return;
+      this.notice(0x0f0a, 0x11c); this.say('the Harkonnen palace has fallen'); return;   // 73d1: message 0x0A
     }
     const { h } = this.forces(d); if (!h) return this.attackWon(d);
     const [al] = this.rand();
@@ -476,9 +476,10 @@ export class Game {
   allMotivation(n) { const st = this.st; for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0xa0)) st[o + 0x15] = Math.min(100, st[o + 0x15] + n); } }
   /** seg000:7429: no Harkonnen left fighting at d. A sietch is freed (+0A bit 2 cleared); a fort is taken (+0A bit 8, charisma +4, all troops' motivation +1, [115A], its Harkonnen troops change sides (75ea)).
    * The victors (75af) go to military training with +3 army skill and +4 motivation; the fallen Harkonnens leave (762a, one stays 1 time in 4). When at most one fort is left: [00C2] = 1 (1cda, 765e). */
-  attackWon(d) {
+  attackWon(d, at7429 = true) {
     const st = this.st, fort = st[d + 8] >= 0x28;
-    this.say(`${this.sietchByPtr(d)?.name}: the Harkonnens are beaten`);   // NOT PORTED: message 7 (071b2) when Paul is elsewhere
+    if (at7429 && d !== this.w(0x114e)) this.notice(0x0f07, d);   // 742f: message 7 when Paul is elsewhere
+    this.say(`${this.sietchByPtr(d)?.name}: the Harkonnens are beaten`);
     if (!fort) st[d + 10] &= 0xfd;
     else { this.holdRing(d, 0x20, 5); st[d + 11] = ((this.time >> 4) + 2) & 255; this.charismaUp(4); this.allMotivation(1); st[d + 10] |= 8; const c = st[d] & 15; this.setw(0x115a, (0x8000 << c | 0x8000 >>> (16 - c)) & 0xffff); }   // 7443: +0B = 5 and the ring (644e), then +0B = the day + 2
     this.eachListed(d, o => {                             // 75af
@@ -516,7 +517,7 @@ export class Game {
     st[d + 10] &= 0xf6; this.say(was ? `${this.sietchByPtr(d)?.name} has fallen to the Harkonnens` : `the attack on ${this.sietchByPtr(d)?.name} has failed`);
   }
   /** seg000:1e43 (daily, phase 0x5C, from day [1156] on, Paul not at record 0x7C8): the free sietch (not a fort, not hidden, not record 0x2C0) with the most rallied troops at work (job < 8)
-   * has all its rallied troops held (+12 |= 0x400, idle): [11DB] = that sietch, [00F8] counts them. NOT PORTED: message 8 (071b2 / 029f0). */
+   * has all its rallied troops held (+12 |= 0x400, idle): [11DB] = that sietch, [00F8] counts them. Message 8 (071b2). */
   holdEvent() {
     const st = this.st; if ((this.time >> 4) < this.w(0x1156) || st[0x2a] !== 0x5c || this.w(0x114e) === 0x7c8) return;
     let best = 0, n = 0;
@@ -525,18 +526,18 @@ export class Game {
     if (!best) return;
     this.setw(0x11db, best); st[0xf8] = st[0xf8] + 1 & 255;
     for (const o of this.stationed(best)) if (st[o + 3] < 0x80) { this.setw(o + 0x12, this.w(o + 0x12) | 0x400); st[o + 3] |= 0x10; }
-    this.say(`the troops at ${this.sietchByPtr(best)?.name} stop working`);
+    this.notice(0x0f08, best); this.say(`the troops at ${this.sietchByPtr(best)?.name} stop working`);   // 1e9c: message 8 (the disease)
   }
   /** seg000:1d9f -> 1e01 / 1eda (hourly, phase 0x5D): while Chani (person 7, record DS:1048: byte 2 = 0x80, byte 3 = sietch number) stays at a sietch with held troops,
    * [00F9] grows by 8 an hour; when it wraps (32 hours) the troops there go back to work (1eb1: +12 0x400 -> 0x800) and [11DB] moves to the next held sietch.
-   * NOT PORTED: message 0x709, 011cb when none is left, the +16 at 9551. */
+   * Chani says so (message 0x709). NOT PORTED: 011cb when none is left, the +16 at 9551. */
   releaseEvent() {
     const st = this.st, c = 0x1048; if (this.w(0x12) & 0x80 || st[0x2a] !== 0x5d || st[c + 14] !== 7 || st[c + 2] !== 0x80) return;
     const held = d => this.stationed(d).some(o => this.w(o + 0x12) & 0x400), d = 0xe4 + 28 * st[c + 3];
     st[c] = 2; if (!held(d)) return;
     st[0xf9] = st[0xf9] + 8 & 255; if (st[0xf9]) return;
     for (const o of this.stationed(d)) this.setw(o + 0x12, (this.w(o + 0x12) & 0xfbff) | 0x800);
-    st[0xf8] = st[0xf8] - 1 & 255; this.say(`Chani: the troops at ${this.sietchByPtr(d)?.name} go back to work`);
+    st[0xf8] = st[0xf8] - 1 & 255; this.notice(0x709, d); this.say(`Chani: the troops at ${this.sietchByPtr(d)?.name} go back to work`);
     let next = 0; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; if (held(e)) { next = e; break; } }
     this.setw(0x11db, next);
   }
@@ -590,14 +591,14 @@ export class Game {
     const st = this.st, t = () => this.troop(i);
     if (!(st[0x0a] & 1) || !(st[o + 0x19] & 0x80) || (this.time & 15) !== (st[o] & 15)) return;
     if (st[0x2a] >= 0x35 && (this.w(o + 0x12) & 0x40)) { this.coin(); this.coin(); this.coin();
-      if (!(this.w(0) & 7)) { this.setw(o + 0x10, this.w(o + 0x10) | 0x8200); st[o + 3] |= 0x10; st[d + 10] |= 4; this.say(`troop ${t().id} at ${t().at?.name}: message 3`); } }   // NOT PORTED: the message itself (029f0)
+      if (!(this.w(0) & 7)) { this.setw(o + 0x10, this.w(o + 0x10) | 0x8200); st[o + 3] |= 0x10; st[d + 10] |= 4; this.notice(0x0f03, d); this.say(`troop ${t().id} at ${t().at?.name}: message 3`); } }   // NOT PORTED: the message itself (029f0)
     const [, ah] = this.rand(); if (WORM[st[d]] < ah) return;
     this.setw(o + 0x10, this.w(o + 0x10) | 0x4000);
     if (st[o + 0x19] & 0x40) return;                     // ornithopters keep watch
     const k = ah & 3;
     if (k === 1) { this.setw(o + 0x10, this.w(o + 0x10) | 0x2000); if (st[o + 0x1a] > 2) st[o + 0x1a] -= 2; this.say(`a worm attacks troop ${t().id}'s harvester: 20 men lost`); }
     else if (k === 2) { this.setw(o + 0x10, this.w(o + 0x10) | 0x200); st[o + 3] |= 0x10; this.say(`troop ${t().id} stops mining: a worm is near`); }
-    else if (k === 3) { this.setw(o + 0x10, this.w(o + 0x10) | 0x1000); st[o + 0x19] &= 0x7f; st[d + 0x14] = st[d + 0x14] - 1 & 255; this.say(`a worm swallows troop ${t().id}'s harvester`); }   // NOT PORTED: message 6 (029f0)
+    else if (k === 3) { this.setw(o + 0x10, this.w(o + 0x10) | 0x1000); st[o + 0x19] &= 0x7f; st[d + 0x14] = st[d + 0x14] - 1 & 255; this.notice(0x0f06, d); this.say(`a worm swallows troop ${t().id}'s harvester`); }   // NOT PORTED: message 6 (029f0)
   }
   /** seg000:70cc: one hour of spice prospecting at sietch record d. Hours needed (+0C) = (field size +11) x 16 / (motivation + spice skill); +0E the percent done; +0A the hour the job began. */
   prospectHour(i, d) {
@@ -614,7 +615,7 @@ export class Game {
     const was = st[o + 3]; this.canWork(o, false); this.setw(o + 0xe, 100);   // NOT PORTED: [46EF] (the troop on screen) is left alone
     const q = this.extra.queues[i] ?? [];
     if (q.length) { const next = this.sietch(q.shift()); this.say(`prospectors head for ${next.name}`); this.depart(i, next); }   // the game keeps this list at [11D3] for troop 3 (84a6, 848f)
-    else if (!(was & 0x10)) this.say(`troop ${st[o]} has finished prospecting ${this.sietchByPtr(d)?.name}`);   // NOT PORTED: message 0x0E (029f0)
+    else if (!(was & 0x10)) { this.notice(0x0f0e, d); this.say(`troop ${st[o]} has finished prospecting ${this.sietchByPtr(d)?.name}`); }   // 7144: message 0x0E
   }
 
   // ---- time ----
@@ -703,7 +704,25 @@ export class Game {
   // w[0xbc] demand (x10 kg), b[0xbe] how pleased the Emperor is (128 = exactly what he asked), w[0x118d] the day the next demand comes,
   // b[0xc3] demands so far, b[0xcf] days until the next one, w[0xc0] the load Duncan is carrying to the comms room, b[0x11bb] doomed.
   get mail() { return this.extra.mail ??= { inbox: [], seen: [] }; }
-  post(text) { this.mail.inbox.push(text); this.extra.alert = 'A message has arrived in the palace.'; }
+  /** seg000:26da (in part): a message waits in the comms room; from phase 0x38, unless Paul is in room 8, notice 0x201 says so. NOT PORTED: the game's own list at DS:1179 ([C8], [C9]). */
+  post(text) { this.mail.inbox.push(text); if (this.st[0x2a] >= 0x38 && this.st[0xb] !== 8) this.notice(0x201); }
+  // ---- notices (seg000:29ee / 29f0, 2a34, 2a51, 2a7f): up to 10 entries at DS:1190 (count), each the code word (low byte the line of script 0x84 by [EA], high byte the speaker: a person, or 0x0F a place's troop) and the place ----
+  /** seg000:29f0 (29ee: no place): queued only while [000A] bit 1 is set, not twice; a full queue loses its oldest. */
+  notice(ax, di = 0) {
+    const st = this.st; if (!(st[0x0a] & 1)) return; let n = st[0x1190];
+    for (let k = 0; k < n; k++) if (this.w(0x1191 + 4 * k) === ax && this.w(0x1193 + 4 * k) === di) return;
+    if (n >= 10) { this.noticeDrop(); n = 9; }
+    st[0x1190] = n + 1; this.setw(0x1191 + 4 * n, ax); this.setw(0x1193 + 4 * n, di);
+  }
+  /** seg000:2a34: the oldest notice goes ([118F] = 0 when none is left). */
+  noticeDrop() { const st = this.st; if (!st[0x1190]) return; st[0x1190]--; if (!st[0x1190]) st[0x118f] = 0; st.copyWithin(0x1191, 0x1195, 0x11b9); st.fill(0, 0x11b5, 0x11b9); }
+  /** seg000:2a51 / 2a7f: the notices matching fn go (talking to the speaker, entering the comms room drops code 1). */
+  noticeRemove(fn) {
+    const st = this.st, keep = []; for (let k = 0; k < st[0x1190]; k++) { const ax = this.w(0x1191 + 4 * k), di = this.w(0x1193 + 4 * k); if (!fn(ax, di)) keep.push([ax, di]); }
+    if (keep.length === st[0x1190]) return; st[0x1190] = keep.length; keep.forEach(([ax, di], k) => { this.setw(0x1191 + 4 * k, ax); this.setw(0x1193 + 4 * k, di); }); st.fill(0, 0x1191 + 4 * keep.length, 0x1195 + 4 * keep.length);
+  }
+  /** The first notice waiting: { code, who, place }. */
+  get nextNotice() { const st = this.st; if (!st[0x1190]) return null; const ax = this.w(0x1191); return { code: ax & 255, who: ax >> 8, place: this.w(0x1193) }; }
   startShipments() {                                         // story phase 0x15 (seg000:1086): the first demand comes at once
     if (this.st[0xbf] & 0x80) return; this.setw(0x118d, this.day - 1 & 0xffff); this.newDemand();
   }
@@ -734,16 +753,16 @@ export class Game {
     if (st[0x11bb]) return this.gameOver();
     if (!ax) this.newDemand(); else st[0xcf] = -ax & 255;
   }
-  /** seg000:1dda (the hour-8 handler): with a demand open ([BF] 0x10), [0010] bit 8 clear, Paul not in room 8 and [00C2] = 0, message 0x30B reminds Paul of it. NOT PORTED: the message itself (029ee). */
+  /** seg000:1dda (the hour-8 handler): with a demand open ([BF] 0x10), [0010] bit 8 clear, Paul not in room 8 and [00C2] = 0, message 0x30B reminds Paul of it. */
   demandReminder() {
     const st = this.st; if (!(st[0xbf] & 0x10) || (this.w(0x10) & 8) || st[0xb] === 8 || st[0xc2]) return;
-    this.extra.alert = 'The Emperor is waiting for his spice.'; this.say('reminder: the Emperor\'s demand is still open');
+    this.notice(0x30b); this.say('reminder: the Emperor\'s demand is still open');
   }
   /** seg000:1f64 (the hour-4 handler): a Harkonnen raid. Before phase 0x3C only from 7 days after [1154]; only on even days; not the day after a battle hour ([11BC], set by 739e); on a coin flip.
    * The target (2017): the known Fremen sietch furthest north (+4 below 100) not under attack and with no held troops, with Fremen troops other than prospectors,
    * and a Harkonnen fort within 30 (a hidden one first, 5274) other than record 011C that has Harkonnen troops and no Fremen attackers.
    * Up to two Harkonnen troops from that fort go there at once (84a6 + 8357, +3 = 0x8D), the place is under attack (+0A 2), its free troops turn to attacking (83fd), the people there get code 1.
-   * NOT PORTED: messages 0x0C / 0x0D (071b2), the battle screen when Paul is there (6144: [4]/[0B]/[2B]), 5d50 (map marker). */
+   * NOT PORTED: the battle screen when Paul is there (6144: [4]/[0B]/[2B]), 5d50 (map marker). */
   raidHour() {
     const st = this.st;
     if (st[0x2a] < 0x3c) { const ax = this.time - this.w(0x1154); if (ax < 0x70) return; }
@@ -768,8 +787,8 @@ export class Game {
     }
     st[di + 10] |= 2; this.allAttack(di);
     const id = 0x80 | ((di - 0x100) / 28 + 1) << 8; for (let k = 0; k < 9; k++) { const r = 0xfd8 + 16 * k; if (this.w(r + 2) === id) { st[r] = 1; st[r + 1] = st[di + 8]; } }
+    this.notice(di === this.w(0x8e0 + 4) ? 0x0f0d : 0x0f0c, di);   // 1fe7: 0x0D when troop 3 (the prospectors) is there
     this.say(`the Harkonnens attack ${this.sietchByPtr(di)?.name} from ${this.sietchByPtr(bp)?.name}`);
-    this.extra.alert = `The Harkonnens are attacking ${this.sietchByPtr(di)?.name}!`;
   }
   /** seg000:83fd -> 8403: every rallied troop at d still in the fight turns to attacking (6acb job 6); prospectors stop instead (7085). */
   allAttack(d) { const st = this.st; for (const q of this.rallied(d)) { if (st[q + 3] & 0x20) continue; const n = st[q + 3] & 15; if (n === 1) st[q + 3] |= 0x10; else if (n !== 6) this.setJobCode(q, 6); } }

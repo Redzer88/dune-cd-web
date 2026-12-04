@@ -429,6 +429,16 @@ function convCmds(w) {
 
 // ---------- the Emperor's shipments ----------
 const placeNames = () => here().name.split('-');
+/** The first notice waiting (core.js notice, DS:1190), as the game says it (seg000:2bd2 / 2c16 / 96d8): the line of script 0x84 picked by [EA] = its code,
+ * spoken by person AH, or for 0x0F by the leader of the first troop at the place (troop 3 for 0x0E); the place fills {81}-{82}. MODEL: shown at once on the next screen, without the game's delay and call transition. */
+function noticeText() {
+  const n = g.nextNotice, st = g.st, p = g.sietchByPtr(n.place); st[0xea] = n.code;
+  const line = lineFor(st, 16, 4); st[0xea] = 0xff; g.noticeDrop(); persist();
+  if (!line) return null;
+  let who = PEOPLE[n.who] ?? '';
+  if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
+  return `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`;
+}
 const ctx = () => ({ item: T.ITEMS[T.itemNow(g.st)] });
 const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
 // Duncan's offers (loc_022b1) and the lines the game gives each one (script 26, by condition tag).
@@ -455,7 +465,7 @@ function shipChoice(kind) {
 }
 const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
 function readMail() {
-  const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null;
+  const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
   if (m.n >= 158 && m.n <= 162) g.st[0xbf] |= 0x20;     // the demand has been read: Duncan now talks about it
   if (m.n >= 163) g.st[0xbf] &= ~1;
   V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
@@ -495,6 +505,7 @@ async function render() {
   if (!V.conv) stopVoice();
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
+  if (!V.conv && g.nextNotice) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
     const desert = !!V.desert, vs = desert ? [desertPic(s)] : views(s), vi = desert ? 0 : ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes

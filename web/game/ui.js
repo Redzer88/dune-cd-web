@@ -495,7 +495,8 @@ function flyTo(s) {
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
   if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
-    animateBust(0, () => { move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }); }); }
+    const frames = prepTakeOff(from, Math.max(0, g.st[from.o + 21] - 1));   // built while the head drops
+    animateBust(0, async () => { const f = await frames; move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }, false, f); }); }
   else { move(); gotoSietch(s.k, hrs); render(); }
 }
 // draw_orni (seg000:3aa9) for frame counter c ([4731]): body 0, joint 1 (+6,+30), legs 2 + min(max(c-15,0),5) (+4,+50), wings 8 + min(c,14)
@@ -508,25 +509,31 @@ async function drawOrni(octx, x, y, c) {
 // the parked ornithopters (get_orni_position 3a95: (149,57), (202,73) for areas 0x20+; each next one +70,+10). takeoff = null: all parked;
 // a counter c: the one taking off or landing is drawn at the first place with frame c, moved once past frame 14 (seg000:4840: n = c - 14,
 // x - 5n, y - n*n/2), and the others ([46FF], those still here) parked after it
-async function drawParked(octx, s, takeoff) {
+async function drawParked(octx, s, takeoff, parked = null) {
   octx.clearRect(0, 0, 320, 152);
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
   if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
   else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
-  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;   // ours takes the one leaving out of the stock before the take-off, so the rest are the others (the game decrements after the flight, 4789)
+  const others = parked ?? (takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1);   // ours takes the one leaving out of the stock before the take-off, so the rest are the others (the game decrements after the flight, 4789)
   for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
 }
-// take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F
-async function takeOff(s, done, landing = false) {
-  const steps = landing ? Array.from({ length: 0x1f }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i + 1);
-  for (const c of steps) { V.takeoff = c;
-    // draw into the canvas on screen now: the clock may have drawn the scene again, and with the CRT look on the scene's canvases are
-    // replaced by converted copies (p3Swap), so the frame is drawn off screen and put through the same conversion
-    const live = document.querySelector('#scene canvas.orni');
-    if (live) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), g.sietch(s.k), c);   // read the stock now: the one taking off has already left it
-      const out = live.classList.contains('p3c') ? crtCanvas(src) : src, lx = live.getContext('2d'); lx.clearRect(0, 0, live.width, live.height); lx.drawImage(out, 0, 0, live.width, live.height); }
-    await new Promise(r => setTimeout(r, 100)); }
-  V.takeoff = null; done();
+// take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (200 Hz: 0.1 s); landing (48e5) runs it back from 0x1F. All the frames
+// are built (and colour-converted) before the first is shown, then played on one steady clock, so a slow frame cannot stall the others
+const TKCACHE = new Map();
+function prepTakeOff(s, others, landing = false) {
+  const key = [s.area >= 0x20, others, skyPhase(), landing].join();
+  if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x1f }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i + 1);
+    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
+  return TKCACHE.get(key);
+}
+function playSfx(n) { try { const a = new Audio(fresh(`assets/voice/SFX${n}.wav`)); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} }   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
+async function takeOff(s, done, landing = false, frames = null) {
+  frames ??= await prepTakeOff(s, g.sietch(s.k).inv.ornithopters, landing); playSfx(landing ? 7 : 6);
+  const t0 = performance.now();
+  for (let i = 0; i < frames.length; i++) { const wait = t0 + i * 100 - performance.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); V.takeoff = frames[i].c;
+    const live = document.querySelector('#scene canvas.orni');   // the one on screen now (the clock may have drawn the scene again; with the CRT look on, p3Swap replaces the scene's canvases)
+    if (live) { const out = live.classList.contains('p3c') && frames[i].p3 ? frames[i].p3 : frames[i].raw, lx = live.getContext('2d'); lx.clearRect(0, 0, live.width, live.height); lx.drawImage(out, 0, 0); } }
+  await new Promise(r => setTimeout(r, 100)); V.takeoff = null; done();
 }
 function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
@@ -828,7 +835,10 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
 // the arrow keys scroll the Dune Map like the compass
 if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
   const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
-function go(kind) { V.plan = false; if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0, room: V.kind === 'cave' ? V.rec ?? 2 : 1 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
+// seg000:4340 -> ab4f: opening the cockpit plays voice 0x2BC of system speaker 0x19, the file PZ2BC (name by a8bc: 'P' + letter + 3 hex digits + 'I'
+// on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
+function cockpitVoice() { try { const a = new Audio(fresh('assets/voice/PZ2BCI.wav')); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} }
+function go(kind) { V.plan = false; if (kind === 'flight') cockpitVoice(); if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0, room: V.kind === 'cave' ? V.rec ?? 2 : 1 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null, panelHighlight = () => {};
 function animateBust(to, done, ms = 110) {

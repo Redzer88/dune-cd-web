@@ -51,15 +51,21 @@ def main(raw, out):
             open(os.path.join(vd, name + '.wav'), 'wb').write(wav(pcm, rate))
             lip[name] = {'l': shapes or [], 'p': pauses(pcm, rate), 'q': pauses(pcm, rate, quiet=7.0, minsteps=4)}   # p = clear silences, q = looser ones (used only when p has too few)   # every voice is listed; the ones without lip data have an empty list
             n += 1
-    # sound effect 2 (audio_start_voc al=2 at seg000:b02f): the page turn of the book, from SN2
-    sp = os.path.join(os.path.dirname(raw.rstrip('/')), 'unpacked', 'SN2.unp')
-    if os.path.exists(sp):
-        b = open(sp, 'rb').read(); q = struct.unpack_from('<H', b, 20)[0]; pcm = b''; rate = 11000
+    # the sound effects (audio_start_voc al=n plays the resource SNn, resources 0xE4-0xED: SN1-4, SN6, SNA are HSQ, SN5, SN7-9 plain VOC files; both hold a
+    # Creative Voice File): SFX<n>.wav (n = 1-9, 10 for SNA). Used so far: 2 the page turn (seg000:b02f), 6 the ornithopter's take-off (47f4),
+    # 7 its landing (4902), 8 the flight (4924)
+    base = os.path.dirname(raw.rstrip('/'))
+    for k, nm in enumerate(['SN1', 'SN2', 'SN3', 'SN4', 'SN5', 'SN6', 'SN7', 'SN8', 'SN9', 'SNA'], 1):
+        sp = next((c for c in (os.path.join(base, 'unpacked', nm + '.unp'), os.path.join(raw, nm + '.VOC'), os.path.join(base, 'raw', nm + '.VOC')) if os.path.exists(c)), None)
+        if not sp: continue
+        b = open(sp, 'rb').read()
+        if b[:19] != b'Creative Voice File': continue
+        q = struct.unpack_from('<H', b, 20)[0]; pcm = b''; rate = 11000
         while q < len(b) and b[q] != 0:
             t = b[q]; ln = b[q + 1] | b[q + 2] << 8 | b[q + 3] << 16; body = b[q + 4:q + 4 + ln]
             if t == 1: rate = round(1e6 / (256 - body[0])); pcm += body[2:]
             q += 4 + ln
-        if pcm: open(os.path.join(vd, 'SFX2.wav'), 'wb').write(wav(pcm, rate))
+        if pcm: open(os.path.join(vd, 'SFX%d.wav' % k), 'wb').write(wav(pcm, rate))
     json.dump(lip, open(os.path.join(vd, 'lip.json'), 'w'), separators=(',', ':'))
     print(f'voices: {n} files, {sum(1 for v in lip.values() if v["l"])} with lip data -> {vd}')
 

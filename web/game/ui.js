@@ -489,8 +489,8 @@ const fmt = n => n.toLocaleString('en');
 // stock where you took off to the stock where you land
 function flyTo(s) {
   const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
-  // the orni you flew always lands with you, even when none was recorded where you took off; it leaves the stock as it takes off
-  const move = () => { if (orni) { if (from.inv.ornithopters > 0) g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };
+  // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one
+  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
   if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
@@ -561,7 +561,7 @@ async function render() {
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
     if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
-    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (here().inv.ornithopters > 0) go('flight'); }, here().inv.ornithopters === 0], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
@@ -1260,7 +1260,7 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
-    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { V.mp = null; go('flight'); }],
+    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { if (here().inv.ornithopters > 0) { V.mp = null; go('flight'); } }, here().inv.ornithopters === 0],
       [COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]);
   }
   // the cockpit scrolls by the game's steps (ui_click_map_* 881f-882e, DS:145E-146D): 12 rows up or down, 4098/65536 of a turn left or right;

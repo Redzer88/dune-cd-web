@@ -31,7 +31,7 @@ export function setMapBytes(m) { MAPH = m; }
 export function mapIndex(x, y) { const a = Math.min(98, Math.abs(y)), bp = 2 * ROWW[a], p = bp * x, col = Math.floor(p / 65536) + (p >> 15 & 1); return [25340 + (y < 0 ? -ROWOFF[a] : ROWOFF[a]) + col, bp]; }
 
 export class Game {
-  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [], mv2: true, lists: true }; }
+  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { news: [], mv2: true, lists: true }; }
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
@@ -109,16 +109,25 @@ export class Game {
     const d = this.w(o + 4); if (d >= 0x100 && d < 0x100 + 28 * 70 && !st[d + 0xb]) { st[d + 0xb] = 2; this.holdRing(d, 0x20); }
     this.say(`troop ${st[o]} at ${this.sietchByPtr(d)?.name} rallied`); return true;
   }
-  /** seg000:7b6a: Paul stops talking to a troop's leader: +10 keeps only bits 0x3F0, +12 loses 0x1A00, the start day (+14) is today. NOT PORTED: 1ebe (phase 0x64 for a released troop in phases 0x60-0x63). */
-  endTalk(i) { const o = 0x8aa + 27 * i; this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
-  moveTroop(i, dests) {  // army/spice: one destination; prospectors: up to three (queue)
+  /** seg000:7b6a: Paul stops talking to a troop's leader: 1ebe (in phases 0x60-0x63 a troop Chani released, +12 0x800, moves the story to phase 0x64),
+   * +10 keeps only bits 0x3F0, +12 loses 0x1A00, the start day (+14) is today. */
+  endTalk(i) { const o = 0x8aa + 27 * i; if ((this.w(o + 0x12) & 0x800) && (this.st[0x2a] - 0x60 & 255) < 4) this.setPhase(0x64); this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
+  /** An order to go: one place; troop 3 (record 08E0) takes up to three, kept as the game keeps them at [11D3] (seg000:8217-822d). */
+  moveTroop(i, dests) {
     const t = this.troop(i); const list = (Array.isArray(dests) ? dests : [dests]).filter(Boolean); if (!list.length || !t.rallied) return false;
-    this.extra.queues[i] = list.slice(1).map(s => s.k); this.extra.prospectDays[i] = 0;
+    if (t.o === 0x8e0) for (let k = 0; k < 3; k++) this.setw(0x11d3 + 2 * k, list[k] ? list[k].o : 0);
     this.say(`troop ${t.id} leaves ${t.at?.name} for ${list[0].name}`); this.depart(i, list[0]); return true;
   }
+  /** seg000:8347: troop 3's list loses its first place. */
+  routeShift() { this.st.copyWithin(0x11d3, 0x11d5, 0x11db); }
   /** seg000:84a6 / 84ca: a troop sets off for sietch d. One already walking just turns to the new place; one that sets off takes its first 7 steps at once. */
   depart(i, d) {
-    const st = this.st, o = 0x8aa + 27 * i, p = 0x100 + 28 * d.k;
+    const st = this.st, o = 0x8aa + 27 * i;
+    if (o === 0x8e0) {                                    // 848f: troop 3 goes to the first place on its list that is not where it stands; none: it stays
+      let di = this.w(0x11d3); while (di && this.w(o + 4) === di && !(st[o + 3] & 0x40)) { this.routeShift(); di = this.w(0x11d3); }
+      if (!di) return; d = { k: (di - 0x100) / 28, o: di };
+    }
+    const p = 0x100 + 28 * d.k;
     if (st[o + 3] & 0x40) { st[o + 4] = p & 255; st[o + 5] = p >> 8; if ((st[o + 3] & 3) === 3) st[o + 3] &= 0xfc; return; }
     // NOT PORTED: 6ebf (the job figures of troops there), 7f75, 8461 (redraw)
     this.listRemove(o); const from = this.w(o + 4);
@@ -156,16 +165,17 @@ export class Game {
   /** seg000:6b25: a job starts now (+0A the hour, +0C / +0E cleared: a prospector works out its hours again). Also used on arrival and on a new job (MODEL until 7f5f is decoded). */
   jobStart(o) { this.setw(o + 0xa, this.time); this.setw(o + 0xc, 0); this.setw(o + 0xe, 0); }
   /** seg000:8357: the troop stands on its sietch. At a Harkonnen-held fort or a place under attack (8387) it joins the troops there:
-   * spies uncover a hidden place; alone there it has won (7429); otherwise every free troop there turns to attacking (8403).
-   * Elsewhere attackers and spies become trainers (6ac5). NOT PORTED: troop 3's prospecting list (8347), 841f (equipment search), 5d44 (map refresh). */
+   * spies uncover a hidden place (at a known one they attack too); alone there it has won (7429); otherwise every free troop there turns to attacking (8403).
+   * Elsewhere attackers and spies become trainers (6ac5). Troop 3 arriving at the first place on its list drops it (8347). NOT PORTED: 841f (equipment search), 5d44 (map refresh). */
   arrive(i) {
     const st = this.st, o = 0x8aa + 27 * i, d = this.w(o + 4), nib = st[o + 3] & 15;
-    st.copyWithin(o + 6, d + 2, d + 6); this.extra.prospectDays[i] = 0;
+    if (o === 0x8e0 && this.w(0x11d3) === d) this.routeShift();
+    st.copyWithin(o + 6, d + 2, d + 6);
     this.say(`troop ${st[o]} arrives at ${this.sietchByPtr(d)?.name}`);
     if ((st[d + 10] & 2) || (st[d + 8] >= 0x28 && !(st[d + 10] & 8))) {
       this.settle(o);
-      if (nib === 5) { st[d + 10] &= 0x7f; return; }
-      if (st[d + 9] === st[o]) return this.attackWon(d);
+      if (nib === 5) { if (st[d + 10] & 0x80) { st[d + 10] &= 0x7f; return; } }   // 839a: spies uncover a hidden place; at a known one they join the attack
+      else if (st[d + 9] === st[o]) return this.attackWon(d);
       this.allAttack(d); return;
     }
     if (nib === 5 || nib === 6) this.setJobCode(o, st[o + 3] & 0xfc);
@@ -613,8 +623,7 @@ export class Game {
       this.addSkill(o, 0, 2); st[d + 10] |= 0x40; this.say(`${this.sietchByPtr(d)?.name} prospected (density ${st[d + 0x12]})`);
     }
     const was = st[o + 3]; this.canWork(o, false); this.setw(o + 0xe, 100);   // NOT PORTED: [46EF] (the troop on screen) is left alone
-    const q = this.extra.queues[i] ?? [];
-    if (q.length) { const next = this.sietch(q.shift()); this.say(`prospectors head for ${next.name}`); this.depart(i, next); }   // the game keeps this list at [11D3] for troop 3 (84a6, 848f)
+    if (this.w(0x11d3)) { this.say(`troop ${st[o]} moves on from ${this.sietchByPtr(d)?.name}`); this.depart(i, { k: (d - 0x100) / 28, o: d }); }   // 7139 -> 84a6: troop 3 follows its list (another prospector 'leaves' for where it stands, as in the game)
     else if (!(was & 0x10)) { this.notice(0x0f0e, d); this.say(`troop ${st[o]} has finished prospecting ${this.sietchByPtr(d)?.name}`); }   // 7144: message 0x0E
   }
 
@@ -704,8 +713,21 @@ export class Game {
   // w[0xbc] demand (x10 kg), b[0xbe] how pleased the Emperor is (128 = exactly what he asked), w[0x118d] the day the next demand comes,
   // b[0xc3] demands so far, b[0xcf] days until the next one, w[0xc0] the load Duncan is carrying to the comms room, b[0x11bb] doomed.
   get mail() { return this.extra.mail ??= { inbox: [], seen: [] }; }
-  /** seg000:26da (in part): a message waits in the comms room; from phase 0x38, unless Paul is in room 8, notice 0x201 says so. NOT PORTED: the game's own list at DS:1179 ([C8], [C9]). */
-  post(text) { this.mail.inbox.push(text); if (this.st[0x2a] >= 0x38 && this.st[0xb] !== 8) this.notice(0x201); }
+  /** seg000:26da: a message waits in the comms room. The game's list at DS:1179 ([C8] entries, [C9] unread): a word each, the low byte the kind (0x0B the Emperor; bit 7 read),
+   * the high byte its number; not listed twice; a full list loses its oldest (272f). From phase 0x38, unless Paul is in room 8, notice 0x201 says so. The texts' details stay in extra.mail. */
+  post(m) {
+    const st = this.st, ax = (m.n - 156) << 8 | 0x0b; let n = st[0xc8];
+    for (let k = 0; k < n; k++) if (this.w(0x1179 + 2 * k) === ax) return;
+    if (n >= 10) { st[0xc8]--; st.copyWithin(0x1179, 0x117b, 0x118d); this.setw(0x118b, 0); n = 9; }
+    this.setw(0x1179 + 2 * n, ax); st[0xc8] = n + 1; st[0xc9] = st[0xc9] + 1 & 255; this.mail.inbox.push(m);
+    if (st[0x2a] >= 0x38 && st[0xb] !== 8) this.notice(0x201);
+  }
+  /** seg000:292f-2951: reading a message marks it (bit 7) and lowers [C9]; reading a demand (0x020B / 0x030B) sets [BF] bit 0x20. */
+  mailRead(m) {
+    const st = this.st, ax = (m.n - 156) << 8 | 0x0b;
+    for (let k = 0; k < st[0xc8]; k++) if (this.w(0x1179 + 2 * k) === ax) { st[0x1179 + 2 * k] |= 0x80; st[0xc9] = st[0xc9] - 1 & 255; break; }
+    if (((ax >> 8) - 2 & 255) < 2) st[0xbf] |= 0x20;
+  }
   // ---- notices (seg000:29ee / 29f0, 2a34, 2a51, 2a7f): up to 10 entries at DS:1190 (count), each the code word (low byte the line of script 0x84 by [EA], high byte the speaker: a person, or 0x0F a place's troop) and the place ----
   /** seg000:29f0 (29ee: no place): queued only while [000A] bit 1 is set, not twice; a full queue loses its oldest. */
   notice(ax, di = 0) {
@@ -727,13 +749,13 @@ export class Game {
     if (this.st[0xbf] & 0x80) return; this.setw(0x118d, this.day - 1 & 0xffff); this.newDemand();
   }
   /** seg000:20d2: the next demand: ([C3] x 150 + 100) x (224 + rand_masked 0-63) / 256; after a short load ([BE] < 128) x (511 - 2 x [BE]) / 256; 0xFFFF on overflow.
-   * NOT PORTED: [BF] bit 0x20 is also cleared here (the game clears it elsewhere). */
+   * ([BF] bit 0x20, the demand read, is cleared only when a load is sent: 25b6.) */
   newDemand() {
     const st = this.st, n = st[0xc3]; st[0xc3] = n + 1 & 255;
     let dx = 0xffff, cx = n * 150;
     if (cx <= 0xffff && (cx += 100) <= 0xffff) { const p = (this.randMasked(0x3f) + 0xe0) * cx;
       if (p < 0x1000000) { dx = p >> 8 & 0xffff; if (st[0xbe] < 0x80) { const q = (0x100 + (~(st[0xbe] << 1) & 255)) * dx; dx = q >= 0x1000000 ? 0xffff : q >> 8 & 0xffff; } } }
-    const be = st[0xbe]; this.setw(0xbc, dx); st[0xcf] = 0; st[0xbf] |= 0x90; st[0xbf] &= ~0x20;
+    const be = st[0xbe]; this.setw(0xbc, dx); st[0xcf] = 0; st[0xbf] |= 0x90;
     this.post(this.emperor(be >= 0x80 ? 158 : 159)); this.say(`the Emperor demands ${dx * 10} kg of spice today`);
   }
   mood() { const b = this.st[0xbe]; return (b < 1) + (b < 0x40) + (b < 0x80) + (b < 0x90) + (b < 0xff); }   // loc_024d2: 0 delighted .. 5 betrayed

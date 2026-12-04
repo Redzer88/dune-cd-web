@@ -466,7 +466,7 @@ function shipChoice(kind) {
 const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
-  if (m.n >= 158 && m.n <= 162) g.st[0xbf] |= 0x20;     // the demand has been read: Duncan now talks about it
+  g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
   if (m.n >= 163) g.st[0xbf] &= ~1;
   V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
   persist(); render();

@@ -173,7 +173,7 @@ function restore() {
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)
 function p3Swap(el) {
-  const put = src => { if (!el.isConnected) return; const cv = crtCanvas(src); cv.className = el.classList.contains('pic') ? 'p3c pic' : 'p3c'; cv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(cv); };
+  const put = src => { if (!el.isConnected) return; const cv = crtCanvas(src); cv.className = el.className + ' p3c'; cv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(cv); };
   if (el.tagName === 'CANVAS') put(el); else if (el.complete && el.naturalWidth) put(el); else el.addEventListener('load', () => put(el), { once: true });
 }
 
@@ -518,7 +518,13 @@ async function drawParked(octx, s, takeoff) {
 // take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F
 async function takeOff(s, done, landing = false) {
   const steps = landing ? Array.from({ length: 0x1f }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i + 1);
-  for (const c of steps) { V.takeoff = c; const cv = V.orniCanvas; if (cv?.isConnected) await drawParked(cv.getContext('2d'), s, c); await new Promise(r => setTimeout(r, 100)); }
+  for (const c of steps) { V.takeoff = c;
+    // draw into the canvas on screen now: the clock may have drawn the scene again, and with the CRT look on the scene's canvases are
+    // replaced by converted copies (p3Swap), so the frame is drawn off screen and put through the same conversion
+    const live = document.querySelector('#scene canvas.orni');
+    if (live) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c);
+      const out = live.classList.contains('p3c') ? crtCanvas(src) : src, lx = live.getContext('2d'); lx.clearRect(0, 0, live.width, live.height); lx.drawImage(out, 0, 0, live.width, live.height); }
+    await new Promise(r => setTimeout(r, 100)); }
   V.takeoff = null; done();
 }
 function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
@@ -545,7 +551,7 @@ async function render() {
     if (at && !cuW) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
-      const orn = h('canvas', { class: 'pic', width: 320, height: 152 });
+      const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null);
       V.orniCanvas = orn; sc.append(orn);
     }
@@ -553,7 +559,7 @@ async function render() {
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
-    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || (desert ? `You are out in the open desert near ${s.name}.` : 'An ornithopter waits near the entrance.' + (companions().length ? ' With you: ' + companions().map(n => PEOPLE[n]).join(', ') + '.' : ''))));
+    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
     if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => go('flight')], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
@@ -574,7 +580,7 @@ async function render() {
     if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
-      sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg || ((inRoom.length ? inRoom.map(w => w.name).join(', ') + (inRoom.length > 1 ? ' are here.' : ' is here.') : 'Nobody is here.') + (withYou.length ? ' With you: ' + withYou.join(', ') + '.' : '')))); }
+      if (V.msg) sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)); }
     cmds = [['See Dune map', () => go('map')]];
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
@@ -1184,7 +1190,7 @@ async function renderMap(sc, flight = false) {
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
     for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
-      densIcons.push({ s, px, py }); await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
+      densIcons.push({ s, px, py }); await dIcon(x, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
       x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
     if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); RAMP.forEach((c, k) => { x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(170 + 4 * k, 114, 3, 5); }); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
     {   // clicking the label switches the window (seg000:5970); pointing at it lights the label (the bar turns white with the text in the bar's blue; the real box is the text plus 8 columns on the left and 10 on the right: x 81-160 for SPICE DENSITY)

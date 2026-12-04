@@ -1268,14 +1268,13 @@ async function renderMap(sc, flight = false) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
     // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
     const title = COMMAND1[pal ? 68 : village ? 69 : fort ? 70 : 67], name = pal ? s.name.replace(/-(.+)$/, ' ($1)') : s.name;
-    // the box opens directly right of the place picked, over whatever is there;
-    // the water lines only when there is a wind-trap and the equipment only when there is some (user, from the real game)
-    const lines = [], water = !pal && !fort && !village && s.windtrap, showEq = !pal && !fort && eq.length > 0;
-    const hgt = 30 + (water ? 24 : 0) + (showEq ? 26 : 0), px0 = Math.round(X(s.x)) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(Y(s.y)) - (hgt >> 1)));   // seg000:5f25: 15 right of the place (130 back to its left past x 210), centred on it, rows 4..148
+    // seg000:600e: the box gives the place's type and name; its contents are chosen by 6252: an ordinary sietch, palace or village is kind 2, whose
+    // height (the table at DS:11D0: 88, 60, 30) is 30, so nothing else is shown (water and equipment only for the forts 5d36 marks; the
+    // equipment seen with "Ask for more information" is the troop box, 79bf). Placed by 5f25: 15 right of the place (130 back past x 210),
+    // centred on it, within rows 4..148, 106 wide
+    const hgt = 30, px0 = Math.round(X(s.x)) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(Y(s.y)) - (hgt >> 1)));
     boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
-    tallText(x, title, bx + 7, by + 5, GOLD); tallText(x, name, bx + 3, by + 16, 'rgb(220,220,230)'); let ly = by + 30;
-    if (water) { tallText(x, COMMAND1[107], bx + 3, ly, 'rgb(80,130,230)'); tallText(x, 'wind-trap', bx + 9, ly + 9, 'rgb(150,190,255)'); ly += 24; }
-    if (showEq) { tallText(x, COMMAND1[109], bx + 5, ly, GOLD); await eqIcons(eq, bx + 7, ly + 12); }
+    tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
     if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
     else if (s.k !== here().k) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);

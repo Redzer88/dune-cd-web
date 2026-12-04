@@ -963,7 +963,7 @@ const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoo
 const ICON_BINS = {};
 // colours per sprite index, fitted on your capture of the real window (each game sprite aligned to the icon on screen, the brightest scanline of each pixel): the palace's reds, the fort's blues,
 // the sietch arch in two tints (pink-white when no troop is rallied there yet, brown once Fremen are); indices nobody showed (village 60, Harkonnen palace 62) use the nearest family
-const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52], 10: [177, 56, 32], 11: [161, 52, 29], 12: [206, 67, 38] }, fort: { 1: [42, 53, 100], 2: [64, 80, 145], 3: [94, 118, 195], 9: [162, 189, 239], 8: [50, 36, 52] },
+const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52], 10: [177, 56, 32], 11: [161, 52, 29], 12: [206, 67, 38] }, fort: { 1: [42, 53, 95], 2: [60, 75, 140], 3: [94, 117, 196], 9: [163, 189, 240], 8: [49, 45, 64] },
   archBrown: { 5: [64, 20, 9], 7: [110, 43, 21], 8: [25, 7, 3], 13: [84, 32, 15], 14: [147, 72, 34], 15: [193, 120, 59] }, archPink: { 5: [90, 65, 91], 7: [182, 164, 194], 8: [51, 40, 50], 13: [134, 111, 138], 14: [229, 221, 239], 15: [254, 255, 255] } };
 async function dIcon(x, k, cx, cy, recruited) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());

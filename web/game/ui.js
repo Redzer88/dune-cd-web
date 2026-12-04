@@ -1007,12 +1007,12 @@ const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoo
 const ICON_BINS = {};
 // colours per sprite index, fitted on your capture of the real window (each game sprite aligned to the icon on screen, the brightest scanline of each pixel): the palace's reds, the fort's blues,
 // the sietch arch in two tints (pink-white when no troop is rallied there yet, brown once Fremen are); indices nobody showed (village 60, Harkonnen palace 62) use the nearest family
-const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52], 10: [177, 56, 32], 11: [161, 52, 29], 12: [206, 67, 38] }, fort: { 1: [42, 53, 95], 2: [60, 75, 140], 3: [94, 117, 196], 9: [163, 189, 240], 8: [49, 45, 64] },
-  archBrown: { 5: [64, 20, 9], 7: [110, 43, 21], 8: [25, 7, 3], 13: [84, 32, 15], 14: [147, 72, 34], 15: [193, 120, 59] }, archPink: { 5: [90, 65, 91], 7: [182, 164, 194], 8: [51, 40, 50], 13: [134, 111, 138], 14: [229, 221, 239], 15: [254, 255, 255] } };
 async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
   const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5], 53: [17, 11], 76: [22, 10] }[k], b = ICON_BINS[k];
-  const pal = k === 53 || k === 76 ? COCKPIT_PALACE : k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? DENS_COL.archPink : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
+  // the colours are the game's own: ICONES 53, 58-62 and 76 use palette entries 0-15, which hold the character palette (PERS / POR, loaded with the
+  // people and left in place); 63 uses 224-234 (ONMAP / ORNYPAN); all at 0.87, as the DOSBox screen shows the map (the factor fitted on the cockpit map)
+  const pal = k === 63 ? FAR_SIETCH : PERS_LOW, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 // seg000:5e12-5e2b: a sietch further from Paul than his reach [1176] is drawn with ICONES 63 instead of 58 (the same arch in palette entries
@@ -1084,16 +1084,19 @@ const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image
 // The cockpit's map is drawn like the spice density window (seg000:b714 -> b7d2): one byte of MAP per pixel and one row per row, here into the
 // 160x89 window at (81,45), centred on the view's centre; its colours are ORNYPAN's own map entries 20-31 (orange to near black; ONMAP has the
 // light yellows there), and its places are the small ICONES 58-62 by area (seg000:5e42; the red one is the palace)
-// the palace in the cockpit is pure red (no green or blue), measured on the recording at 0:14: about 192, 152, 136, 96 and 88
-const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [96, 0, 0], 6: [88, 0, 0], 8: [56, 0, 0] };
-// the emblem's blink: every 2 seconds, half on and half off (user, from the real game)
+// the Dune Map's frame (seg000:5b69 from 43b9): four outlines round the map rectangle (4,4)-(316,148) (DS:148A), each a pixel further out, in the
+// map panel's colours 0xFC, 0xFA, 0xF8, 0xF6 (ONMAP's palette)
+async function mapFrame(x) { let [x0, y0, x1, y1] = [4, 4, 316, 148]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); x.strokeStyle = `rgb(${c.join(',')})`; x.lineWidth = 1; x.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; } }
+// the emblem (seg000:445d, added by the cockpit only): ICONES 0x4C, top-left at the place less 13 across and less its height (10) down, redrawn by a
+// frame task every 0x12C ticks (the timer runs at 1193182 / 0x1745 = 200 Hz: 1.5 s) and drawn on every other run: 1.5 s on, 1.5 s off
 // seg000:7f27: a place's free equipment ([46FE..]) = its stock (+14..+1A) less what its troops use: the troops housed there (the sietch's +9, then each
 // troop's +1) each take one of every item whose bit is set in their +19 (0x80 harvester, 0x40 ornithopter, ...); [46FF] = the free ornithopters
 function freeOrni(s) { let n = g.st[s.o + 0x15], id = g.st[s.o + 9], guard = 0; while (id && guard++ < 70) { const o = 0x8aa + 27 * (id - 1); if (g.st[o + 0x19] & 0x40) n = Math.max(0, n - 1); id = g.st[o + 1]; } return n; }
 // seg000:878c (the Dune Map's TAKE AN ORNITHOPTER) and 5fb0 (GO THERE FLYING AN ORNI): greyed out in the open desert ([8] = 0xFF); at a palace, village or
 // fort ([8] >= 0x20) only in rooms 1-2 (outside and the first room); at a sietch in any room; and only with a free ornithopter ([46FF] > 0)
 function canFlyFromMap() { const f = V.mapFrom, s = here(); if (!f || f.desert || f.kind === 'flight') return false; if (s.area >= 0x20 && (f.room ?? 1) >= 3) return false; return freeOrni(s) > 0; }
-function blinkLayer(ev) { const set = () => { ev.style.visibility = performance.now() % 2000 < 1000 ? 'visible' : 'hidden'; }; set(); const iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); set(); }, 50); }   // one clock for all: the map is redrawn often, and a fresh start each time kept it lit
+function blinkLayer(ev) { const set = () => { ev.style.visibility = performance.now() % 3000 < 1500 ? 'visible' : 'hidden'; }; set(); const iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); set(); }, 50); }   // one clock for all: the map is redrawn often, and a fresh start each time kept it lit
+const PERS_LOW = Object.fromEntries(PANELDATA.pers.slice(0, 16).map((c, i) => [i, c.map(v => Math.round(v * .87))]));
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
@@ -1111,28 +1114,36 @@ async function cockpit(S, cu, crow) {
   const icons = [];
   c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
   for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix - 6 || px >= ix + iw + 6 || py < iy - 6 || py >= iy + ih + 6) continue;
-    icons.push({ s, px, py }); await dIcon(c, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k), COCKPIT_PALACE); }
+    icons.push({ s, px, py }); await dIcon(c, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k)); }
   c.restore();
-  // the Atreides emblem (ICONES 53, 17x11, pure reds) over the place you are, blinking: on about 0.9 s, off about 1.5 s (measured at 0:41 of the
-  // recording at 50 frames a second; its top-left 11 left of and 9 above the place). Drawn on its own layer so the blink leaves the map alone
+  // the Atreides emblem over the place you are (seg000:445d): drawn on its own layer so the blink leaves the map alone
   const me = here(), [ex, ey] = toWin(g.st[me.o + 2] | g.st[me.o + 3] << 8, me.y), em = document.createElement('canvas'); em.width = 320; em.height = 152;
-  { const ec = em.getContext('2d'); ec.save(); ec.beginPath(); ec.rect(ix, iy, iw, ih); ec.clip(); await dIcon(ec, 76, Math.round(ex) - 13 + 11, Math.round(ey) - 9 + 5); ec.restore(); }
+  { const ec = em.getContext('2d'); ec.save(); ec.beginPath(); ec.rect(ix, iy, iw, ih); ec.clip(); await dIcon(ec, 76, Math.round(ex) - 13 + 11, Math.round(ey) - 10 + 5); ec.restore(); }
   const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
-  return { ck, icons, em };
+  return { ck, icons, em, me: [ex, ey] };
 }
-// the title line over the window (seg000:45de, small font): "SELECT DESTINATION ON MAP" until the pointer is over the map, then
-// "Sietch: <name>" over a place and "DESERT" elsewhere; a place in the window is picked by clicking it
-function cockpitTitle(sc, hot, ck, icons, pick) {
-  const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, 38, 158, 7);
-  const say = (s, col) => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 38); smallText(c, s, 85, 39, col); };
-  const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; return [gx, gy, inWin(gx, gy) && icons.find(i => Math.abs(i.px - gx) <= 5 && Math.abs(i.py - gy) <= 4)]; };
-  say(COMMAND1[86], TITLE_RED);
-  hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) return say(COMMAND1[86], TITLE_RED); say(ic ? COMMAND1[67] + ic.s.name : COMMAND1[163], 'rgb(255,255,255)'); hot.style.cursor = ic ? gameCursor('hand') : ''; });
-  hot.addEventListener('mouseleave', () => say(COMMAND1[86], TITLE_RED));
+// the title line (seg000:45de, 4586, 4658; small font at (85, 38) in the cockpit): with the pointer off the map "SELECT DESTINATION ON MAP" (phrase
+// 0x57) typed one letter each 0x18 ticks (120 ms) in colour 0x61 of the time-of-day palette; over the map the place within 9 of the pointer
+// (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
+// directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
+// set by any palette ours has; the recording shows it white
+function cockpitTitle(sc, hot, ck, icons, pick, me) {
+  const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, 37, 158, 8);
+  const sky = SKY.palettes[skyPhase()], typeCol = `rgb(${[0, 1, 2].map(k => Math.round(sky[0x61 * 3 + k] * .87)).join(',')})`;
+  let typing = 0, shown = '';
+  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, s.slice(0, n), 85, 38, col); };
+    if (!typed) { shown = s; return put(s.length); } if (shown === s) return; shown = s; let n = 0; put(0); typing = setInterval(() => { put(++n); if (n >= s.length || !tc.isConnected) clearInterval(typing); }, 120); };
+  const angle = (dx, dy) => { let a; if (Math.abs(dx) >= Math.abs(dy)) { if (Math.abs(dx) < 1) return null; a = Math.trunc(32 * dy / dx) + (dx >= 0 ? 0x40 : 0xc0); } else { if (Math.abs(dy) < 1) return null; a = Math.trunc(32 * dx / dy); if (dy >= 0) a -= 0x80; a = -a; } return a & 255; };
+  const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; let best = null, bd = 9; for (const i of icons) { const d = Math.abs(i.px - gx) + Math.abs(i.py - gy); if (d < bd) { bd = d; best = i; } } return [gx, gy, inWin(gx, gy) && best]; };
+  say(COMMAND1[86], typeCol, true);
+  hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) return say(COMMAND1[86], typeCol, true);
+    if (ic) { say(COMMAND1[67] + ic.s.name, 'rgb(255,255,255)'); hot.style.cursor = gameCursor('hand'); return; } hot.style.cursor = '';
+    const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1);
+    say(COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : ''), 'rgb(255,255,255)'); });
+  hot.addEventListener('mouseleave', () => say(COMMAND1[86], typeCol, true));
   hot.addEventListener('click', ev => { const [, , ic] = at(ev); if (ic) pick(ic.s); });
   sc.append(tc);
 }
-const TITLE_RED = 'rgb(220,90,70)';
 async function renderMap(sc, flight = false) {
   BOXES = [];
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
@@ -1316,12 +1327,12 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  if (flight) { const { ck, icons, em } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck);
+  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else { sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), px = Math.round(X(me.x)), py = Math.round(Y(me.y));
-    if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 9 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // the Dune Map's emblem is the larger ICONES 76 (22x10), its top-left 13 left of and 9 above the dome's centre (your close-up)
+    if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }

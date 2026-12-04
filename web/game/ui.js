@@ -1113,8 +1113,8 @@ async function renderMap(sc, flight = false) {
       const c0 = Math.floor(cxw * n / 65536) - 80;
       for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
         const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
-    // the gaps between fields (measured on your capture): a darker line on the first row of a field and, fainter, on its first column
-    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id) continue; const k = wy > 0 && gid[i - iw] && gid[i - iw] !== id ? .7 : wx > 0 && gid[i - 1] && gid[i - 1] !== id ? .88 : 1; if (k < 1) { const o = i * 4; img.data[o] *= k; img.data[o + 1] *= k; img.data[o + 2] *= k; } }
+    // the gaps between fields, only for fields of discovered places (the undiscovered stay one flat grey; measured on your capture): a darker line on the first row of a field and, fainter, on its first column
+    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const k = wy > 0 && gid[i - iw] && gid[i - iw] !== id ? .7 : wx > 0 && gid[i - 1] && gid[i - 1] !== id ? .88 : 1; if (k < 1) { const o = i * 4; img.data[o] *= k; img.data[o + 1] *= k; img.data[o + 2] *= k; } }
     x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 43 + (row - crow)];   // loc_0b647: the world to the window

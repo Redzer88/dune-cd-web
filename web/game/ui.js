@@ -1269,7 +1269,10 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
-    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
+    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
+        // once the reach is 2 or more CONTACT FREMEN TROOPS, greyed while no troop is rallied ([3CBE] = 0)
+        if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
+        const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]] : []));
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors)
   }

@@ -1012,11 +1012,13 @@ const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52],
 async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
   const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5] }[k], b = ICON_BINS[k];
-  const pal = k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
+  const pal = k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? DENS_COL.archPink : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 // seg000:5e12-5e2b: a sietch further from Paul than his reach [1176] is drawn with ICONES 63 instead of 58 (the same arch in palette entries
 // 224-234: dark reds and browns, the same in ONMAP and ORNYPAN); [1176] starts at 1 (a1aa), so at the start of the game every sietch is brown
+// (the near arch, 58, is always the pale grey-lilac: measured at the centre of the recording at 0:42, white 238,250,251 down to 34,25,31; the brown
+// once fitted for 'a troop rallied there' was the far icon 63)
 const FAR_SIETCH = Object.fromEntries([[224, [0, 0, 0]], [225, [0, 0, 0]], [226, [68, 0, 0]], [227, [85, 0, 0]], [228, [101, 0, 0]], [229, [117, 32, 4]], [230, [137, 36, 0]], [231, [157, 56, 0]], [232, [178, 68, 0]], [233, [194, 89, 20]], [234, [202, 105, 32]]].map(([k, c]) => [k, c.map(v => Math.round(v * .87))]));
 // 7c8f: the distance from where Paul is (get_map_position) to a place: the larger of the column difference in map pixels at Paul's row
 // (the x-word difference divided by the row's step, DS:4880) and the row difference

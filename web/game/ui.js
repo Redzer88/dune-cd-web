@@ -1060,10 +1060,15 @@ async function renderMap(sc, flight = false) {
     if (!mp.dens) mp.dens = { u: B.x0 + (mp.sx + 160 - 20) / MAPX, row: B.y0 + (mp.sy + 76 - 16) / MAPY };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
     const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-42, Math.min(42, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
-    for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
+    // near a pole the real window's edge is narrower than the row table says: the arc of your capture (half widths below, index = rows from the pole = 98 - |row|) is followed there; further out the table is used
+    const POLE_HALF = [0, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 29, 36, 42, 47, 51, 55, 58, 61, 64, 67, 69, 72, 75, 77, 79, 80];
+    const rowN = r => { const d = 98 - Math.min(98, Math.abs(r)); return d < POLE_HALF.length ? Math.min(2 * tabW(r), 2 * POLE_HALF[d]) : 2 * tabW(r); };
+    for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, rowN(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
       const c0 = Math.floor(cxw * n / 65536) - 80;
-      for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
-        const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+      for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;   // a short row (near a pole) is the whole row turned so the centre byte is in the middle (seg000:b7d2), shown centred
+        if (n < iw) { const a2 = (iw - n) >> 1; if (wx < a2 + 2 || wx >= a2 + n - 2) { const o = (wy * iw + X) * 4; img.data[o] = 232; img.data[o + 1] = 196; img.data[o + 2] = 86; img.data[o + 3] = 255; continue; } }   // the planet's edge: two orange pixels at each end of a short row (the dashed arc of your captures)
+        const id = M2[base + col]; gid[wy * iw + X] = id; const c = lut[id],   // (byte 0 of MAP2 is no field: the colour table starts as 0x70 everywhere, so it is the dark grey, not black)
+           o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
     // the gaps between fields, fitted pixel for pixel on three of your captures: the game paints the last row and the last column of every discovered field (the pixels whose lower or right neighbour is another
     // field) in the dark grey of the undiscovered land, 0x70 = (55,60,66), whatever the field's own colour; undiscovered fields are that grey already, so they show no lines
     for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy + 1 < ih && gid[i + iw] && gid[i + iw] !== id) || (wx + 1 < iw && gid[i + 1] && gid[i + 1] !== id); if (!edge) continue;

@@ -1441,7 +1441,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
     const voice = playFile('PZ' + (d >= 0 ? 0x2ac + d : 0x2bb).toString(16).toUpperCase() + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
     for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
     c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await voice; pickDesert(ck.fromWin(gx, gy)); });
-  hot.addEventListener('click', async ev => { const [, , ic] = at(ev); if (!ic || busy || ic.s.k === here().k) return; busy = true; const s = ic.s;
+  hot.addEventListener('click', async ev => { const [, , ic] = at(ev); if (!ic || busy || (!V.fly && ic.s.k === here().k)) return; busy = true; const s = ic.s;   // your own place is refused only on the ground (4526: [11C9] & 3 set in flight skips 452d)
     const id = 0x2bc + ((((g.st[s.o] - 1) << 4) | g.st[s.o + 1]) & 255), voice = playFile('PZ' + id.toString(16).toUpperCase().padStart(3, '0') + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
     for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
     c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await voice; pick(s); });

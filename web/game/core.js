@@ -18,8 +18,12 @@ export function decodeSave(buf) {
   return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496), plane: out.slice(0, 0x317f) };
 }
 
+// seg000:00e7: how far a troop steps across per step at each row |y|: 65536 / (2 * the row's width in TABLAT), rounded (set from TABLAT by the page; 165 = the equator's until then)
+let XSTEP = new Array(99).fill(165);
+export function setRowWidths(widths) { XSTEP = widths.map(w => Math.floor(65536 / (2 * w)) + (w < 65536 % (2 * w) ? 1 : 0)); }
+
 export class Game {
-  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [] }; }
+  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [], mv2: true }; }
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
@@ -51,14 +55,14 @@ export class Game {
   troop(i) {            // i = 0-based index (id = i+1)
     const o = 0x8aa + 27 * i, r = this.st.subarray(o, o + 27), w = a => r[a] | r[a + 1] << 8;
     return { i, o, id: r[0], job: r[3], nib: r[3] & 15, atreides: i < 26, rallied: !(r[3] & 0x80), moving: !!(r[3] & 0x40), harkonnen: (r[3] & 0xfc) === 0x8c,
-      at: this.sietchByPtr(w(4)), dest: this.sietchByPtr(w(0xc)), startDay: r[0x14], motivation: r[0x15], abil: [r[0x16], r[0x17], r[0x18]], flags: r[0x19], men: r[0x1a] * 10, output: w(0xe) };
+      // +4 is the troop's sietch; while it walks (+3 bit 0x40) it is the sietch it is going to, and +6/+8 its own map position (x word, signed row), moved by seg000:8604
+      at: this.sietchByPtr(w(4)), dest: r[3] & 0x40 ? this.sietchByPtr(w(4)) : null, pos: { x: w(6), y: (w(8) << 16) >> 16 }, startDay: r[0x14], motivation: r[0x15], abil: [r[0x16], r[0x17], r[0x18]], flags: r[0x19], men: r[0x1a] * 10, output: w(0xe) };
   }
   get troops() { return Array.from({ length: 68 }, (_, i) => this.troop(i)); }
   setTroop(i, patch) {
     const o = 0x8aa + 27 * i, st = this.st;
     if ('job' in patch) st[o + 3] = patch.job;
     if ('at' in patch) { const s = patch.at, p = 0x100 + 28 * s.k; st[o + 4] = p & 255; st[o + 5] = p >> 8; st.copyWithin(o + 6, s.o + 2, s.o + 6); }
-    if ('dest' in patch) { const p = patch.dest ? 0x100 + 28 * patch.dest.k : 0; st[o + 0xc] = p & 255; st[o + 0xd] = p >> 8; }
     if ('startDay' in patch) st[o + 0x14] = patch.startDay & 255;
     if ('motivation' in patch) st[o + 0x15] = Math.max(0, Math.min(100, patch.motivation));
     if ('abil' in patch) patch.abil.forEach((v, n) => { if (v != null) st[o + 0x16 + n] = Math.max(0, Math.min(255, v)); });
@@ -92,16 +96,65 @@ export class Game {
   rally(i) { const t = this.troop(i); if (t.rallied) return false; this.setTroop(i, { job: 0, startDay: this.day, motivation: Math.max(t.motivation, 30) }); this.st[0x28]++; this.st[0x29] = Math.min(200, this.st[0x29] + 1); this.say(`troop ${t.id} at ${t.at?.name} rallied`); return true; }
   moveTroop(i, dests) {  // army/spice: one destination; prospectors: up to three (queue)
     const t = this.troop(i); const list = (Array.isArray(dests) ? dests : [dests]).filter(Boolean); if (!list.length || !t.rallied) return false;
-    this.extra.queues[i] = list.slice(1).map(s => s.k);
-    this.setTroop(i, { job: t.job | 0x40, dest: list[0] }); this.extra.prospectDays[i] = 0;
-    this.say(`troop ${t.id} leaves ${t.at?.name} for ${list[0].name}`); return true;
+    this.extra.queues[i] = list.slice(1).map(s => s.k); this.extra.prospectDays[i] = 0;
+    this.say(`troop ${t.id} leaves ${t.at?.name} for ${list[0].name}`); this.depart(i, list[0]); return true;
+  }
+  /** seg000:84a6 / 84ca: a troop sets off for sietch d. One already walking just turns to the new place; one that sets off takes its first 7 steps at once. */
+  depart(i, d) {
+    const st = this.st, o = 0x8aa + 27 * i, p = 0x100 + 28 * d.k;
+    if (st[o + 3] & 0x40) { st[o + 4] = p & 255; st[o + 5] = p >> 8; if ((st[o + 3] & 3) === 3) st[o + 3] &= 0xfc; return; }
+    // NOT PORTED: 6ebf and 858c (the troop leaves its sietch's troop list), 074b6 (an attacking troop leaving a battle), 7f75, 8461 (redraw)
+    if ((st[o + 3] & 0x4f) === 6 && st[d.o + 8] < 0x28 && !(st[d.o + 10] & 2)) this.lowerMotivation(i, 3);   // attackers sent to a place that is not a fort and not under attack lose heart
+    st[o + 4] = p & 255; st[o + 5] = p >> 8; st[o + 3] |= 0x40; st[o + 2] = 0;
+    if (!(st[o + 0x10] & 0x10)) this.walk(i, 7);
+  }
+  /** seg000:6f93 decrease_troop_motivation. NOT PORTED: below 5 it is held at 4 and 7085 + [+12] |= 0x20 follow. */
+  lowerMotivation(i, n) { const o = 0x8aa + 27 * i; this.st[o + 0x15] = Math.max(0, this.st[o + 0x15] - n); if (this.st[o + 0x15] < 5) { this.st[o + 0x15] = 4; this.st[o + 0x12] |= 0x20; } }
+  /** seg000:0000: the word the game rotates left for its coin flips; returns the bit that falls out. */
+  coin() { const v = this.w(0), c = v >> 15; this.setw(0, (v << 1 | c) & 0xffff); return c; }
+  /** seg000:8604: one step of a walking troop toward its sietch. Returns [dx, dy] or null on arrival (within 7 steps both ways).
+   * x moves by XSTEP[|row|] (half a map pixel at that row), y by one row; the longer way always steps, the other on a coin flip. */
+  stepOf(o) {
+    const st = this.st, w = a => st[a] | st[a + 1] << 8, d = w(o + 4), y = (w(o + 8) << 16) >> 16;
+    const bp = XSTEP[Math.min(98, Math.abs(y))];
+    let dy = ((w(d + 4) << 16) >> 16) - y; const sy = dy < 0 ? -1 : 1; dy = Math.abs(dy);
+    const dx = ((w(d + 2) - w(o + 6)) << 16) >> 16, ax = Math.floor(Math.abs(dx) / bp), sbp = dx < 0 ? -bp : bp;
+    if (ax < dy) { if (dy < 7) return null; if (!ax) return [dx, sy]; return this.coin() ? [sbp, sy] : [0, sy]; }
+    if (ax < 7) return null;
+    const ry = dy ? sy : 0; return this.coin() ? [sbp, ry] : [sbp, 0];
+  }
+  /** seg000:8308: n steps (4 an hour, 8 with ornithopters: +19 bit 0x40); arriving ends the walk. */
+  walk(i, n) {
+    const st = this.st, o = 0x8aa + 27 * i;
+    for (let k = 0; k < n; k++) {
+      const s = this.stepOf(o); if (!s) return this.arrive(i);
+      this.setw(o + 6, this.w(o + 6) + s[0] & 0xffff); this.setw(o + 8, this.w(o + 8) + s[1] & 0xffff);
+    }
+  }
+  /** seg000:8357 / 83bc: the troop stands on its sietch and stops walking.
+   * NOT PORTED: 851f (joins the sietch's troop list, slot +2), 85cc, 7f5f, 6ad4 (job figure), 5d36 (a Harkonnen-held place: 6ac5 / 841f),
+   * 5d44 (spies reveal a hidden sietch), 661d + 8403 and 7429 (meeting the troops already there), 7085 (prospectors start). */
+  arrive(i) {
+    const st = this.st, o = 0x8aa + 27 * i, d = this.w(o + 4);
+    st.copyWithin(o + 6, d + 2, d + 6); st[o + 3] &= 0xbf;
+    const t = this.troop(i); this.setTroop(i, { startDay: this.day }); this.extra.prospectDays[i] = 0;   // MODEL: the start day (7f5f not decoded)
+    this.say(`troop ${t.id} arrives at ${t.at?.name}`);
+  }
+  /** seg000:6c6f, the part that is ported: every hour each walking troop moves (skipped: +12 bits 0x430, not rallied, +3 bit 0x20). */
+  troopHour() {
+    const st = this.st;
+    for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i;
+      if (this.w(o + 0x12) & 0x430) continue; if (st[o + 3] & 0xa0) continue;
+      if (st[o + 3] & 0x40) this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4);
+    }
   }
 
   // ---- time ----
   advanceHours(n) { for (let k = 0; k < n; k++) this.tick(); }
   tick() {
-    this.setw(2, this.time + 1);
+    this.setw(2, this.time + 1);                       // seg000:0fd9, then the hourly update 1b23: the daily update first, then the troops
     if ((this.time & 15) === 0) this.dailyUpdate();
+    this.troopHour();
   }
   // ---- the Emperor's spice shipments (seg000:2090-2165, 22b1, 24a3-24ed, 2566-25dd) ----
   // b[0xbf] bits: 0x80 shipments running, 0x10 demand open, 0x20 demand read in the comms room, 0x01 the Emperor's answer is waiting,
@@ -166,16 +219,6 @@ export class Game {
   dailyUpdate() {
     const day = this.day, T = this.troops;
     this.shipmentDay();
-    // MODEL: movement. Troops travel at 1/3 ornithopter speed in whole days.
-    for (const t of T.filter(t => t.atreides && t.rallied && t.moving && t.dest)) {
-      const need = Math.max(1, Math.ceil(this.travelHours(t.at, t.dest) * 3 / 16));
-      this.extra.prospectDays[t.i] = (this.extra.prospectDays[t.i] ?? 0) + 1;
-      if (this.extra.prospectDays[t.i] >= need) {
-        const nib = t.nib, dest = t.dest;
-        this.setTroop(t.i, { job: t.job & ~0x40, at: dest, dest: null, startDay: day }); this.extra.prospectDays[t.i] = 0;
-        this.say(`troop ${t.id} arrives at ${dest.name}`);
-      }
-    }
     let output = 0;
     for (const t of this.troops.filter(t => t.atreides && t.rallied && !t.moving)) {
       const s = t.at; if (!s) continue;
@@ -188,7 +231,7 @@ export class Game {
         const d = this.extra.prospectDays[t.i] = (this.extra.prospectDays[t.i] ?? 0) + 1;
         if (d >= 3) {
           this.st[s.o + 10] |= 0x40; this.say(`${s.name} prospected (density ${s.density})`); this.extra.prospectDays[t.i] = 0;
-          const q = this.extra.queues[t.i] ?? []; if (q.length) { const next = this.sietch(q.shift()); this.setTroop(t.i, { job: 1 | 0x40, dest: next }); this.say(`prospectors head for ${next.name}`); }
+          const q = this.extra.queues[t.i] ?? []; if (q.length) { const next = this.sietch(q.shift()); this.depart(t.i, next); this.say(`prospectors head for ${next.name}`); }
         }
       } else if (t.nib === 8) {                                              // ecology (seg000:7693): needs a wind-trap, some water and bulbs
         const o = s.o, st = this.st, bulbs = s.inv.bulbs > 0 || this.extra.equip?.[t.i]?.bulbs > 0;

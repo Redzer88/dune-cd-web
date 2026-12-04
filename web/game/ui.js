@@ -3,7 +3,7 @@ import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, p
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, skillName, HOURNAME } from './core.js';
+import { Game, decodeSave, JOBS, skillName, HOURNAME, setRowWidths } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -164,7 +164,9 @@ async function start(name) {
 }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
-    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
+    g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra;
+    if (!g.extra.mv2) { for (let i = 0; i < 26; i++) { const o = 0x8aa + 27 * i, c = g.w(o + 0xc); if ((g.st[o + 3] & 0x40) && c >= 0x100 && (c - 0x100) % 28 === 0 && c < 0x100 + 28 * 70) { g.st[o + 4] = g.st[o + 0xc]; g.st[o + 5] = g.st[o + 0xd]; } } g.extra.mv2 = true; }   // older web saves kept the destination in +0C; the game keeps it in +4
+    Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
 }
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)
@@ -972,6 +974,7 @@ async function dIcon(x, k, cx, cy, recruited) {
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
+fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2))); }).catch(() => {});   // the troops' step sizes (seg000:00e7)
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
@@ -1043,11 +1046,10 @@ async function renderMap(sc, flight = false) {
     for (const [n, t] of trs.slice(0, 3).entries()) await animSprite(troopFrames(t), px - 8 + n * 8, py + 11);
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
-  // troops on the move (the only Fremen seen walking): a figure on the line from the sietch they left to the one they are going to, by the days travelled
-  for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest && q.at)) {
-    const need = Math.max(1, Math.ceil(g.travelHours(q.at, q.dest) * 3 / 16)), f = Math.min(1, (g.extra.prospectDays[q.i] ?? 0) / need);
-    const wx = q.at.x + (q.dest.x - q.at.x) * f, wy = q.at.y + (q.dest.y - q.at.y) * f, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
-    const ddx = (q.dest.x - q.at.x) * MAPX, ddy = (q.dest.y - q.at.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
+  // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
+  for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
+    const wx = q.pos.x / 256, wy = q.pos.y, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
+    const ddx = ((g.w(q.dest.o + 2) - q.pos.x) << 16 >> 16) / 256 * MAPX, ddy = (q.dest.y - q.pos.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await animSprite(troopFrames(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)

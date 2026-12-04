@@ -49,7 +49,14 @@ Calls `1cda`, `1d66`, `1e43`, `rand`, then `c02e` + `bf26` (the results figures:
 4. `7693` / `7711` / `767d` ecology (map flags 0x10, vegetation).
 5. `1c46` daily update and `1d9f` world events (Harkonnen moves, the Emperor).
 
+## Movement `8308` / `8604` (ported: core.js `walk`, `stepOf`, `depart`, `arrive`)
+- While a troop walks, `+4` is the sietch it is going to and `+6`/`+8` its own position (x word, signed row); your saves confirm it (S1 troop 3: at x 55623 going to Sihaya-Clam at 52958). `+0C` is not the destination.
+- Every hour: 4 steps, 8 with ornithopters (`+19` bit 0x40). Setting off (`84ca`): `+2` = 0, bit 0x40 set, then 7 steps at once unless `+10` bit 0x10.
+- A step (`8604`): x moves by `XSTEP[|row|]` = 65536 / (2 x the row's TABLAT width), rounded (table DS:4880 built at `00e7`); y moves one row. The axis with more steps to go always moves, the other only on a coin flip: the word at DS:0 rotated left one bit (`rol word [0],1`, carry = the flip). Arrived when both are under 7 steps: the troop stands on the sietch (`8357`).
+- Sending attackers (job 6) to a place that is not a fort (`+8` < 0x28) and not under attack costs 3 motivation (`6f93`).
+- Called but NOT ported: `851f` / `858c` / `85cc` (the sietch's troop list: `+9` first troop, troop `+1` next, `+2` slot), `5d36` (arriving at a Harkonnen-held place: `6ac5`, `841f`), `5d44` (spies reveal a hidden sietch), `661d` + `8403` and `7429` (meeting troops already there), `6ad4` (job figure), `7f5f`, `7f75`, `6ebf`, `74b6` (an attacker leaving a battle), `7085` (prospectors start, also when motivation drops below 5), the special case for troop 3 (`si` = 0x8E0, `11d3`).
+
 ## Status in the web game (keep this list current)
-Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`).
-Stand-ins that are NOT the game's code yet (web/game/core.js, marked MODEL): mining output and density depletion, prospecting, ecology / vegetation, travel time, troop movement along a straight line.
-Not done at all: `8308` movement, `6fe5` mining, `70cc` prospecting, `71ef` training, `72b0` espionage, `739e` attacks, `7693` / `7711` / `767d` ecology, `6d19` troop break-up, `6d7b` after-job step, `1c46` daily update (its `1cda`, `1d66`, `1e43`), `1d9f` world events, the hour handlers `1dd4` / `1dd7` / `1dda` / `1dfe`, `633b` vegetation drawing, `6314` player marker, `62f2` followed-troop marker.
+Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`), troop movement (`8308`, `8604`, `84a6`, the step table `00e7`).
+Stand-ins that are NOT the game's code yet (web/game/core.js, marked MODEL): mining output and density depletion, prospecting, ecology / vegetation, the start day set on arrival.
+Not done at all: `6fe5` mining, `70cc` prospecting, `71ef` training, `72b0` espionage, `739e` attacks, `7693` / `7711` / `767d` ecology, `6d19` troop break-up, `6d7b` after-job step, `1c46` daily update (its `1cda`, `1d66`, `1e43`), `1d9f` world events, the hour handlers `1dd4` / `1dd7` / `1dda` / `1dfe`, `633b` vegetation drawing, `6314` player marker, `62f2` followed-troop marker.

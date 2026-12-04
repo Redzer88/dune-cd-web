@@ -522,7 +522,7 @@ async function takeOff(s, done, landing = false) {
     // draw into the canvas on screen now: the clock may have drawn the scene again, and with the CRT look on the scene's canvases are
     // replaced by converted copies (p3Swap), so the frame is drawn off screen and put through the same conversion
     const live = document.querySelector('#scene canvas.orni');
-    if (live) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c);
+    if (live) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), g.sietch(s.k), c);   // read the stock now: the one taking off has already left it
       const out = live.classList.contains('p3c') ? crtCanvas(src) : src, lx = live.getContext('2d'); lx.clearRect(0, 0, live.width, live.height); lx.drawImage(out, 0, 0, live.width, live.height); }
     await new Promise(r => setTimeout(r, 100)); }
   V.takeoff = null; done();

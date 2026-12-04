@@ -1251,9 +1251,9 @@ async function renderMap(sc, flight = false) {
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
-    if (flight) {   // the cockpit: the arrows sit just outside the map window (81,45)-(241,134)
+    if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
-      ck('left', 65, 45, 16, 89, -1, 0); ck('right', 241, 45, 16, 89, 1, 0); if (mp.cc.row > -42) ck('up', 81, 29, 160, 9, 0, -1); if (mp.cc.row < 42) ck('down', 81, 134, 160, 16, 0, 1);
+      ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (mp.cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (mp.cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
     } else if (!dens) {
         if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);

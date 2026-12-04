@@ -532,7 +532,14 @@ function prepTakeOff(s, others, landing = false) {
     for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
   return TKCACHE.get(key);
 }
-function playSfx(n) { try { const a = new Audio(fresh(`assets/voice/SFX${n}.wav`)); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} }   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
+// Web Audio for the sounds that start from timers (the take-off) as well as from clicks: browsers (Safari above all) refuse HTMLAudio.play() outside a
+// click, but a context unlocked by the first click or key plays from anywhere. Buffers are loaded on first use and kept.
+let actx = null; const sfxBufs = new Map();
+function audioUnlock() { try { actx ??= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { audioUnlock(); for (const n of ['SFX6', 'PZ2BCI']) sfxBuffer(n); }, { capture: true });
+function sfxBuffer(name) { if (!sfxBufs.has(name)) sfxBufs.set(name, (async () => { audioUnlock(); if (!actx) return null; const ab = await (await fetch(fresh(`assets/voice/${name}.wav`))).arrayBuffer(); return await new Promise((ok, no) => actx.decodeAudioData(ab, ok, no)); })().catch(() => null)); return sfxBufs.get(name); }
+async function playFile(name) { try { audioUnlock(); const buf = await sfxBuffer(name); if (!buf || !actx) return; const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); src.start(); } catch {} }
+const playSfx = n => playFile(`SFX${n}`);   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
   frames ??= await prepTakeOff(s, g.sietch(s.k).inv.ornithopters, landing); playSfx(landing ? 7 : 6);
   const t0 = performance.now();
@@ -843,7 +850,7 @@ if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e 
   const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
 // seg000:4340 -> ab4f: opening the cockpit plays voice 0x2BC of system speaker 0x19, the file PZ2BC (name by a8bc: 'P' + letter + 3 hex digits + 'I'
 // on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
-function cockpitVoice() { try { const a = new Audio(fresh('assets/voice/PZ2BCI.wav')); a.volume = mixVol(0); a.play().catch(() => {}); } catch {} }
+function cockpitVoice() { playFile('PZ2BCI'); }
 function go(kind) { V.plan = false; if (kind === 'flight') cockpitVoice(); if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0, room: V.kind === 'cave' ? V.rec ?? 2 : 1 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null, panelHighlight = () => {};

@@ -490,7 +490,7 @@ const fmt = n => n.toLocaleString('en');
 function flyTo(s) {
   const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one
-  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; } };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land
+  const move = () => {};   // a flight changes no stock: the take-off / landing changes (seg000:4789 / 4fdc) run only when [11C9] & 3 = 1, and the cockpit sets [11C9] = 4 (42fa)
   g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked)
   if (origUI && (V.bust ?? 10) > 0 && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
@@ -512,7 +512,7 @@ async function drawParked(octx, s, takeoff) {
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
   if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
   else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
-  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;
+  const others = s.inv.ornithopters - 1;   // the one taking off is one of the place's own (a flight leaves the stock as it is)
   for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
 }
 // take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F
@@ -1089,7 +1089,7 @@ const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [
 // the Dune Map offers Take an ornithopter only when it was opened from just outside the place (the entrance view, not turned away, not out in
 // the desert, not inside; the user, from the real game) and the place has an ornithopter (seg000:87b6: [46FF])
 function canFlyFromMap() { const f = V.mapFrom; return !!f && f.kind === 'outside' && !f.desert && ((f.view % views(here()).length) + views(here()).length) % views(here()).length === 0 && here().inv.ornithopters > 0; }
-function blinkLayer(ev) { const t0 = performance.now(), iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); ev.style.visibility = (performance.now() - t0) % 2000 < 1000 ? 'visible' : 'hidden'; }, 50); }
+function blinkLayer(ev) { const set = () => { ev.style.visibility = performance.now() % 2000 < 1000 ? 'visible' : 'hidden'; }; set(); const iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); set(); }, 50); }   // one clock for all: the map is redrawn often, and a fresh start each time kept it lit
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
@@ -1252,15 +1252,16 @@ async function renderMap(sc, flight = false) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
     // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
     const title = COMMAND1[pal ? 68 : village ? 69 : fort ? 70 : 67], name = pal ? s.name.replace(/-(.+)$/, ' ($1)') : s.name;
-    // the box opens just right of and below the place picked (your capture ref_d07: +22, +12 from the place), over whatever is there, kept on the screen;
+    // the box opens directly right of the place picked, over whatever is there;
     // the water lines only when there is a wind-trap and the equipment only when there is some (user, from the real game)
     const lines = [], water = !pal && !fort && !village && s.windtrap, showEq = !pal && !fort && eq.length > 0;
-    const hgt = 30 + (water ? 24 : 0) + (showEq ? 26 : 0), bx = Math.max(2, Math.min(320 - 116, Math.round(X(s.x)) + 22)), by = Math.max(2, Math.min(152 - hgt - 2, Math.round(Y(s.y)) + 12));
-    boxAt(x, bx, by, 114, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
+    const hgt = 30 + (water ? 24 : 0) + (showEq ? 26 : 0), px0 = Math.round(X(s.x)) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(Y(s.y)) - (hgt >> 1)));   // seg000:5f25: 15 right of the place (130 back to its left past x 210), centred on it, rows 4..148
+    boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
     tallText(x, title, bx + 7, by + 5, GOLD); tallText(x, name, bx + 3, by + 16, 'rgb(220,220,230)'); let ly = by + 30;
     if (water) { tallText(x, COMMAND1[107], bx + 3, ly, 'rgb(80,130,230)'); tallText(x, 'wind-trap', bx + 9, ly + 9, 'rgb(150,190,255)'); ly += 24; }
     if (showEq) { tallText(x, COMMAND1[109], bx + 5, ly, GOLD); await eqIcons(eq, bx + 7, ly + 12); }
     if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
+    else if (s.k !== here().k) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);

@@ -1038,6 +1038,47 @@ async function renderMap(sc, flight = false) {
     const ddx = (q.dest.x - q.at.x) * MAPX, ddy = (q.dest.y - q.at.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await sprite(troopSprite(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
+  // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
+  if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
+    // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
+    // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
+    // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
+    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih);
+    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
+    const lut = Array.from({ length: 256 }, () => GREY70);
+    if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
+    else {   // the troop occupation view (seg000:583f, callback 5728): per field the troops there by what they do - spice (jobs 0,1,3), army (4-7), ecology (8 up); the game colours by which kinds are present and which has more
+      const cnt = new Map(), CL = [[229, 191, 80], [211, 78, 42], [60, 230, 60]];   // spice gold and army red-orange as in your capture; ecology is the bright green
+      for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
+        const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
+      for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [52, 50, 60]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
+    const cu = B.x0 + (mp.sx + 160 - 20) / MAPX, crow = Math.max(-42, Math.min(42, Math.round(B.y0 + (mp.sy + 76 - 16) / MAPY))), cxw = Math.round(cu * 256) & 0xffff;
+    const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
+    for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
+      const c0 = Math.floor(cxw * n / 65536) - 80;
+      for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
+        const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+    // the gaps between fields, fitted pixel for pixel on three of your captures: the game paints the last row and the last column of every discovered field (the pixels whose lower or right neighbour is another
+    // field) in the dark grey of the undiscovered land, 0x70 = (55,60,66), whatever the field's own colour; undiscovered fields are that grey already, so they show no lines
+    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy + 1 < ih && gid[i + iw] && gid[i + iw] !== id) || (wx + 1 < iw && gid[i + 1] && gid[i + 1] !== id); if (!edge) continue;
+      const o = i * 4; img.data[o] = GREY70[0]; img.data[o + 1] = GREY70[1]; img.data[o + 2] = GREY70[2]; }
+    x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
+    const fr = await onmap(141); x.drawImage(fr, WX, WY);
+    const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
+    for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
+      await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
+      for (const t of g.troops) if (t.at?.k === s.k && ((t.atreides && t.rallied) || t.harkonnen)) { x.fillStyle = t.harkonnen ? 'rgb(120,130,230)' : 'rgb(210,50,40)'; x.fillRect(Math.round(px) + 3, Math.round(py) + 3, 2, 2); }
+      x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
+    if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
+    {   // clicking the label switches the window (seg000:5970); pointing at it lights the label (the bar turns white with the text in the bar's blue; the real box is the text plus 8 columns on the left and 10 on the right: x 81-160 for SPICE DENSITY)
+      const lab = (mp.occ ? COMMAND1[103] : COMMAND1[100]).trim(), probe = document.createElement('canvas'); probe.width = 200; probe.height = 8; const px0 = probe.getContext('2d'); smallText(px0, lab, 0, 0, '#fff');
+      const pd = px0.getImageData(0, 0, 200, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 200 + 1);
+      const bw = tw + 18, hl = document.createElement('canvas'); hl.width = bw; hl.height = 8; const hx = hl.getContext('2d'); hx.fillStyle = 'rgb(232,243,253)'; hx.fillRect(0, 0, bw, 7); hx.fillStyle = 'rgb(164,185,219)'; hx.fillRect(0, 7, bw, 1);
+      smallText(hx, lab, 8, 0, 'rgb(85,109,165)'); const hi = h('img', { src: hl.toDataURL(), style: 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:none;pointer-events:none' });
+      hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${81 / 3.2}%;top:${113 / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%;cursor:pointer`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
+    { const u0 = B.x0 + (mp.sx - 20) / MAPX, u1 = u0 + 320 / MAPX, r0 = B.y0 + (mp.sy - 16) / MAPY, r1 = r0 + 152 / MAPY, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
+      x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
+  }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
   // ---- the boxes ----
   if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
@@ -1093,47 +1134,6 @@ async function renderMap(sc, flight = false) {
   }
   { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
     if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
-  // ---- the spice density window (170x108 frame, ONMAP 141) ----
-  if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
-    // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
-    // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
-    // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
-    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih);
-    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
-    const lut = Array.from({ length: 256 }, () => GREY70);
-    if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
-    else {   // the troop occupation view (seg000:583f, callback 5728): per field the troops there by what they do - spice (jobs 0,1,3), army (4-7), ecology (8 up); the game colours by which kinds are present and which has more
-      const cnt = new Map(), CL = [[229, 191, 80], [211, 78, 42], [60, 230, 60]];   // spice gold and army red-orange as in your capture; ecology is the bright green
-      for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
-        const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
-      for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [52, 50, 60]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
-    const cu = B.x0 + (mp.sx + 160 - 20) / MAPX, crow = Math.max(-42, Math.min(42, Math.round(B.y0 + (mp.sy + 76 - 16) / MAPY))), cxw = Math.round(cu * 256) & 0xffff;
-    const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
-    for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
-      const c0 = Math.floor(cxw * n / 65536) - 80;
-      for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
-        const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
-    // the gaps between fields, fitted pixel for pixel on three of your captures: the game paints the last row and the last column of every discovered field (the pixels whose lower or right neighbour is another
-    // field) in the dark grey of the undiscovered land, 0x70 = (55,60,66), whatever the field's own colour; undiscovered fields are that grey already, so they show no lines
-    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy + 1 < ih && gid[i + iw] && gid[i + iw] !== id) || (wx + 1 < iw && gid[i + 1] && gid[i + 1] !== id); if (!edge) continue;
-      const o = i * 4; img.data[o] = GREY70[0]; img.data[o + 1] = GREY70[1]; img.data[o + 2] = GREY70[2]; }
-    x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
-    const fr = await onmap(141); x.drawImage(fr, WX, WY);
-    const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
-    for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
-      await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
-      for (const t of g.troops) if (t.at?.k === s.k && ((t.atreides && t.rallied) || t.harkonnen)) { x.fillStyle = t.harkonnen ? 'rgb(120,130,230)' : 'rgb(210,50,40)'; x.fillRect(Math.round(px) + 3, Math.round(py) + 3, 2, 2); }
-      x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
-    if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
-    {   // clicking the label switches the window (seg000:5970); pointing at it lights the label (the bar turns white with the text in the bar's blue; the real box is the text plus 8 columns on the left and 10 on the right: x 81-160 for SPICE DENSITY)
-      const lab = (mp.occ ? COMMAND1[103] : COMMAND1[100]).trim(), probe = document.createElement('canvas'); probe.width = 200; probe.height = 8; const px0 = probe.getContext('2d'); smallText(px0, lab, 0, 0, '#fff');
-      const pd = px0.getImageData(0, 0, 200, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 200 + 1);
-      const bw = tw + 18, hl = document.createElement('canvas'); hl.width = bw; hl.height = 8; const hx = hl.getContext('2d'); hx.fillStyle = 'rgb(232,243,253)'; hx.fillRect(0, 0, bw, 7); hx.fillStyle = 'rgb(164,185,219)'; hx.fillRect(0, 7, bw, 1);
-      smallText(hx, lab, 8, 0, 'rgb(85,109,165)'); const hi = h('img', { src: hl.toDataURL(), style: 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:none;pointer-events:none' });
-      hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${81 / 3.2}%;top:${113 / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%;cursor:pointer`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
-    { const u0 = B.x0 + (mp.sx - 20) / MAPX, u1 = u0 + 320 / MAPX, r0 = B.y0 + (mp.sy - 16) / MAPY, r1 = r0 + 152 / MAPY, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
-      x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
-  }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
     hot.style.cursor = gameCursor('hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor('hand'); });
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
@@ -1142,6 +1142,10 @@ async function renderMap(sc, flight = false) {
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48); }
+  if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {   // just outside the window's frame the pointer becomes an arrow, and a click there scrolls the map the way the window shows it (as in your capture: the arrow at its right side)
+    const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } }));
+    if (mp.sx > 0) strip('left', 67, 15, 8, 108, -64, 0); if (mp.sx < WORLD.w - 320) strip('right', 245, 15, 8, 108, 64, 0); if (mp.sy > 0) strip('up', 75, 8, 170, 7, 0, -48); if (mp.sy < WORLD.h - 152) strip('down', 75, 123, 170, 7, 0, 48);
+  }
   sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

@@ -1003,10 +1003,10 @@ const ICON_BINS = {};
 // the sietch arch in two tints (pink-white when no troop is rallied there yet, brown once Fremen are); indices nobody showed (village 60, Harkonnen palace 62) use the nearest family
 const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52], 10: [177, 56, 32], 11: [161, 52, 29], 12: [206, 67, 38] }, fort: { 1: [42, 53, 95], 2: [60, 75, 140], 3: [94, 117, 196], 9: [163, 189, 240], 8: [49, 45, 64] },
   archBrown: { 5: [64, 20, 9], 7: [110, 43, 21], 8: [25, 7, 3], 13: [84, 32, 15], 14: [147, 72, 34], 15: [193, 120, 59] }, archPink: { 5: [90, 65, 91], 7: [182, 164, 194], 8: [51, 40, 50], 13: [134, 111, 138], 14: [229, 221, 239], 15: [254, 255, 255] } };
-async function dIcon(x, k, cx, cy, recruited) {
+async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
   const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12] }[k], b = ICON_BINS[k];
-  const pal = k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
+  const pal = over && k === 59 ? over : k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
@@ -1067,6 +1067,8 @@ const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image
 // The cockpit's map is drawn like the spice density window (seg000:b714 -> b7d2): one byte of MAP per pixel and one row per row, here into the
 // 160x89 window at (81,45), centred on the view's centre; its colours are ORNYPAN's own map entries 20-31 (orange to near black; ONMAP has the
 // light yellows there), and its places are the small ICONES 58-62 by area (seg000:5e42; the red one is the palace)
+// the palace in the cockpit is pure red (no green or blue), measured on the recording at 0:14: about 192, 152, 136, 96 and 88
+const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [96, 0, 0], 6: [88, 0, 0], 8: [56, 0, 0] };
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
@@ -1084,7 +1086,7 @@ async function cockpit(S, cu, crow) {
   const icons = [];
   c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
   for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix - 6 || px >= ix + iw + 6 || py < iy - 6 || py >= iy + ih + 6) continue;
-    icons.push({ s, px, py }); await dIcon(c, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k)); }
+    icons.push({ s, px, py }); await dIcon(c, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k), COCKPIT_PALACE); }
   c.restore();
   const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
   return { ck, icons };

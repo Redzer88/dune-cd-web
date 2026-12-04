@@ -1098,7 +1098,7 @@ async function renderMap(sc, flight = false) {
     // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
     // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
-    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 88, img = x.createImageData(iw, ih), M2 = await map2Tex();
+    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 88, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih);
     const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
     const lut = Array.from({ length: 256 }, () => GREY70);
     if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
@@ -1112,7 +1112,9 @@ async function renderMap(sc, flight = false) {
     for (let wy = 0; wy < ih; wy++) { const r = crow - 43 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
       const c0 = Math.floor(cxw * n / 65536) - 80;
       for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
-        const id = M2[base + col]; if (!id) continue; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+        const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+    // the gaps between fields (measured on your capture): a darker line on the first row of a field and, fainter, on its first column
+    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id) continue; const k = wy > 0 && gid[i - iw] && gid[i - iw] !== id ? .7 : wx > 0 && gid[i - 1] && gid[i - 1] !== id ? .88 : 1; if (k < 1) { const o = i * 4; img.data[o] *= k; img.data[o + 1] *= k; img.data[o + 2] *= k; } }
     x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 43 + (row - crow)];   // loc_0b647: the world to the window

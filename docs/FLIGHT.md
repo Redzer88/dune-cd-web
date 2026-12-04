@@ -58,6 +58,16 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
   index 9: `c8fb`; otherwise the landing animation above.
 - Story: arriving from a flight at phase < 0x50 ... (4795: `set_game_phase 0x50` path, to be read).
 
+## The flight's steps (seg000:4f0c -> 4b3b -> 5206)
+
+- Every 0x300 ticks: re-aim (51cb -> 5124 -> 5133), step (5206), an hour every 16 steps; arrival when the map cell (b58b: offset of the row +
+  round(x * 2w / 65536)) equals the place's word at +6 (4f4d).
+- Heading 5133: drow, dxw; both halved only when |drow| >= 128 (raw bytes `83 FB 80` = cmp bx,-80h; the listing prints 80h). A row counts as
+  256 x units; 0 north, 0x40 east, 0x80 south, 0xC0 west (32 * minor / major, from the nearer axis).
+- Step 5206: parts out of 32 (5198); x step = unit * part / 32, where unit = DS:4880[row] = 65536 / (2w) rounded (00e7); rows in 256ths with the
+  fraction kept at [11CC], at most one row a step (the x step cut to match); past row +-0x60 the heading turns 0x80 and x moves half a turn.
+- Checked: every one of the 4,900 sietch-to-sietch routes arrives (web/game/ui.js `flyPath`).
+
 ## Still to decode
 
 - The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",

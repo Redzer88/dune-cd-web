@@ -575,18 +575,52 @@ async function takeOff(s, done, landing = false, frames = null) {
 // ---- the flight (seg000:4f0c, 4b3b, 5206, 4ec6) ----
 // Every 0x300 ticks (3.84 s at 200 Hz) the ornithopter moves one step: one map pixel (a byte of MAP across, a row down) along its heading toward the
 // destination (5206, the heading re-aimed each step by 5124); every 16 steps an hour passes (4b3b -> 0fd9 with cx = 1); it arrives when its map cell is
-// the destination's (4f4d), then lands (488a). Here the path is the straight line in map pixels, as the re-aimed heading draws it.
+// the destination's (4f4d), then lands (488a). The steps are the game's own (flyHeading / flyParts / flyStep below).
 // The footage follows the ground under it (4ec6, cockpit flights [487E] = 2): height below 8 (dunes) plays MNT1, or MNT4 coming out of the rocks; 8 and
 // above (rocks) plays MNT2 going in, then MNT3; each clip plays to its end before the next is chosen.
 const FLYCLIPS = ['', 'DFL2', 'MNT1', 'MNT2', 'MNT3', 'MNT4'];
 const rowWidth = r => 2 * MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
-function flyPos(f, i = f.step) { return { xw: (f.p0.xw + Math.round(f.dxw * i / f.steps)) & 0xffff, row: f.p0.row + f.drow * i / f.steps }; }
+const s8b = v => ((v & 255) << 24) >> 24, s16 = v => ((v & 0xffff) << 16) >> 16;
+// seg000:5133: the heading from (xw,row) to (txw,trow), 0 north, 0x40 east, 0x80 south, 0xC0 west; both differences halved only when the rows are 128
+// or more apart (83 FB 80: cmp bx,-80h, printed 80h in the listing), a row counted as 256 x units; null when already there (carry set)
+function flyHeading(xw, row, txw, trow) {
+  let dx = s16(txw - xw), dr = s16(trow - row); if (dr < -0x80 || dr >= 0x80) { dx >>= 1; dr >>= 1; }
+  const bx = s8b(dr) * 256, ax = Math.abs(bx), cx = Math.abs(dx);
+  if (cx >= ax) return cx ? (Math.trunc(32 * bx / dx) + (dx >= 0 ? 0x40 : 0xc0)) & 255 : null;
+  return (-(Math.trunc(32 * dx / bx) - (bx >= 0 ? 0x80 : 0))) & 255;
+}
+// seg000:5198: the heading as (x, row) parts out of 32
+function flyParts(h) {
+  const bl = (h + 0x20) & 255; let al = h;
+  if ((bl & 0x7f) >= 0x40) { let dx = 0x20; al = (al - 0x40) & 255; if (bl & 0x80) { dx = -0x20; al = (0x80 - al) & 255; } return [dx, s8b(al)]; }
+  let bx = -0x20; if (bl & 0x80) { al = (0x80 - al) & 255; bx = 0x20; } return [s8b(al), bx];
+}
+// the table at DS:4880 (seg000:00e7): x units in one map pixel of each row, 65536 / (2 * width) rounded
+const flyUnit = r => { const w = MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), q = Math.floor(65536 / (2 * w)), rem = 65536 % (2 * w); return q + (rem > w ? 1 : 0); };
+// map_func (seg000:b58b): the MAP cell under (xw,row), as kept at +6 of each place
+const mapCell = (xw, row) => { const T = MAPTEX.t, e = Math.min(98, Math.abs(row)), off = T.getUint16(e * 8), w = T.getUint16(e * 8 + 2); return 0x62fc + (row < 0 ? -off : off) + ((xw * 2 * w + 0x8000) >>> 16); };
+// seg000:51cb + 5206: re-aim at the destination, then one step: one pixel across at full east/west, the rows in 256ths kept in [11CC] (at most one row a
+// step, the x part cut to match); past row +-0x60 over the pole
+function flyStep(p, t) {
+  const h = flyHeading(p.xw, p.row, t.xw, t.row) ?? p.h, bp = flyUnit(p.row), [cx, cr] = flyParts(h);
+  let xs = Math.trunc(bp * cx / 32); const rs = Math.trunc(cr * bp / 32); let a = Math.abs(rs) + p.frac;
+  if ((a >> 8) > 1) { xs = Math.trunc(xs * 256 / a); a = 0x100; }
+  let row = p.row + (rs < 0 ? -(a >> 8) : a >> 8), xw = (p.xw + xs) & 0xffff, h2 = h;
+  if (((row + 0x60) & 0xffff) >= 0xc0) { h2 = (h + 0x80) & 255; xw = (xw + 0x8000) & 0xffff; }
+  return { xw, row, frac: a & 255, h: h2 };
+}
+// the whole flight, step by step until the ornithopter's MAP cell is the destination's (4f4d)
+function flyPath(p0, s) {
+  const t = { xw: g.w(s.o + 2), row: s.y }, goal = g.w(s.o + 6), path = [{ ...p0, frac: p0.frac ?? 0, h: p0.h ?? 0 }];
+  while (path.length < 4000) { const p = flyStep(path.at(-1), t); path.push(p); if (mapCell(p.xw, p.row) === goal) break; }
+  return path;
+}
+function flyPos(f, i = f.step) { return f.path[Math.min(i, f.path.length - 1)]; }
 function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round(row))), n = rowWidth(r), T = MAPTEX.t, base = 25340 + (r >= 0 ? T.getUint16(Math.abs(r) * 8) : -T.getUint16(Math.abs(r) * 8)), col = Math.floor(xw * n / 65536) % n; return MAPTEX.d[base + col] & 15; }
 async function startFlight(from, s, pos = null) {
   await groundCanvas();
-  const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, dxw = ((g.w(s.o + 2) - p0.xw + 32768) & 0xffff) - 32768, drow = s.y - p0.row;
-  const n = rowWidth((p0.row + s.y) / 2), steps = Math.max(1, Math.ceil(Math.hypot(dxw * n / 65536, drow)));
-  clearInterval(V.fly?.timer); V.fly = { to: s.k, p0, dxw, drow, steps, step: 0, clip: V.fly?.clip ?? 0 };
+  const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, path = flyPath(p0, s), steps = path.length - 1;
+  clearInterval(V.fly?.timer); V.fly = { to: s.k, p0, path, steps, step: 0, clip: V.fly?.clip ?? 0 };
   V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight') return; f.step++; (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps) return endFlight(); if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
@@ -1526,4 +1560,4 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas };

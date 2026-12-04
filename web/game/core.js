@@ -21,6 +21,7 @@ export function decodeSave(buf) {
 // seg000:00e7: how far a troop steps across per step at each row |y|: 65536 / (2 * the row's width in TABLAT), rounded (set from TABLAT by the page; 165 = the equator's until then)
 let XSTEP = new Array(99).fill(165);
 // DS:1141: the worm risk for harvesters, by the place's first name (index = sietch byte 0: 1 Arrakeen, 2 Carthag, 3 Tuono ... 12 Celimyn); compared with a random byte
+const ROOMS = [2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 12, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3, 3, 2];   // seg000:1d35: the rooms in each kind of place (+8)
 const WORM = [0x03, 0x0d, 0x0f, 0x32, 0x64, 0x80, 0x28, 0x14, 0x28, 0x23, 0x32, 0x46, 0x80];
 export function setRowWidths(widths, offsets = null) { XSTEP = widths.map(w => Math.floor(65536 / (2 * w)) + (w < 65536 % (2 * w) ? 1 : 0)); ROWW = widths; if (offsets) ROWOFF = offsets; }
 // TABLAT (DS:4948): each row's start in MAP (word 0) and half its length (word 1); MAP.HSQ: the planet's bytes (low nibble the height), with row 0 at byte 25340 (DS:DCFE = start + 0x62FC)
@@ -101,10 +102,10 @@ export class Game {
     this.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[nib] ?? nib}`); return true;
   }
   /** seg000:66ce: an unrallied Fremen troop joins Paul: [28] + 1, charisma + 1, job 2 (+3 keeps 0x20), the job clock and the start day (+14) restart; a place with no land yet gets a ring of radius 2 (644e).
-   * NOT PORTED: phase 0x4C when [28] reaches [1178] (set_game_phase). */
+   * When [28] reaches [1178] the story moves to phase 0x4C. */
   rally(i) {
     const st = this.st, o = 0x8aa + 27 * i; if (!(st[o + 3] & 0x80) || (st[o + 0x10] & 0x80)) return false;
-    st[0x28] = st[0x28] + 1 & 255; this.charismaUp(1); st[o + 3] = st[o + 3] & 0x20 | 2; this.jobStart(o); st[o + 0x14] = (this.time >> 4) & 255;
+    st[0x28] = st[0x28] + 1 & 255; if (st[0x28] >= st[0x1178]) this.setPhase(0x4c); this.charismaUp(1); st[o + 3] = st[o + 3] & 0x20 | 2; this.jobStart(o); st[o + 0x14] = (this.time >> 4) & 255;
     const d = this.w(o + 4); if (d >= 0x100 && d < 0x100 + 28 * 70 && !st[d + 0xb]) { st[d + 0xb] = 2; this.holdRing(d, 0x20); }
     this.say(`troop ${st[o]} at ${this.sietchByPtr(d)?.name} rallied`); return true;
   }
@@ -165,8 +166,7 @@ export class Game {
       this.settle(o);
       if (nib === 5) { st[d + 10] &= 0x7f; return; }
       if (st[d + 9] === st[o]) return this.attackWon(d);
-      for (const q of this.rallied(d)) { if (st[q + 3] & 0x20) continue; const n = st[q + 3] & 15; if (n === 1) st[q + 3] |= 0x10; else if (n !== 6) this.setJobCode(q, 6); }
-      return;
+      this.allAttack(d); return;
     }
     if (nib === 5 || nib === 6) this.setJobCode(o, st[o + 3] & 0xfc);
     this.settle(o);
@@ -193,7 +193,8 @@ export class Game {
   troopHour() {
     const st = this.st, g = this.w(0x101a); this.ecoWorked = false;   // [4737]
     this.gurneyAt = (g & 255) === 0x80 ? 0x100 + 28 * ((g >> 8) - 1 & 255) : 0;   // [473C] (outside the saved block): the sietch Gurney is at (person record DS:1018)
-    for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i;
+    this.gurneyTrainers();                               // 6c46
+    for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i;   // 6cc6: the 67 troop records end at 0FBB (the 68th, id 0, ends the table)
       if (this.w(o + 0x12) & 0x430) {            // 6cd3: held troops (0x400: set by the story event 1e43 until Paul visits, 1eb1) still walk; with [00FA] set 0x30 is cleared and the others work
         if (st[o + 3] & 0x40) { this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }
         if (!st[0xfa]) continue; st[o + 0x12] &= 0xcf; if (this.w(o + 0x12) & 0x400) continue;
@@ -363,7 +364,7 @@ export class Game {
     const st = this.st, keep = {};
     for (let k = 0; k < 70; k++) { const d = 0x100 + 28 * k; if (st[d] === 0xff) break; keep[d] = this.listed(d).filter(o => this.w(o + 4) === d && !(st[o + 3] & 0x40)); st[d + 9] = 0; }
     for (const d in keep) for (const o of keep[d]) { const s = st[o + 2]; this.listAdd(o, +d); st[o + 2] = s; }   // kept entries keep their slots
-    for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, d = this.w(o + 4); if (!(d in keep) || (st[o + 3] & 0x40)) continue; if (!this.listed(d).includes(o)) this.listAdd(o, d); }
+    for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i, d = this.w(o + 4); if (!(d in keep) || (st[o + 3] & 0x40)) continue; if (!this.listed(d).includes(o)) this.listAdd(o, d); }
   }
 
   // ---- army: strength, training and attacks ----
@@ -391,7 +392,7 @@ export class Game {
       let j = a & 15; if ((a & 3) === 3) j &= 0xfc;
       const bx = dx + j; st[bx + 1]++; if (bx < 0x7f) st[0x71 + (st[o + 0x12] & 15)]++; };
     for (const o of this.listed(d)) add(o);
-    for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, a = st[o + 3]; if (!(a & 0x40)) continue; if (((a & 3) === 3 ? this.w(o + 0xc) : this.w(o + 4)) === d) add(o); }
+    for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i, a = st[o + 3]; if (!(a & 0x40)) continue; if (((a & 3) === 3 ? this.w(o + 0xc) : this.w(o + 4)) === d) add(o); }
     st[0x91] = st[0x60] + st[0x7e] & 255; st[0x92] = st[0x61] + st[0x7f] & 255;
   }
   /** seg000:5098: [Harkonnen troops still fighting, Fremen attackers (job 6) still fighting] at d. */
@@ -452,9 +453,9 @@ export class Game {
   /** seg000:6f78 increase_charisma_by_al: [29] + n (at most 200); each 4 points crossed raise every free troop's motivation (6f56). */
   charismaUp(n) { const st = this.st, old = st[0x29], nw = Math.min(200, old + n & 255); st[0x29] = nw; const k = ((nw & 0xfc) - (old & 0xfc) & 255) >> 2; if (k) this.allMotivation(k); }
   /** seg000:6fb0: [29] - n (at least 1); each 4 points crossed lower every free troop's motivation (6f93). */
-  charismaDown(n) { const st = this.st, old = st[0x29], nw = old > n ? old - n : 1; st[0x29] = nw; const k = ((old & 0xfc) - (nw & 0xfc) & 255) >> 2; if (k) for (let i = 0; i < 68; i++) if (!(st[0x8aa + 27 * i + 3] & 0xa0)) this.lowerMotivation(i, k); }
+  charismaDown(n) { const st = this.st, old = st[0x29], nw = old > n ? old - n : 1; st[0x29] = nw; const k = ((old & 0xfc) - (nw & 0xfc) & 255) >> 2; if (k) for (let i = 0; i < 67; i++) if (!(st[0x8aa + 27 * i + 3] & 0xa0)) this.lowerMotivation(i, k); }
   /** seg000:6f56: every free troop's motivation + n (at most 100). */
-  allMotivation(n) { const st = this.st; for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0xa0)) st[o + 0x15] = Math.min(100, st[o + 0x15] + n); } }
+  allMotivation(n) { const st = this.st; for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0xa0)) st[o + 0x15] = Math.min(100, st[o + 0x15] + n); } }
   /** seg000:7429: no Harkonnen left fighting at d. A sietch is freed (+0A bit 2 cleared); a fort is taken (+0A bit 8, charisma +4, all troops' motivation +1, [115A], its Harkonnen troops change sides (75ea)).
    * The victors (75af) go to military training with +3 army skill and +4 motivation; the fallen Harkonnens leave (762a, one stays 1 time in 4). When at most one fort is left: [00C2] = 1 (1cda, 765e). */
   attackWon(d) {
@@ -600,12 +601,83 @@ export class Game {
 
   // ---- time ----
   advanceHours(n) { for (let k = 0; k < n; k++) this.tick(); }
+  /** seg000:0fd9 + 1b23: one hour. [1174] keeps the last hour seen; when its day nibble changes the daily update 1c46 runs ([46DE]).
+   * While [00C2] < 7: 1d9f (Chani's release), the troops (6c6f), the handler for this hour of the day (1db3: 3 the Emperor, 4 Harkonnen raids, 8 the demand reminder, 15 Harkonnen growth),
+   * then 331e for the place last looked at ([11CE]). NOT PORTED: 1a0f, 38e1, map_func_qq, 1c18 (screen work). */
   tick() {
-    this.setw(2, this.time + 1);                       // seg000:0fd9, then the hourly update 1b23: the daily update first, then the troops
-    if ((this.time & 15) === 0) this.dailyUpdate();
-    if (this.st[0xc2] < 7) { const c = this.w(0x11ce); this.releaseEvent(); this.troopHour();
-      if ((this.time & 15) === 15) this.harkonnensGrow();
-      if (c >= 0x100 && c < 0x100 + 28 * 70 && (c - 0x100) % 28 === 0) { this.forces(c); this.counts(c); } }   // 1b86: 331e for the place last looked at ([11CE]): its strengths and troop counts ([60] is used by 751d)           // 1b5e: no troop updates once [00C2] reaches 7. NOT PORTED: 1d9f world events before them, the hour handlers (1db3) after
+    const st = this.st; this.setw(2, this.time + 1);
+    const t = this.time, old = this.w(0x1174); this.setw(0x1174, t);
+    const nd = ((old & 0xf0) - (t & 0xf0)) & 255;        // [46DE]
+    if (nd) this.dailyUpdate();
+    if (st[0xc2] >= 7) return;
+    this.releaseEvent();
+    const c = this.w(0x11ce); this.troopHour();
+    if (nd) this.mapDay();                               // map_func_qq
+    const h = t & 15; if (h === 3) this.shipmentDay(); else if (h === 4) this.raidHour(); else if (h === 8) this.demandReminder(); else if (h === 15) this.harkonnensGrow();
+    if (c >= 0x100 && c < 0x100 + 28 * 70 && (c - 0x100) % 28 === 0) this.place(c);
+  }
+  /** The story moves on (set_game_phase): the page hooks story.js's setPhase in as onPhase; without it only [2A] changes. */
+  setPhase(ph) { if (this.onPhase) this.onPhase(ph); else if (ph > this.st[0x2a]) this.st[0x2a] = ph; }
+  /** seg000:6c46: in phases 0x2D-0x2F (and [0010] bit 0x10 clear), once Gurney is at a sietch ([473C]) where troops are training ([66], from 331e) the story moves to phase 0x30. */
+  gurneyTrainers() {
+    const st = this.st; if (st[0x2a] - 0x2d >>> 0 >= 3 || (this.w(0x10) & 0x10) || !this.gurneyAt) return;
+    this.place(this.gurneyAt); if (st[0x66]) this.setPhase(0x30);
+  }
+  /** seg000:63f0 map_func_qq (the first hour of a day, after the troops): each place with a wind-trap (+0A 0x20) and under 250 water gains 1 + half the planted bytes
+   * among the 6 map bytes from its own (+6) - 1, at most 250; then 65b6: 70 steps of a shift register (taps 0x402, kept in the game's code segment, so not in the save)
+   * each turn the plants (0x10) in one column of map bytes (every 0x7FF from it) back into Atreides land (0x20). */
+  mapDay() {
+    const st = this.st; if (!this.plane) return;
+    for (let s = 0x100; this.w(s) !== 0xffff; s += 28) {
+      if (!(st[s + 10] & 0x20) || st[s + 0x1b] >= 0xfa) continue;
+      let dx = 0; const i = this.w(s + 6) - 1 & 0xffff; for (let k = 0; k < 6; k++) if (this.mapFlag(i + k) === 0x10) dx++;
+      st[s + 0x1b] = Math.min(0xfa, st[s + 0x1b] + (dx >> 1) + 1);
+    }
+    let si = this.extra.fade ?? 1;
+    for (let n = 0; n < 0x46; n++) { si = si & 1 ? si >> 1 ^ 0x402 : si >> 1; for (let di = si; di < 0xc5f9; di += 0x7ff) if (this.mapFlag(di) === 0x10) this.setFlag(di, 0x20); }
+    this.extra.fade = si;
+  }
+  /** seg000:bfe3: the shares of the land: [A2] Atreides (0x10 or 0x20) and [A4] Harkonnen (0x30), each x 65536 / 50290 x 100 / 65536 rounded; [A2] + 1. */
+  landShares() {
+    if (!this.plane) return; let any = 0, at = 0; for (let i = 0; i < 0xc5f9; i++) { const f = this.mapFlag(i); if (f) { any++; if (f !== 0x30) at++; } }
+    const pct = n => { const q = Math.floor(n * 65536 / 0xc472) & 0xffff, p = q * 100; return (p >>> 16) + ((p & 0xffff) >= 0x8000 ? 1 : 0); };
+    this.setw(0xa4, pct(any - at)); this.setw(0xa2, pct(at) + 1);
+  }
+  /** seg000:331e: the summary of sietch d the game keeps for the screens ([11CE] = d): [4D] area, [4E] its two name bytes, [50] its worm risk (DS:1141 by the second name),
+   * [51] flags, [52] density, [54] water, [55-5B] equipment; the strengths (33be) and troop counts (34a5); [53] the equipment not carried by its troops (7f27);
+   * [F7] which of Gurney, person 0x1028 and Chani are there (3385); the nearest places (5274). */
+  place(d) {
+    const st = this.st; this.setw(0x11ce, d);
+    st[0x4e] = st[d + 1]; st[0x4f] = st[d]; st[0x50] = st[0x1141 + st[d + 1]]; st[0x51] = st[d + 10]; st[0x52] = st[d + 0x12]; st[0x54] = st[d + 0x1b]; st[0x4d] = st[d + 8];
+    st.copyWithin(0x55, d + 0x14, d + 0x1b);
+    this.forces(d); this.counts(d);
+    const free = Array.from({ length: 7 }, (_, k) => st[d + 0x14 + k]);
+    for (const o of this.listed(d)) for (let k = 0; k < 7; k++) if (st[o + 0x19] & (0x80 >> k) && free[k]) free[k]--;
+    st[0x53] = free.reduce((a, v, k) => a | (v ? 0x80 >> k : 0), 0);
+    st[0xf7] = 0;
+    if (d !== this.w(0x1150)) { const bx = 0x80 | ((d - 0x100) / 28 + 1) << 8; for (const p of [0x1018, 0x1028, 0x1048]) if (this.w(p + 2) === bx) st[0xf7] |= st[p + 14] < 8 ? 1 << st[p + 14] : 0; }
+    this.nearest(d);
+  }
+  /** seg000:5274: the nearest places to d (distance = the larger of |dx| / 256 and |dy|, as the game compares them): [CA] any, [D0] a known sietch, [D6] a hidden one
+   * the story has reached (phase >= its +0B), [DC] a known fort, [E2] a hidden fort; each is distance, place, direction (5323: one of 8, from 5133); [11FD] = 0xDA + the direction of [D6]. */
+  nearest(d) {
+    const st = this.st, S = v => v << 16 >> 16, abs = v => (v & 0x8000 ? -v : v) & 0xffff, dx = this.w(d + 2), by = this.w(d + 4);
+    for (const a of [0xca, 0xd0, 0xd6, 0xdc, 0xe2]) this.setw(a, 0xffff);
+    for (let s = 0x100; this.w(s) !== 0xffff; s += 28) {   // cmp word [si], -1
+      if (s === d) continue;
+      let cx = abs(this.w(s + 2) - dx & 0xffff) >> 8; const ax = abs(this.w(s + 4) - by & 0xffff); if (cx < (ax & 255)) cx = ax;
+      let bp; if (st[s + 8] >= 0x28) bp = st[s + 10] & 0x80 ? 0xe2 : 0xdc;
+      else if (!(st[s + 10] & 0x80)) bp = 0xd0; else { if (st[0x2a] < st[s + 0xb]) continue; bp = 0xd6; }
+      if (cx < this.w(bp)) { this.setw(bp, cx); this.setw(bp + 2, s); }
+      if (cx < this.w(0xca)) { this.setw(0xca, cx); this.setw(0xcc, s); }
+    }
+    const dir = bp => { const t = this.w(bp), cx = this.w(t + 4), di = this.w(t + 2);   // 5323 -> 5133
+      let bx = S(cx - by), ddx = S(di - dx); if (bx < 0x80) { bx >>= 1; ddx >>= 1; }
+      bx = S((bx & 255) << 8); const ax = Math.abs(bx), c = Math.abs(ddx); let al;
+      if (c >= ax) { if (c < 1) al = 0; else { al = Math.trunc(32 * bx / ddx) & 255; al = al + (ddx >= 0 ? 0x40 : 0xc0) & 255; } }
+      else { al = Math.trunc(32 * ddx / bx) & 255; if (bx >= 0) al = al - 0x80 & 255; al = -al & 255; }
+      const r = (al + 0x10 & 255) >> 5; st[bp + 2] = r; return r; };
+    dir(0xde); dir(0xe4); this.setw(0x11fd, dir(0xd8) + 0xda); dir(0xcc); dir(0xd2);
   }
   // ---- the Emperor's spice shipments (seg000:2090-2165, 22b1, 24a3-24ed, 2566-25dd) ----
   // b[0xbf] bits: 0x80 shipments running, 0x10 demand open, 0x20 demand read in the comms room, 0x01 the Emperor's answer is waiting,
@@ -617,28 +689,72 @@ export class Game {
   startShipments() {                                         // story phase 0x15 (seg000:1086): the first demand comes at once
     if (this.st[0xbf] & 0x80) return; this.setw(0x118d, this.day - 1 & 0xffff); this.newDemand();
   }
-  newDemand() {                                              // loc_020d2
-    const n = this.st[0xc3]; this.st[0xc3] = n + 1 & 255;
-    let dem = ((n * 150 + 100) * (224 + Math.floor(Math.random() * 64))) >> 8, be = this.st[0xbe];
-    if (be < 0x80) dem = (dem * (511 - 2 * be)) >> 8;         // a short last load makes the next demand bigger (up to x2)
-    this.setw(0xbc, Math.min(0xffff, dem)); this.st[0xcf] = 0; this.st[0xbf] |= 0x90; this.st[0xbf] &= ~0x20;
-    this.post(this.emperor(be >= 0x80 ? 158 : 159)); this.say(`the Emperor demands ${dem * 10} kg of spice today`);
+  /** seg000:20d2: the next demand: ([C3] x 150 + 100) x (224 + rand_masked 0-63) / 256; after a short load ([BE] < 128) x (511 - 2 x [BE]) / 256; 0xFFFF on overflow.
+   * NOT PORTED: [BF] bit 0x20 is also cleared here (the game clears it elsewhere). */
+  newDemand() {
+    const st = this.st, n = st[0xc3]; st[0xc3] = n + 1 & 255;
+    let dx = 0xffff, cx = n * 150;
+    if (cx <= 0xffff && (cx += 100) <= 0xffff) { const p = (this.randMasked(0x3f) + 0xe0) * cx;
+      if (p < 0x1000000) { dx = p >> 8 & 0xffff; if (st[0xbe] < 0x80) { const q = (0x100 + (~(st[0xbe] << 1) & 255)) * dx; dx = q >= 0x1000000 ? 0xffff : q >> 8 & 0xffff; } } }
+    const be = st[0xbe]; this.setw(0xbc, dx); st[0xcf] = 0; st[0xbf] |= 0x90; st[0xbf] &= ~0x20;
+    this.post(this.emperor(be >= 0x80 ? 158 : 159)); this.say(`the Emperor demands ${dx * 10} kg of spice today`);
   }
   mood() { const b = this.st[0xbe]; return (b < 1) + (b < 0x40) + (b < 0x80) + (b < 0x90) + (b < 0xff); }   // loc_024d2: 0 delighted .. 5 betrayed
-  shipmentDay() {                                            // loc_020a4, once a day
+  /** seg000:20a4 (the hour-3 handler): the Emperor's day. [CF] the days left to the next demand ([118D] the day it comes); with a demand open each late day brings a harsher message
+   * (table 2165 by days late and mood) until none is left or 4 days pass: game over ([46D9] = 7); a doomed House ([11BB]) is over at once.
+   * MODEL: the first demand comes from phase 0x15 (in the game the phase change 1071 calls 2090). */
+  shipmentDay() {
     const st = this.st; if (!(st[0xbf] & 0x80)) { if (st[0x2a] >= 0x15) this.startShipments(); return; }
-    const day = this.day - 1, due = this.w(0x118d), late = day - due;
-    if (st[0xc2]) { st[0xcf] = Math.max(0, due - day); return; }
-    if (st[0xbf] & 0x10) {                                   // the demand is still open
-      if (late <= 0) return;
-      const msg = late < 4 ? [[4, 5, 6], [5, 6, 0], [6, 0, 0]][late - 1][Math.min(2, this.mood())] : 0;
+    const ax = (this.time >> 4) - this.w(0x118d) & 0xffff;
+    if (st[0xc2]) { if (ax) st[0xcf] = -ax & 255; return; }
+    if (st[0xbf] & 0x10) {
+      if (!ax) return; if (ax >= 4) return this.gameOver();
+      const msg = [0, 0, 0, 0, 4, 5, 6, 0, 5, 6, 0, 0, 6, 0, 0][4 * ax + Math.min(2, this.mood())];
       if (!msg) return this.gameOver();
-      this.post(this.emperor(156 + msg)); this.say(`the shipment is ${late} day${late > 1 ? 's' : ''} late`);
-      return;
+      this.post(this.emperor(156 + msg)); this.say(`the shipment is ${ax} day${ax > 1 ? 's' : ''} late`); return;
     }
     if (st[0x11bb]) return this.gameOver();
-    if (late >= 0) this.newDemand(); else st[0xcf] = -late;
+    if (!ax) this.newDemand(); else st[0xcf] = -ax & 255;
   }
+  /** seg000:1dda (the hour-8 handler): with a demand open ([BF] 0x10), [0010] bit 8 clear, Paul not in room 8 and [00C2] = 0, message 0x30B reminds Paul of it. NOT PORTED: the message itself (029ee). */
+  demandReminder() {
+    const st = this.st; if (!(st[0xbf] & 0x10) || (this.w(0x10) & 8) || st[0xb] === 8 || st[0xc2]) return;
+    this.extra.alert = 'The Emperor is waiting for his spice.'; this.say('reminder: the Emperor\'s demand is still open');
+  }
+  /** seg000:1f64 (the hour-4 handler): a Harkonnen raid. Before phase 0x3C only from 7 days after [1154]; only on even days; not the day after a battle hour ([11BC], set by 739e); on a coin flip.
+   * The target (2017): the known Fremen sietch furthest north (+4 below 100) not under attack and with no held troops, with Fremen troops other than prospectors,
+   * and a Harkonnen fort within 30 (a hidden one first, 5274) other than record 011C that has Harkonnen troops and no Fremen attackers.
+   * Up to two Harkonnen troops from that fort go there at once (84a6 + 8357, +3 = 0x8D), the place is under attack (+0A 2), its free troops turn to attacking (83fd), the people there get code 1.
+   * NOT PORTED: messages 0x0C / 0x0D (071b2), the battle screen when Paul is there (6144: [4]/[0B]/[2B]), 5d50 (map marker). */
+  raidHour() {
+    const st = this.st;
+    if (st[0x2a] < 0x3c) { const ax = this.time - this.w(0x1154); if (ax < 0x70) return; }
+    if (this.time & 0x10) return;
+    const skip = st[0x11bc]; st[0x11bc] = 0; if (skip) return;
+    if (!this.coin()) return;
+    let di = 0, bp = 0, bx = 100;
+    for (let s = 0x100; st[s] < 8; s += 28) {
+      if (st[s + 8] >= 0x20 || (st[s + 10] & 0x82) || bx <= (this.w(s + 4) << 16 >> 16)) continue;
+      if (this.listed(s).some(o => this.w(o + 0x12) & 0x400)) continue;   // 1e24
+      this.place(s); if (st[0x60] === st[0x63]) continue;
+      let f = this.w(0xe4); if (this.w(0xe2) >= 0x1e) { if (this.w(0xdc) >= 0x1e) continue; f = this.w(0xde); }
+      if (f === 0x11c) continue;
+      const [h, a] = this.fighters(f); if (!h || a) continue;
+      bx = this.w(s + 4) << 16 >> 16; di = s; bp = f;
+    }
+    if (!di) return;
+    st[0xc4] = st[0xc4] + 1 & 255;
+    for (let n = 0; n < 2; n++) {
+      const o = this.listed(bp).find(q => st[q + 0x10] & 0x80); if (!o) break;
+      const i = (o - 0x8aa) / 27; st[o + 3] = 0x8d; this.depart(i, { k: (di - 0x100) / 28, o: di }); st[o + 0x10] &= 0xef; this.arrive(i);
+    }
+    st[di + 10] |= 2; this.allAttack(di);
+    const id = 0x80 | ((di - 0x100) / 28 + 1) << 8; for (let k = 0; k < 9; k++) { const r = 0xfd8 + 16 * k; if (this.w(r + 2) === id) { st[r] = 1; st[r + 1] = st[di + 8]; } }
+    this.say(`the Harkonnens attack ${this.sietchByPtr(di)?.name} from ${this.sietchByPtr(bp)?.name}`);
+    this.extra.alert = `The Harkonnens are attacking ${this.sietchByPtr(di)?.name}!`;
+  }
+  /** seg000:83fd -> 8403: every rallied troop at d still in the fight turns to attacking (6acb job 6); prospectors stop instead (7085). */
+  allAttack(d) { const st = this.st; for (const q of this.rallied(d)) { if (st[q + 3] & 0x20) continue; const n = st[q + 3] & 15; if (n === 1) st[q + 3] |= 0x10; else if (n !== 6) this.setJobCode(q, 6); } }
   offers() {                                                 // loc_022b1: Duncan's four loads for the stock he has (all x10 kg)
     const st = this.st, have = this.w(0xa0), dem = this.w(0xbc), half = have >> 1, three = (have >> 1) + (have >> 2);
     st[0xbf] &= 0xf9;
@@ -649,14 +765,14 @@ export class Game {
   }
   deliver(load) {                                            // loc_02566: the spice leaves from the comms room
     const st = this.st, dem = Math.max(1, this.w(0xbc));
-    this.setw(0xa0, this.w(0xa0) - Math.min(load, this.w(0xa0))); this.setw(0xc0, 0);
+    load = Math.min(load, this.w(0xa0)); this.setw(0xa0, this.w(0xa0) - load); this.setw(0x1172, this.w(0x1172) + load & 0xffff); this.setw(0xc0, 0);   // 2524: [1172] counts the spice shipped today
     let be = Math.min(0x1ff, Math.floor(load * 256 / dem)) >> 1 || 1, ah = 0x40, add = 7;
     if (be >= 0xc0) ;
     else if (be > 0x80) add = 6;
     else if (be === 0x80) { ah = 0; add = 5; }
     else { ah = 8; add = 4; if (st[0xbf] & 8) be = 0; }      // a second short load in a row: the Emperor is betrayed
     st[0xbe] = be; st[0xbf] = ah | 0x80;
-    const next = this.w(0x118d) + add + Math.floor(Math.random() * ((st[0xc3] >> 1 & 3) + 1));
+    const next = this.w(0x118d) + add + this.randMasked(st[0xc3] >> 1 & 3);   // 25c8
     this.setw(0x118d, next); st[0xcf] = Math.max(0, next - (this.day - 1));
     this.say(`shipment of ${load * 10} kg sent (${Math.round(be / 1.28)}% of the demand)`);
   }
@@ -669,11 +785,44 @@ export class Game {
 
   /** seg000:1d10 (the hour-15 handler 1dfe): on a coin flip every Harkonnen troop with 10-1990 men gains 10. */
   harkonnensGrow() { if (!this.coin()) return; const st = this.st; for (let o = 0x8aa; o < 0xfa0; o += 27) if ((st[o + 0x10] & 0x80) && (st[o + 0x1a] - 1 & 255) < 0xc7) st[o + 0x1a]++; }
+  /** seg000:1c46: the daily update. [FF] the days in this phase ([FE] the phase seen), 1d66 (the people's rooms), 1e43 (the troops held), [D5] counts days once started,
+   * [A6] the spice made today ([1172] shipped + stock - yesterday's stock [1170]) and against yesterday's ([AE]): [B0] up / [B2] down, 1cda (the Harkonnen forts and [A8]),
+   * c02e ([AA] Fremen / [AC] Harkonnen men), bf26 (the figures' trends), and the smugglers' empty stock refilled. */
   dailyUpdate() {
-    this.shipmentDay();
-    this.holdEvent();                                    // 1c46 -> 1e43 (NOT PORTED: 1cda, 1d66)
-    // mining, prospecting, training, attacks and ecology all run every hour now (troopHour)
-
+    const st = this.st, ph = st[0x2a];
+    if (st[0xfe] !== ph) st[0xff] = 0; st[0xfe] = ph; st[0xff] = st[0xff] + 1 & 255;
+    this.peopleRooms(); this.holdEvent();
+    const a = st[0xd5] + 1 & 255; if (a >= 2) st[0xd5] = a;
+    const a0 = this.w(0xa0), was = this.w(0x1170); let ax = this.w(0x1172) + a0 & 0xffff; this.setw(0x1172, 0); this.setw(0x1170, a0);
+    ax = ax >= was ? ax - was : 0; this.setw(0xa6, ax);
+    const prev = this.w(0xae); this.setw(0xae, ax);
+    if (prev >= ax) { this.setw(0xb2, prev - ax); this.setw(0xb0, 0); } else { this.setw(0xb2, 0); this.setw(0xb0, ax - prev); }
+    this.harkonnenForts();
+    this.menCount(); this.trends();
+    let [lo, hi] = this.rand(), bx = lo | hi << 8;       // the smugglers (DS:10D8, 17 bytes each, while the first byte < 0x14) with flag 8: an item out of stock (+4..+8) whose +9..+0D has bit 7 gets 0-3
+    for (let s = 0x10d8; ; ) {
+      if (st[s + 2] & 8) for (let k = 4; k >= 0; k--) if (!st[s + 4 + k] && st[s + 9 + k] >= 0x80) { bx = (bx << 2 | bx >> 14) & 0xffff; st[s + 4 + k] = bx & 3; }
+      s += 17; if (st[s] >= 0x14) break;
+    }
+  }
+  /** seg000:1d66: each person at a sietch (byte 2 = 0x80, byte 3 its number) whose area byte (1) is not the sietch's (+8), or whose room (0) is past the rooms of that kind of place (table 1d35), goes back to room 1. */
+  peopleRooms() {
+    const st = this.st;
+    for (let k = 0; k < 12; k++) { const r = 0xfd8 + 16 * k; if (st[r + 2] !== 0x80 || st[r + 3] === 0xff) continue;
+      const bl = st[0xe4 + 28 * st[r + 3] + 8]; if (st[r + 1] === bl && st[r] <= (ROOMS[bl] ?? 0)) continue; st[r] = 1; st[r + 1] = bl; }
+  }
+  /** seg000:c02e: the land shares (bfe3), [A6] at least today's spice so far; [AA] the men (tens) in rallied Fremen troops, [AC] in Harkonnen troops, out-of-the-fight troops left out. */
+  menCount() {
+    this.landShares();
+    const st = this.st, t = this.w(0xa0) + this.w(0x1172) & 0xffff, was = this.w(0x1170), ax = t >= was ? t - was : 0; if (ax >= this.w(0xa6)) this.setw(0xa6, ax);
+    let f = 0, h = 0; for (let o = 0x8aa; st[o]; o += 27) { if (st[o + 3] & 0x20) continue; if (st[o + 0x10] & 0x80) h += st[o + 0x1a]; else if (!(st[o + 3] & 0x80)) f += st[o + 0x1a]; }
+    this.setw(0xaa, f & 0xffff); this.setw(0xac, h & 0xffff);
+  }
+  /** seg000:bf26: the six figures [A4], [A2], [A8], [A6], [AC], [AA] against the last ones (DS:115E..): trend bytes DS:116A.. 1 up, 2 down, 3 the same (unless [115C] is today). NOT PORTED: the strings. */
+  trends() {
+    const st = this.st;
+    [0xa4, 0xa2, 0xa8, 0xa6, 0xac, 0xaa].forEach((a, k) => { const v = this.w(a), old = this.w(0x115e + 2 * k); this.setw(0x115e + 2 * k, v);
+      if (v !== old) st[0x116a + k] = v < old ? 2 : 1; else if (this.w(0x115c) !== (this.time & 0xfff0)) st[0x116a + k] = 3; });
   }
 }
 

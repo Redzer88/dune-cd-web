@@ -9,16 +9,20 @@ The map can only show what troops are really doing if the web game runs the same
 In order:
 1. `1a0f`, `38e1`: time-of-day bookkeeping (sky, palette).
 2. If the day changed (high bits of `[2]`): the daily update `1c46`.
-3. Story-phase gate (`[0c2] < 7`), then `1d9f` (hourly world events; jumps to `20a4`, `1f64`, `1d10`, calls `29ee`, `1eda`, `1e01`).
-4. **`6c6f` the troop update** (below).
-5. `map_func_qq`, then the hour-of-day handler from the table at `1db3`: hour 3 -> `1dd4`, hour 4 -> `1dd7`, hour 8 -> `1dda`, hour 15 -> `1dfe`, the others do nothing.
+3. Story-phase gate (`[0c2] < 7`), then `1d9f` (Chani's release of held troops: `1e01`, `1eda`).
+4. **`6c6f` the troop update** (below); it first runs `6c46` (phases 0x2D-0x2F: Gurney at a sietch with trainers moves the story to phase 0x30).
+5. `map_func_qq` (on a new day: water for wind-trap places, plants fading, `65b6`), then the hour-of-day handler from the table at `1db3`: hour 3 -> `20a4` (the Emperor), hour 4 -> `1f64` (Harkonnen raids), hour 8 -> `1dda` (the demand reminder), hour 15 -> `1d10` (Harkonnen growth), the others do nothing.
 6. `1c18`: if the Dune Map is on screen (`[46eb]` < 0) it is redrawn, so the map shows the new state every game hour.
 7. `331e`, `1bec`, `5d6d` (the density/occupation window refresh when it is open).
 
-## The daily update `1c46`
-Calls `1cda`, `1d66`, `1e43`, `rand`, then `c02e` + `bf26` (the results figures: controlled areas, spice, men and their trend marks; already ported for See Results).
+## The daily update `1c46` (ported: core.js `dailyUpdate`, `peopleRooms`, `menCount`, `landShares`, `trends`)
+- `[FF]` days in the current phase (`[FE]` the phase last seen); `1d66` sends a person whose room is past the rooms of its kind of place (table `1d35` by `+8`) back to room 1; `1e43` the troops held; `[D5]` counts days once it is 1 or more.
+- `[A6]` the spice made today = `[1172]` (shipped today, added by `2524`) + `[A0]` - `[1170]` (yesterday's stock); against yesterday's (`[AE]`) the rise goes to `[B0]`, the fall to `[B2]`.
+- `1cda` (forts still held, `[A8]`), `c02e` (`bfe3`: `[A2]` the Atreides share of the land + 1 and `[A4]` the Harkonnen share, in percent of 50290 map bytes; `[AA]` / `[AC]` Fremen / Harkonnen men), `bf26` (trend bytes DS:116A: 1 up, 2 down, 3 the same).
+- Smugglers (DS:10D8, 17 bytes, while the first byte < 0x14) with flag 8: each item at 0 whose `+9..+0D` byte has bit 7 gets 0-3, two bits of one `rand` word at a time.
+- Checked day 15 -> 16: every byte matches except your own actions (Paul and Chani moved, the figures screen viewed) and the random parts (`[A8]`, the coin flips).
 
-## The troop update `6c6f` (every hour, all 68 troops at DS:08AA, 27 bytes each)
+## The troop update `6c6f` (every hour, the 67 troops at DS:08AA, 27 bytes each; the loop ends at 0FBB, the 68th record has id 0 and ends the table)
 - Skip a troop when `+12` has bits `0x430`.
 - Men below 20 (`+1a < 0x14`): `6d19` (the troop falls apart / leaves).
 - Skip when the job byte `+3` has `0x80` (not rallied) or `0x20`.
@@ -47,7 +51,7 @@ Calls `1cda`, `1d66`, `1e43`, `rand`, then `c02e` + `bf26` (the results figures:
 2. `6fe5` mining and `70cc` prospecting (spice, density depletion, prospected flag).
 3. `739e` attacks and `71ef` training (done).
 4. `7693` / `7711` / `767d` ecology (done).
-5. `1c46` daily update and `1d9f` world events (Harkonnen moves, the Emperor).
+5. `1c46` daily update and the hour handlers (done).
 6. `6e20` new-day checks (done).
 
 ## Movement `8308` / `8604` (ported: core.js `walk`, `stepOf`, `depart`, `arrive`)
@@ -78,7 +82,7 @@ Checked against your saves: day 15 -> 16 and day 17 -> 20 give every trainer's a
 - Won (`7429`): a sietch is freed; a fort is taken (`+0A` bit 8, charisma +4, motivation +1 for all, `[115A]`), and its first Harkonnen troop changes sides. The victors go to military training with army +3, motivation +4. The beaten Harkonnens leave, one stays 1 time in 4 (`762a`). When at most one fort is left, `[00C2]` = 1 (`1cda`, `765e`). Taking the Harkonnen palace (record 011C) adds 1 to `[00C2]`.
 - Arriving (`8357`) at a Harkonnen fort or a place under attack: alone there it has won; otherwise every free troop there turns to attacking. Elsewhere attackers and spies arrive as trainers (`6ac5`).
 - Also ported here: the sietch troop lists (`851f` / `858c`: sietch `+9` the first troop, troop `+1` the next, `+2` the slot), the job change `6acb` / `6ad4`, `6d19` (a troop under 20 men joins another), `6d7b` (every 64 hours unused skills drop), the hour-15 Harkonnen growth (`1d10`: on a coin flip each Harkonnen troop gains 10 men), `rand_masked` (`e3b7`) and `e3df`, whose seeds are not in the save either.
-- Called but NOT ported: `7317` (the battle shown where Paul is), the messages (`071b2`: 7 victory, 0x0A, 8; `029f0`), `644e` / `6447` (the ring of land round a taken or lost place on the map), `7f75` (equipment left on the field), `040ae` (the person records at a lost sietch), `85cc` (a full list), `5d44` / `5d50` (map refresh), the Harkonnen counter-attacks (`1f64`, sets `+0A` bit 2; and what resolves them), `6e20` new-day checks (motivation -1 after 8 days on a job: why motivation drifts from your saves).
+- Called but NOT ported: `7317` (the battle shown where Paul is), the messages (`071b2`: 7 victory, 0x0A, 8; `029f0`), `644e` / `6447` (the ring of land round a taken or lost place on the map), `7f75` (equipment left on the field), `040ae` (the person records at a lost sietch), `85cc` (a full list), `5d44` / `5d50` (map refresh), the battle screen when a raid hits the place Paul is at (`6144`).
 
 ## Ecology `7693` / `7711` / `767d` and the land on the map (ported: core.js `ecoHour`, `windtrapHour`, `bulbWait`, `plantRing`, `holdRing`, `mapDisc`)
 - The map's land flags (bits 4-5 of every MAP byte, saved as the plane): 0x10 plants, 0x20 Atreides land, 0x30 Harkonnen land. The byte for map x (a word) on row y is `b58b`: 25340 + the row's TABLAT offset (negative for northern rows) + round(2 x the row's TABLAT width x x / 65536); sietch `+6` holds its own (matches every save).
@@ -100,11 +104,20 @@ Checked against your saves: day 15 -> 16 gives every troop's motivation, charism
 - More than 8 days since the start day (`+14`): motivation - 1 (`6f93`; below 5 the troop stops and `+12` gets 0x20).
 - The first troop in the list: when the miners there with motivation < 40 (not where Paul is, not at a fort) include both troops with `+12` 0x80 and without, all troops there with motivation < 40 mining or training stop (`+12` 0x10, idle). NOT PORTED: message 0x302.
 - The start day is set only by rallying (`66ce`) and by Paul leaving a talk with the troop's leader (`7b6a`, which also clears `+10` to 0x3F0 and `+12` 0x1A00), not by arriving or a new job (the earlier MODEL was wrong).
-- `66ce` rally: `[28]` + 1, charisma + 1, job 2, start day today, a place with no land gets a ring of radius 2. NOT PORTED: phase 0x4C when `[28]` reaches `[1178]`.
+- `66ce` rally: `[28]` + 1, charisma + 1, job 2, start day today, a place with no land gets a ring of radius 2. When `[28]` reaches `[1178]` the story moves to phase 0x4C (core.js `setPhase`, hooked to story.js by the page).
 - `7f5f` / `7f75`: a troop's equipment (`+19` bits 0x80..0x02) is counted at its place (`+14`..`+1A`) on arrival and taken off when it leaves.
 - `74c7`: a sietch that falls gives its person records code 3 and the fort's area.
 
+## World events: the hour handlers (ported: core.js `shipmentDay`, `raidHour`, `demandReminder`, `harkonnensGrow`, `mapDay`, `place`, `nearest`)
+- Hour 3, `20a4`: the Emperor's day. `[CF]` the days to the next demand (`[118D]` its day). With a demand open, each late day brings a harsher message (table `2165`, by days late and mood `24d2`); none left, or 4 days late, is game over (`[46D9]` = 7). A new demand (`20d2`) = (`[C3]` x 150 + 100) x (224 + `rand_masked` 0-63) / 256, larger after a short load. The next due day after a load (`25c8`) adds `rand_masked` of (`[C3]` / 2 & 3).
+- Hour 4, `1f64`: a Harkonnen raid. Before phase 0x3C only from 7 days after `[1154]`; only on even days; not right after an hour of battle (`[11BC]`, set by `739e`); on a coin flip. Target (`2017`): the known Fremen sietch furthest north (`+4` < 100), not under attack, no held troops, with Fremen troops other than prospectors (`[60]` != `[63]`), and a Harkonnen fort within 30 (`5274`: a hidden one first) other than record 011C, with Harkonnen troops and no Fremen attackers. Up to two Harkonnen troops from it arrive at once (`84a6` + `8357`, `+3` = 0x8D), the place is under attack (`+0A` 2), its troops turn to attacking (`83fd`), the people there get code 1. The battle then runs as an attack (`739e`).
+- Hour 8, `1dda`: with a demand open and Paul not in room 8, message 0x30B reminds him.
+- Hour 15, `1d10`: Harkonnen growth (coin flip).
+- `map_func_qq` (`63f0`, the first hour of a day): wind-trap places under 250 water gain 1 + half the planted bytes among the 6 map bytes from `+6` - 1; then `65b6` turns the plants back to Atreides land along 70 columns picked by a shift register (taps 0x402, kept in the code segment, so not in the save: it starts at 1 here). Checked: the water of every place matches day 15 -> 16 and 17 -> 20.
+- `331e` (core.js `place`): the summary of the place last looked at (`[11CE]`): `[4D]`-`[5B]`, strengths, counts, `[53]` the equipment not carried (`7f27`), `[F7]` who is there (`3385`), and `5274` the nearest places (`[CA]` any, `[D0]` known sietch, `[D6]` hidden sietch the story has reached, `[DC]` known fort, `[E2]` hidden fort: distance, place, direction from `5133` / `5323`); `[11FD]` = 0xDA + the direction of `[D6]`. The table ends at the word 0xFFFF (`cmp word [si], -1`; the listing prints it as `0ffh`). Checked: every save's stored summary matches, apart from directions to a stale place pointer.
+- Not ported: the messages (`029ee`, `029f0`, `071b2`, `26da`), `6144` (the battle screen when a raid hits the place Paul is at), `5d50` (map marker), `1ebe` (phase 0x64 on leaving a talk).
+
 ## Status in the web game (keep this list current)
-Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`), troop movement (`8308`, `8604`, `84a6`, the step table `00e7`), arrival (`8357`, `83bc`, `8403`), spice mining (`6fe5`, `708a`, `714c`, `71bc`, `6b96`, `6b25`, `6edd`, `6efd`), prospecting (`70cc`), military training (`71ef`, `727d`), attacks (`739e`, `73ef`, `751d`, `7552`, `758d`, `7429`, `74b6`, `75af`, `75ea`, `762a`, `668f`), strengths and counts (`33be`, `342d`, `34a5`), the sietch troop lists (`851f`, `858c`, `6603`, `661d`), job changes (`6acb`, `6ad4`), `6d19`, `6d7b`, charisma (`6f78`, `6fb0`, `6f56`), `1cda`, the hour-15 Harkonnen growth (`1d10`), `rand` (`e3cc`), `rand_masked` (`e3b7`), `e3df`, the troop loop (`6c6f`, `6cd3`, the `[0C2]` gate), the hold and release events (`1e43`, `1d9f` -> `1e01` / `1eda` / `1eb1`), ecology (`7693`, `7711`, `767d`, `6bd7`), the land rings (`64b2`, `644e`, `6447`, `6515`, `b58b`, `409a`), the new-day checks (`6e20`, `6cfc`, `6dbb`, `6e82`, `6ea8`), rally (`66ce`), leaving a talk (`7b6a`), equipment counts (`7f5f`, `7f75`).
+Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`), troop movement (`8308`, `8604`, `84a6`, the step table `00e7`), arrival (`8357`, `83bc`, `8403`), spice mining (`6fe5`, `708a`, `714c`, `71bc`, `6b96`, `6b25`, `6edd`, `6efd`), prospecting (`70cc`), military training (`71ef`, `727d`), attacks (`739e`, `73ef`, `751d`, `7552`, `758d`, `7429`, `74b6`, `75af`, `75ea`, `762a`, `668f`), strengths and counts (`33be`, `342d`, `34a5`), the sietch troop lists (`851f`, `858c`, `6603`, `661d`), job changes (`6acb`, `6ad4`), `6d19`, `6d7b`, charisma (`6f78`, `6fb0`, `6f56`), `1cda`, the hour-15 Harkonnen growth (`1d10`), `rand` (`e3cc`), `rand_masked` (`e3b7`), `e3df`, the troop loop (`6c6f`, `6cd3`, the `[0C2]` gate), the hold and release events (`1e43`, `1d9f` -> `1e01` / `1eda` / `1eb1`), ecology (`7693`, `7711`, `767d`, `6bd7`), the land rings (`64b2`, `644e`, `6447`, `6515`, `b58b`, `409a`), the new-day checks (`6e20`, `6cfc`, `6dbb`, `6e82`, `6ea8`), rally (`66ce`), leaving a talk (`7b6a`), equipment counts (`7f5f`, `7f75`), the daily update (`1c46`, `1d66`, `bfe3`, `[1170]`-`[1172]`, the smugglers' stock), the hour handlers (`20a4`, `20d2`, `1f64`, `2017`, `1dda`), `6c46`, `map_func_qq` (`63f0`, `642e`, `65b6`), the place summary (`331e`, `3385`, `5274`, `5323`, `5133`, `7f27`).
 Stand-ins that are NOT the game's code yet: none left in the hourly troop update.
-Not done at all: `72b0` espionage, `1c46` daily update (its `1d66`), the rest of `1d9f` world events (Harkonnen counter-attacks `1f64`), the event messages (`029f0`, `071b2`), the hour handlers `1dd4` / `1dd7` / `1dda`, `7317` battle screen, `633b` plant sprites, `6314` player marker, `62f2` followed-troop marker.
+Not done at all: `72b0` espionage, the event messages (`029ee`, `029f0`, `071b2`), `7317` battle screen, `6144` (a raid where Paul is), the first demand (MODEL: from phase 0x15; the game's phase code `1071` calls `2090`), `633b` plant sprites, `6314` player marker, `62f2` followed-troop marker.

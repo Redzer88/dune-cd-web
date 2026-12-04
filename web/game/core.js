@@ -206,7 +206,7 @@ export class Game {
       if (nib === 0) this.mineHour(i, d); else if (nib === 1) this.prospectHour(i, d);
       else if (nib === 4) this.trainHour(o, d); else if (nib === 6) this.attackHour(o, d);
       else if (nib === 8) this.ecoHour(o, d); else if (nib === 9) this.windtrapHour(o, d); else if (nib === 10) this.bulbWait(o, d);
-      // NOT PORTED: 72b0 espionage
+      else if (nib === 5) this.spyHour(o, d);
       this.unlearn(o);
     }
     st[0xfa] = this.ecoWorked ? 0xff : 0;                 // 6ccc: [00FA] = [4737], set when a troop tended plants this hour (6efd: +20 motivation; 6cd3: held troops work)
@@ -228,6 +228,24 @@ export class Game {
     st[d + 0x1b] -= 12; if (st[d + 0xb] < 12) st[d + 0xb]++;
     const y = (st[d + 0xe] << 24 >> 24) - 2; if (y >= -82) st[d + 0xe] = y & 255;
     this.say(`the plants spread round ${this.sietchByPtr(d)?.name} (radius ${st[d + 0xb]})`); this.plantRing(d);
+  }
+  /** seg000:72b0 (job 5): a spy at d. Hours on the job = [2] - +0A. After more than (80 - army skill) / 4 hours it counts the Harkonnen troops there still unseen (68d2: +10 bit 0x10, which it clears) into +0C
+   * (none: the report is done at once); after more than (80 - army skill) / 2 hours +0E = the Harkonnen strength there (33be [94]) / +0C, and +10 bit 0x40 marks the report done.
+   * Unless it is first in the place's list, once the hours pass half its army skill it is caught on any hour a random 0-63 is not below its army skill (668f: out of the fight). NOT PORTED: 846c (redraw). */
+  spyHour(o, d) {
+    const st = this.st, bx = this.time - this.w(o + 0xa) & 0xffff, bs = bx << 16 >> 16;
+    if (!(st[o + 0x10] & 0x40)) {
+      const bp = ((0x50 - st[o + 0x17]) << 24 >> 24) >> 1, ax = bp >> 1;
+      if (ax < bs) {
+        let done = false;
+        if (!this.w(o + 0xc)) { let cx = 0; this.eachListed(d, q => { if (st[q + 0x10] & 0x10) { st[q + 0x10] &= 0xef; cx++; } }); if (cx) this.setw(o + 0xc, cx); else done = true; }
+        if (!done && bp < bs) { this.forces(d); this.setw(o + 0xe, Math.floor(this.w(0x94) / this.w(o + 0xc))); done = true; }
+        if (done) { st[o + 0x10] |= 0x40; this.say(`troop ${st[o]}'s spies report from ${this.sietchByPtr(d)?.name}: ${this.w(o + 0xc)} Harkonnen troops, strength ${this.w(o + 0xe)} each`); }
+      }
+    }
+    if (st[o] === st[d + 9] || (st[o + 0x17] >> 1) >= bx) return;
+    const [al] = this.rand(); if ((al & 0x3f) < st[o + 0x17]) return;
+    this.outOfFight(o); this.say(`troop ${st[o]}'s spies are caught at ${this.sietchByPtr(d)?.name}`);
   }
   /** seg000:7711 (job 9): where there is no wind-trap yet the troop's work (348a: (2 x motivation + spice skill) x men/10 / 4096, at least 1; motivation +1 an hour) fills +1B;
    * when it overflows the place has a wind-trap (+0A 0x20, +8 bit 8) with 5 water. With a wind-trap the troop turns to irrigation and tree care (6ac5: job 8). */

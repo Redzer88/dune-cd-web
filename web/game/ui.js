@@ -1100,7 +1100,13 @@ async function renderMap(sc, flight = false) {
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
     const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 88, img = x.createImageData(iw, ih), M2 = await map2Tex();
     const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
-    const lut = Array.from({ length: 256 }, () => GREY70); for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75;
+    const lut = Array.from({ length: 256 }, () => GREY70);
+    if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
+    else {   // the troop occupation view (seg000:583f, callback 5728): per field the troops there by what they do - spice (jobs 0,1,3), army (4-7), ecology (8 up); the game colours by which kinds are present and which has more
+      const cnt = new Map(), CL = [[229, 191, 80], [211, 78, 42], [60, 230, 60]];   // spice gold and army red-orange as in your capture; ecology is the bright green
+      for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
+        const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
+      for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [52, 50, 60]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
     const cu = B.x0 + (mp.sx + 160 - 20) / MAPX, crow = Math.max(-43, Math.min(43, Math.round(B.y0 + (mp.sy + 76 - 16) / MAPY))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
     for (let wy = 0; wy < ih; wy++) { const r = crow - 43 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
@@ -1114,7 +1120,8 @@ async function renderMap(sc, flight = false) {
       await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
       for (const t of g.troops) if (t.at?.k === s.k && ((t.atreides && t.rallied) || t.harkonnen)) { x.fillStyle = t.harkonnen ? 'rgb(120,130,230)' : 'rgb(210,50,40)'; x.fillRect(Math.round(px) + 3, Math.round(py) + 3, 2, 2); }
       x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
-    tallText(x, COMMAND1[100], 89, 112, 'rgb(220,230,255)'); tallText(x, '-', 164, 112, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 170, 114); tallText(x, '+', 233, 112, 'rgb(220,230,255)');   // positions read off the real capture
+    if (mp.occ) tallText(x, COMMAND1[103], 89, 112, 'rgb(220,230,255)'); else { tallText(x, COMMAND1[100], 89, 112, 'rgb(220,230,255)'); tallText(x, '-', 164, 112, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 170, 114); tallText(x, '+', 233, 112, 'rgb(220,230,255)'); }
+    hs(130, 116, 100, 12, mp.occ ? 'See spice density' : 'See troop occupation', () => { mp.occ = !mp.occ; render(); });   // clicking the label switches the window (seg000:5970)   // positions read off the real capture
     { const u0 = B.x0 + (mp.sx - 20) / MAPX, u1 = u0 + 320 / MAPX, r0 = B.y0 + (mp.sy - 16) / MAPY, r1 = r0 + 152 / MAPY, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
       x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
   }

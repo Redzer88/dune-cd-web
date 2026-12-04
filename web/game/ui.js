@@ -959,6 +959,7 @@ const WORLD = { w: 1734, h: 688 };   // the map is wider than the screen: no zoo
 // The Dune Map's ground, drawn the way the game's VGA driver draws it (DNVGA entry 29, loop at 1f25): each screen row of the window takes
 // consecutive bytes of one latitude row of MAP.HSQ (the low four bits are a height, 4-15; the row is 2 x its table width long and the window starts at the
 // scroll position's fraction of it), and both across and down the heights are blended linearly, four pixels to a sample, so the ground is smooth.
+const SIETCH_ARCH = [[-3,-2,'#703c1b'],[-2,-2,'#4f2711'],[-1,-2,'#622e14'],[0,-2,'#451b0c'],[1,-2,'#361108'],[2,-2,'#250a04'],[-4,-1,'#713d1b'],[-3,-1,'#bb6d33'],[-2,-1,'#994421'],[-1,-1,'#a75528'],[0,-1,'#7c3218'],[1,-1,'#561a0e'],[2,-1,'#44150a'],[3,-1,'#1b0803'],[-4,0,'#bb6d33'],[-3,0,'#914620'],[-2,0,'#521a0d'],[-1,0,'#0a0201'],[0,0,'#020000'],[1,0,'#672a14'],[2,0,'#561a0e'],[3,0,'#391008'],[-4,1,'#c77e3e'],[-3,1,'#7b3218'],[-2,1,'#391008'],[-1,1,'#250a04'],[0,1,'#250a04'],[1,1,'#361108'],[2,1,'#672a14'],[3,1,'#41150a'],[-4,2,'#c77e3e'],[-3,2,'#7b3218'],[-2,2,'#41150a'],[-1,2,'#44150a'],[0,2,'#44150a'],[1,2,'#44150a'],[2,2,'#561a0e'],[3,2,'#5b1a0e']];   // dx, dy, colour: 8x5 pixels, centred on the sietch
 let MAP2TEX = null;
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
@@ -1098,8 +1099,8 @@ async function renderMap(sc, flight = false) {
     x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 43 + (row - crow)];   // loc_0b647: the world to the window
-    for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : 122, im = await onmap(icon), iw2 = Math.max(3, Math.round(im.width / 4)), ih2 = Math.max(3, Math.round(im.height / 4));
-      x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip(); x.imageSmoothingEnabled = false; x.drawImage(im, Math.round(px - iw2 / 2), Math.round(py - ih2 / 2), iw2, ih2);   // the same icons as the main map, at its quarter scale (seg000:5e42)
+    for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
+      for (const [dx, dy, c] of SIETCH_ARCH) { x.fillStyle = c; x.fillRect(Math.round(px) + dx, Math.round(py) + dy, 1, 1); }   // the sietch arch, pixel for pixel from your capture of the real window
       for (const t of g.troops) if (t.at?.k === s.k && ((t.atreides && t.rallied) || t.harkonnen)) { x.fillStyle = t.harkonnen ? 'rgb(120,130,230)' : 'rgb(210,50,40)'; x.fillRect(Math.round(px) + 3, Math.round(py) + 3, 2, 2); }
       x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
     tallText(x, COMMAND1[100], 89, 112, 'rgb(220,230,255)'); tallText(x, '-', 164, 112, 'rgb(220,230,255)'); x.drawImage(await onmap(128), 170, 114); tallText(x, '+', 233, 112, 'rgb(220,230,255)');   // positions read off the real capture

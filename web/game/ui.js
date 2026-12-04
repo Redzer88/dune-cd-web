@@ -1097,6 +1097,24 @@ function flipPanel(cv, oldC, newC, pal, done) {
     if (++step < 17) setTimeout(frame, 30); else done(); };
   x.drawImage(oldC, 0, 0); setTimeout(frame, 0);   // the panel is put on the page after this returns: start on the next tick
 }
+// The VGA driver's transition 0x34 (DNCDPRG seg000:aef5 opening the book, b1fa / b228 around the book's clips -> transition c108 -> [3921] = DNVGA
+// entry 0x51 (24e7) -> effect table CS:25A9 -> 2DC0): the whole screen (200 rows, panel included) goes black one pixel of every 4x4 cell at a time in
+// the order of the table at CS:2FD7, 16 steps, then the new palette is set (0b0c) and the same 16 steps copy the new picture in; each step waits a
+// VGA retrace, or 3 ticks without one (2572): 15 ms.
+const DITHER = [[1, 1], [3, 0], [2, 3], [0, 2], [1, 0], [3, 2], [0, 0], [2, 1], [0, 3], [3, 1], [1, 2], [3, 3], [2, 2], [0, 1], [1, 3], [2, 0]];   // (row, column) in the cell
+async function dissolve(change) {
+  const area = () => { const a = document.getElementById('scene')?.getBoundingClientRect(), b = document.querySelector('canvas.origpanel')?.getBoundingClientRect();
+    return a ? { left: a.left, top: a.top, width: a.width, height: (b ? b.bottom : a.bottom) - a.top } : null; };
+  const r0 = area(); if (!r0) return change();
+  const cv = h('canvas', { width: 320, height: 200, style: `position:fixed;z-index:9000;pointer-events:none;image-rendering:pixelated;left:${r0.left}px;top:${r0.top}px;width:${r0.width}px;height:${r0.height}px` });
+  const x = cv.getContext('2d'), img = x.createImageData(320, 200), px = new Uint32Array(img.data.buffer), sleep = () => new Promise(r => setTimeout(r, 15));
+  const set = (k, v) => { const [dy, dx] = DITHER[k]; for (let y = dy; y < 200; y += 4) for (let xx = dx; xx < 320; xx += 4) px[y * 320 + xx] = v; x.putImageData(img, 0, 0); };
+  document.body.append(cv);
+  for (let k = 0; k < 16; k++) { set(k, 0xff000000); await sleep(); }   // to black
+  await change(); const r1 = area(); if (r1) Object.assign(cv.style, { left: r1.left + 'px', top: r1.top + 'px', width: r1.width + 'px', height: r1.height + 'px' });
+  for (let k = 0; k < 16; k++) { set(k, 0); await sleep(); }            // the new picture in
+  cv.remove();
+}
 function origPanel(cmds0) {
   const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
@@ -1168,7 +1186,7 @@ function origPanel(cmds0) {
     }
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
-    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.kind = 'book'; V.topic = 0; V.pos = -1; V.msg = ''; render(); animateBust(0, null, 40); return; }   // the head goes fully down and stays down while the book is open   // the head dips while the book opens   // the book icon
+    if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.topic = 0; V.pos = -1; V.msg = ''; animateBust(0, () => dissolve(() => { V.kind = 'book'; return render(); }), 40); return; }   // the head goes down first (aee1), then the dissolve (aef5);   // the head goes fully down and stays down while the book is open   // the head dips while the book opens   // the book icon
     if (V.kind === 'cave' && here().k === 0 && V.rec > 1 && x >= 266 && x < 283 && y >= 21 && y < 30) { V.plan = !V.plan; render(); return; }   // the red dot opens the palace plan
     const bx = [35, 58]; pics.forEach((p, k) => { if (p != null && x >= bx[k] && x < bx[k] + 20 && y >= 30 && y < 45) { const n = [...Array(14).keys()].find(q => g.st[0xfd8 + 16 * q + 14] === p); if (n != null) talk({ id: n, name: PEOPLE[n] }); } });
   });

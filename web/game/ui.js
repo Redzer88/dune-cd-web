@@ -166,6 +166,7 @@ function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
     g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra;
     if (!g.extra.mv2) { for (let i = 0; i < 26; i++) { const o = 0x8aa + 27 * i, c = g.w(o + 0xc); if ((g.st[o + 3] & 0x40) && c >= 0x100 && (c - 0x100) % 28 === 0 && c < 0x100 + 28 * 70) { g.st[o + 4] = g.st[o + 0xc]; g.st[o + 5] = g.st[o + 0xd]; } } g.extra.mv2 = true; }   // older web saves kept the destination in +0C; the game keeps it in +4
+    if (!g.extra.lists) { g.rebuildLists(); g.extra.lists = true; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
 }
 

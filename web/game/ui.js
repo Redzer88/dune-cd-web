@@ -1011,8 +1011,8 @@ const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52],
   archBrown: { 5: [64, 20, 9], 7: [110, 43, 21], 8: [25, 7, 3], 13: [84, 32, 15], 14: [147, 72, 34], 15: [193, 120, 59] }, archPink: { 5: [90, 65, 91], 7: [182, 164, 194], 8: [51, 40, 50], 13: [134, 111, 138], 14: [229, 221, 239], 15: [254, 255, 255] } };
 async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
-  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5] }[k], b = ICON_BINS[k];
-  const pal = k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? DENS_COL.archPink : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
+  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5], 53: [17, 11] }[k], b = ICON_BINS[k];
+  const pal = k === 53 ? COCKPIT_PALACE : k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? DENS_COL.archPink : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 // seg000:5e12-5e2b: a sietch further from Paul than his reach [1176] is drawn with ICONES 63 instead of 58 (the same arch in palette entries
@@ -1085,6 +1085,8 @@ const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image
 // light yellows there), and its places are the small ICONES 58-62 by area (seg000:5e42; the red one is the palace)
 // the palace in the cockpit is pure red (no green or blue), measured on the recording at 0:14: about 192, 152, 136, 96 and 88
 const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [96, 0, 0], 6: [88, 0, 0], 8: [56, 0, 0] };
+// the emblem's blink (measured at 0:41 of the recording, 50 frames a second): on about 0.9 s, off about 1.5 s
+function blinkLayer(ev) { const t0 = performance.now(), step = () => { if (!ev.isConnected) return; ev.style.visibility = (performance.now() - t0) % 2400 < 900 ? 'visible' : 'hidden'; requestAnimationFrame(step); }; step(); }
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
@@ -1104,8 +1106,12 @@ async function cockpit(S, cu, crow) {
   for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix - 6 || px >= ix + iw + 6 || py < iy - 6 || py >= iy + ih + 6) continue;
     icons.push({ s, px, py }); await dIcon(c, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k), COCKPIT_PALACE); }
   c.restore();
+  // the Atreides emblem (ICONES 53, 17x11, pure reds) over the place you are, blinking: on about 0.9 s, off about 1.5 s (measured at 0:41 of the
+  // recording at 50 frames a second; its top-left 11 left of and 9 above the place). Drawn on its own layer so the blink leaves the map alone
+  const me = here(), [ex, ey] = toWin(g.st[me.o + 2] | g.st[me.o + 3] << 8, me.y), em = document.createElement('canvas'); em.width = 320; em.height = 152;
+  { const ec = em.getContext('2d'); ec.save(); ec.beginPath(); ec.rect(ix, iy, iw, ih); ec.clip(); await dIcon(ec, 53, Math.round(ex) - 11 + 8, Math.round(ey) - 9 + 5); ec.restore(); }
   const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
-  return { ck, icons };
+  return { ck, icons, em };
 }
 // the title line over the window (seg000:45de, small font): "SELECT DESTINATION ON MAP" until the pointer is over the map, then
 // "Sietch: <name>" over a place and "DESERT" elsewhere; a place in the window is picked by clicking it
@@ -1294,7 +1300,12 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  if (flight) { const { ck, icons } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck); cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else sc.append(cv);
+  if (flight) { const { ck, icons, em } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck);
+    { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else { sc.append(cv);
+    // the Dune Map: the same blinking emblem over the place you are (your capture: the red emblem on the grey dome next to the palace)
+    const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), px = Math.round(X(me.x)), py = Math.round(Y(me.y));
+    if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 53, px - 11 + 8, py - 9 + 5); sc.append(ev); blinkLayer(ev); } }
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }

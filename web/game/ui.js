@@ -1189,7 +1189,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me) {
 }
 async function renderMap(sc, flight = false) {
   BOXES = [];
-  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
+  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
@@ -1334,8 +1334,8 @@ async function renderMap(sc, flight = false) {
   }
   // the cockpit scrolls by the game's steps (ui_click_map_* 881f-882e, DS:145E-146D): 12 rows up or down, 4098/65536 of a turn left or right;
   // the row stays within 42 of the equator (b74a: 0x56 - 44), the planet turns round left and right
-  const ckScroll = (dx, dy) => { const c = mp.cc; if (dx) c.xw = (c.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(dy) * 12)); render(); };
-  if (flight) { const st = (dx, dy) => () => ckScroll(dx, dy); cmds.push(...(mp.cc.row > -42 ? [['Forward', st(0, -1)]] : []), ['Right', st(1, 0)], ...(mp.cc.row < 42 ? [['Back', st(0, 1)]] : []), ['Left', st(-1, 0)]); }
+  const ckScroll = (dx, dy) => { const c = mp.cc ?? cc; if (dx) c.xw = (c.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(dy) * 12)); render(); };
+  if (flight) { const st = (dx, dy) => () => ckScroll(dx, dy); cmds.push(...(cc.row > -42 ? [['Forward', st(0, -1)]] : []), ['Right', st(1, 0)], ...(cc.row < 42 ? [['Back', st(0, 1)]] : []), ['Left', st(-1, 0)]); }
   else { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
     if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
@@ -1346,7 +1346,7 @@ async function renderMap(sc, flight = false) {
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
-      ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (mp.cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (mp.cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
+      ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
     } else if (!dens) {
         if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
@@ -1369,7 +1369,7 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck);
+  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
       blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)

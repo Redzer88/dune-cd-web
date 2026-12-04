@@ -639,40 +639,47 @@ function endFlight(skip = false) { const f = V.fly; if (!f) return;
 function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval(f.timer); const s = g.sietch(f.to), kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : 8;
   if (kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
-function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); V.fly = null; V.flyBox?.remove(); V.flyBox = null;
+function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
-// The footage: one video a clip, loaded once and kept, so a clip follows the last with no reload between them; the clip shown is V.fly.clip
-// ([DC00]); at its end the next is V.fly.next ([DC02], cb7c), which then becomes the clip as hnm_read_header copies DC00 to DC02 (c93c)
-function flyVideo(name) {
-  V.flyBox ??= h('div', { style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;z-index:1;background:#000' });
-  let v = V.flyBox.querySelector(`video[data-c="${name}"]`);
-  if (!v) { v = h('video', { muted: true, playsinline: true, preload: 'auto', 'data-c': name, src: `assets/video/${name}.mp4`, style: 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;visibility:hidden' });
-    v.addEventListener('ended', () => clipEnded(v)); V.flyBox.append(v); }
-  return v;
+// The footage, drawn as the game draws it: the clips hold palette indices and take their colours from the sky palette of the hour (seg000:380c sets
+// [22E3] = 1, so set_sky_palette 388d loads SKYDN entry TABLE[hour] + 4 * day; SKY.palettes are those); when the hour's palette changes the game fades
+// to the new one in 0x40 steps of 0x10 ticks (38e1 -> 3916, 80 ms a step). 12 frames a second. The clip drawn is V.fly.clip ([DC00]); at its end the
+// next is V.fly.next ([DC02], cb7c), which then becomes the clip as hnm_read_header copies DC00 to DC02 (c93c).
+const FLIGHTCLIP = {};
+const flightClip = name => FLIGHTCLIP[name] ??= (async () => {
+  const r = await fetch(`assets/flight/${name}.idx`); const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  return { px: b, n: b.length / (320 * 152) }; })();
+function flyPalette(P) {   // the palette now, stepped toward the hour's (3916)
+  const phase = skyPhase(), want = SKY.palettes[phase];
+  if (!P.cur) { P.cur = Float32Array.from(want); P.phase = phase; P.steps = 0; }
+  else if (phase !== P.phase) { P.phase = phase; P.steps = 0x40; P.at = performance.now(); }
+  if (P.steps) { const now = performance.now(); while (P.steps && now - P.at >= 80) { P.at += 80; for (let i = 0; i < 768; i++) P.cur[i] += (want[i] - P.cur[i]) / P.steps; P.steps--; } P.lut = null; }
+  if (!P.lut) { P.lut = new Uint32Array(256); for (let i = 0; i < 256; i++) P.lut[i] = 0xff000000 | Math.round(P.cur[3 * i + 2]) << 16 | Math.round(P.cur[3 * i + 1]) << 8 | Math.round(P.cur[3 * i]); }
+  return P.lut;
 }
-const preloadClip = name => flyVideo(name);
-function showClip(name) {
-  const v = flyVideo(name); v.currentTime = 0; v.play().catch(() => {});
-  const swap = () => { for (const o of V.flyBox.querySelectorAll('video')) if (o !== v) { o.style.visibility = 'hidden'; if (!o.paused) o.pause(); } v.style.visibility = 'visible'; };
-  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(swap); else v.addEventListener('playing', swap, { once: true });
-  if (FLYCLIPS.includes(name)) watchArrival(v);
+function flyPlayer() {
+  if (V.flyBox) return V.flyBox;
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:1;background:#000' });
+  const x = cv.getContext('2d'), img = x.createImageData(320, 152), out = new Uint32Array(img.data.buffer), P = {};
+  let clip = null, name = '', k = 0, busy = false;
+  cv.show = async nm => { busy = true; clip = await flightClip(nm); name = nm; k = 0; busy = false; };
+  cv.timer = setInterval(() => { const f = V.fly; if (!f || !clip || busy || V.kind !== 'flying') return;
+    if (k >= clip.n) { clipEnded(name); return; }
+    // while arriving, cut to the approach at MNT1's frame 0x3C / 0x16 (48b4-48c6): that frame's picture is the approach video's first
+    if (f.arriving && !f.approach && name === 'MNT1' && k === f.arriving.frame) { f.approach = f.arriving.name; cv.show(f.approach); return; }
+    const lut = flyPalette(P), px = clip.px, o = k * 320 * 152; for (let i = 0; i < 320 * 152; i++) out[i] = lut[px[o + i]];
+    x.putImageData(img, 0, 0); k++; }, 1000 / 12);
+  return V.flyBox = cv;
 }
-function clipEnded(v) {
-  const f = V.fly; if (!f || v.dataset.c !== (f.approach ?? FLYCLIPS[f.clip])) return;
-  if (f.approach) return endPlayer(g.sietch(f.to), true);   // the approach video has played: on the ground
+const preloadClip = name => flightClip(name);
+const showClip = name => flyPlayer().show(name);
+function clipEnded(name) {
+  const f = V.fly; if (!f) return;
+  if (f.approach) return endPlayer(g.sietch(f.to), true);   // the approach has played: on the ground
   f.clip = f.next; f.next = f.clip; if (f.arriving) f.next = nextClip(f.clip, 0);
-  for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]);
   showClip(FLYCLIPS[f.clip]);
-}
-// while arriving, cut to the approach video at MNT1's frame 0x3C / 0x16 (12 frames a second)
-function watchArrival(v) {
-  const tick = (now, md) => { const f = V.fly; if (!f || !v.isConnected || v.style.visibility === 'hidden' && md) return;
-    if (f.arriving && f.clip === 2 && v.dataset.c === 'MNT1' && Math.round((md?.mediaTime ?? v.currentTime) * 12) >= f.arriving.frame && !f.approach) {
-      f.approach = f.arriving.name; v.pause(); showClip(f.approach); return; }
-    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else if (!v.paused) setTimeout(() => tick(0, null), 40); };
-  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else tick(0, null);
 }
 // The flight's small map (seg000:4988 -> b714, the window DS:148A: (204,4)-(316,60)): drawn like the cockpit map, one MAP byte a pixel ([46EB] = 1), in the
 // palette of the moment (the map's own colours 20-31), with the small place icons (5e42); it stays where it is and is drawn again around the ornithopter
@@ -698,9 +705,8 @@ async function drawFlyMap() {
 }
 async function renderFlying(sc) {
   sc.className = 'room'; const f = V.fly;
-  const first = !V.flyBox; flyVideo(FLYCLIPS[2]); sc.append(V.flyBox, h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
-  if (first || !f.clip) { f.clip = f.next; for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]); showClip(FLYCLIPS[f.clip]); }
-  else { const v = flyVideo(f.approach ?? FLYCLIPS[f.clip]); if (v.paused) v.play().catch(() => {}); if (!f.approach) watchArrival(v); }   // put back in the page: carry on
+  const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
+  if (first) { f.clip = f.next; for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]); showClip(FLYCLIPS[f.clip]); }
   setTimeout(drawFlyMap, 0);
   const cmds = [[COMMAND1[168], () => endFlight(true)], [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }]];
   show(sc, cmds, h('div', { class: 'dim' }, `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));

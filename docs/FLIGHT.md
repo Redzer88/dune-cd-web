@@ -77,6 +77,14 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
 - Arrival at a sietch / the palace (488a): 4ec6 with height 0 until MNT1 is playing and at frame 0x3C / 0x16, then SIET / PALACE from its first
   frame, which is that frame's picture (checked: mean difference 1.2 and 0.9 of 255).
 
+## Colours by the hour (380c, 388d, 395c, 38e1, 3916)
+
+- The flight clips carry no palette of their own. At the flight's start [22E3] = 1, so set_sky_palette loads SKYDN (resource 0x29, not SKY 0x28)
+  entry TABLE[hour] + 4 * (day & 7) (TABLE at DS:2280: 8,8,9,9,9,9,9,9,9,9,9,10,10,11,11,11) into colours 73-223 (and 240-255).
+- When the hour's entry changes (38e1) the new palette becomes the target and frame task 3916 steps toward it 0x40 times, every 0x10 ticks (5.1 s).
+- Web: tools/flightclips.py exports the clips as palette indices (assets/flight/*.idx); ui.js `flyPlayer` draws them at 12 frames a second with
+  SKY.palettes[skyPhase()] (the same SKYDN entries) and fades on an hour change.
+
 ## Still to decode
 
 - The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",

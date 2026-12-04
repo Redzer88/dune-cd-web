@@ -255,6 +255,8 @@ def main(src=None, web=None):
     panel.main(os.path.join(src, "raw"), out)
     import voices
     voices.main(os.path.join(src, "raw"), out)
+    import flightclips
+    flightclips.main(os.path.join(src, "raw"), out)
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))
     print(f"sheets={len(m['images'])} sprites={sum(len(s['sprites']) for s in m['images'])} "

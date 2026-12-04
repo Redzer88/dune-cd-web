@@ -587,7 +587,7 @@ async function startFlight(from, s, pos = null) {
   const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, dxw = ((g.w(s.o + 2) - p0.xw + 32768) & 0xffff) - 32768, drow = s.y - p0.row;
   const n = rowWidth((p0.row + s.y) / 2), steps = Math.max(1, Math.ceil(Math.hypot(dxw * n / 65536, drow)));
   clearInterval(V.fly?.timer); V.fly = { to: s.k, p0, dxw, drow, steps, step: 0, clip: V.fly?.clip ?? 0 };
-  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight') return; f.step++; if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight') return; f.step++; (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps) return endFlight(); if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
 }
@@ -596,16 +596,27 @@ function endFlight(skip = false) { const f = V.fly; if (!f) return; clearInterva
   V.fly = null; V.flyVid?.remove(); V.flyVid = null; land(g.sietch(f.to), 0); }
 function nextClip(cur, xw, row) { const hgt = groundHeight(xw, row);   // seg000:4ec6
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
-async function drawFlyMap() {   // the small map (window DS:148A: (204,4)-(316,60)): the Dune Map's own drawing (zmap.js), centred on the ornithopter, in its blue frame
-  const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; await groundCanvas(); const f = V.fly, p = flyPos(f), row = Math.round(p.row);
-  const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
-  const SP = (xw, r) => [160 + Math.floor((((xw - p.xw) << 16) >> 16) * 2 * wOf(r) * 4 / 65536), 76 + (r - row) * 4];   // b647, centred on the ornithopter
-  const off = document.createElement('canvas'); off.width = 320; off.height = 152; const o = off.getContext('2d'); o.imageSmoothingEnabled = false; drawZoomed(o, row, p.xw);
-  for (const s of g.sietches) { if (!s.discovered) continue; const [px, py] = SP(g.w(s.o + 2), s.y); if (px < 80 || px > 240 || py < 20 || py > 132) continue;
-    const icon = mapIcon(s), im = await onmap(icon); o.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); }
-  await dIcon(o, 76, 160 - 13 + 11, 76 - 10 + 5);   // the emblem where the ornithopter is (the centre)
-  const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(off, 104, 48, 112, 56, 204, 4, 112, 56);
-  let [x0, y0, x1, y1] = [204, 4, 316, 60]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); x.strokeStyle = `rgb(${c.join(',')})`; x.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; }   // 5b69's outlines
+// The flight's small map (seg000:4988 -> b714, the window DS:148A: (204,4)-(316,60)): drawn like the cockpit map, one MAP byte a pixel ([46EB] = 1), in the
+// palette of the moment (the map's own colours 20-31), with the small place icons (5e42); it stays where it is and is drawn again around the ornithopter
+// only when it leaves x 214-305 / y 10-53 (4f78). Each step's position is kept (4a00, a ring of 276) and marked with ICONES 0x2F (4a1a, the grey line),
+// the ornithopter with 0x30 (4fa1) and the destination with 0x2E (49c6).
+async function drawFlyMap() {
+  const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; await groundCanvas(); const f = V.fly, p = flyPos(f), T = MAPTEX.t;
+  const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => T.getUint16(Math.min(98, Math.abs(r)) * 8), iw = 112, ih = 56, ix = 204, iy = 4, cxs = ix + 56, cys = iy + 27;
+  const at = v => (xw, row) => [cxs + ((((xw - v.xw) << 16) >> 16) * 2 * tabW(row) >> 16), cys + (row - v.row)];   // b647 without the zoom
+  f.view ??= { xw: p.xw, row: Math.round(p.row) }; let [px, py] = at(f.view)(p.xw, Math.round(p.row));
+  if (px < 0xd6 || py < 0x0a || px >= 0x132 || py >= 0x36) { f.view = { xw: p.xw, row: Math.round(p.row) }; [px, py] = at(f.view)(p.xw, Math.round(p.row)); }
+  const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw;
+  for (let wy = 0; wy < ih; wy++) { const r = f.view.row - 27 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 56;
+    for (let wx = 0; wx < iw; wx++) { let col; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;
+      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const c = ZCOL[20 + Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+  x.clearRect(0, 0, 320, 152); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
+  x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
+  for (const s of g.sietches) { if (!s.discovered) continue; const [sx, sy] = toWin(g.w(s.o + 2), s.y); if (sx < ix - 8 || sx > ix + iw + 8 || sy < iy - 8 || sy > iy + ih + 8) continue; await dIcon(x, sietchIcon(s), sx, sy); }
+  const dest = g.sietch(f.to); { const [dx, dy] = toWin(g.w(dest.o + 2), dest.y); await dIcon(x, 46, dx, dy); }
+  for (const q of f.trail ?? []) { const [tx, ty] = toWin(q.xw, Math.round(q.row)); await dIcon(x, 47, tx, ty); }
+  await dIcon(x, 48, px, py); x.restore();
+  let [x0, y0, x1, y1] = [ix, iy, ix + iw, iy + ih]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); x.strokeStyle = `rgb(${c.join(',')})`; x.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; }   // 5b69's outlines
 }
 async function renderFlying(sc) {
   sc.className = 'room'; const f = V.fly;
@@ -1143,7 +1154,7 @@ const ICON_BINS = {};
 // the sietch arch in two tints (pink-white when no troop is rallied there yet, brown once Fremen are); indices nobody showed (village 60, Harkonnen palace 62) use the nearest family
 async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
-  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5], 53: [17, 11], 76: [22, 10] }[k], b = ICON_BINS[k];
+  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5], 53: [17, 11], 76: [22, 10], 46: [3, 3], 47: [3, 3], 48: [3, 3] }[k], b = ICON_BINS[k];
   // the colours are the game's own: ICONES 53, 58-62 and 76 use palette entries 0-15, which hold the character palette (PERS / POR, loaded with the
   // people and left in place); 63 uses 224-234 (ONMAP / ORNYPAN); all at 0.87, as the DOSBox screen shows the map (the factor fitted on the cockpit map)
   const pal = k === 63 ? FAR_SIETCH : PERS_LOW, ox = cx - (w >> 1), oy = cy - (h >> 1);

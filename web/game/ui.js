@@ -156,8 +156,11 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
+// a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
+// and keeping the flight music on)
+function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
 async function start(name) {
-  V.saveName = name;
+  stopFlight(); V.saveName = name;
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); wire(g); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
@@ -505,7 +508,7 @@ function flyTo(s, desert = null) {
   // happens on every ornithopter flight, whether the head is up or already down
   if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; V.orniFlight = true; render();
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
-    const fly = async () => { const f = await frames; const took = move(); takeOff(from, () => { if (desert) startDirectional(from, desert, null, took); else startFlight(from, s, null, took); V.orniTot = orniTotal(); }, false, f); };
+    const gen = V.gen; const fly = async () => { const f = await frames; if (V.gen !== gen) return; const took = move(); takeOff(from, () => { if (V.gen !== gen) return; if (desert) startDirectional(from, desert, null, took); else startFlight(from, s, null, took); V.orniTot = orniTotal(); }, false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
   else { if (orni) { playSfx(6); if (move() && g.st[s.o + 21] < 255) g.st[s.o + 21]++; V.airborne = false; } V.orniTot = orniTotal(); gotoSietch(s.k, hrs); render(); }
 }
@@ -739,12 +742,13 @@ async function renderFlying(sc) {
   show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
 }
 function land(s, hrs) {
+  const gen = V.gen;
   const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
-  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { gotoSietch(s.k, hrs); render(); } }); return; }
+  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { if (V.gen !== gen) return; gotoSietch(s.k, hrs); render(); } }); return; }
   gotoSietch(s.k, hrs); V.landing = true; V.takeoff = 0x1f;
   render().then(() => takeOff(g.sietch(s.k), () => { V.landing = false; render(); }, true));
 }
-function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
+function gotoSietch(k, hours) { V.orniFlight = false; V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
 // ---------- rendering ----------
 async function render() {

@@ -561,7 +561,7 @@ async function render() {
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
     if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
-    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (here().inv.ornithopters > 0) go('flight'); }, here().inv.ornithopters === 0], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (at && here().inv.ornithopters > 0) go('flight'); }, !at || here().inv.ornithopters === 0], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
@@ -817,7 +817,7 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
 // the arrow keys scroll the Dune Map like the compass
 if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
   const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
-function go(kind) { V.plan = false; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
+function go(kind) { V.plan = false; if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null;
 function animateBust(to, done, ms = 110) {
@@ -1086,6 +1086,9 @@ const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image
 // the palace in the cockpit is pure red (no green or blue), measured on the recording at 0:14: about 192, 152, 136, 96 and 88
 const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [96, 0, 0], 6: [88, 0, 0], 8: [56, 0, 0] };
 // the emblem's blink: every 2 seconds, half on and half off (user, from the real game)
+// the Dune Map offers Take an ornithopter only when it was opened from just outside the place (the entrance view, not turned away, not out in
+// the desert, not inside; the user, from the real game) and the place has an ornithopter (seg000:87b6: [46FF])
+function canFlyFromMap() { const f = V.mapFrom; return !!f && f.kind === 'outside' && !f.desert && ((f.view % views(here()).length) + views(here()).length) % views(here()).length === 0 && here().inv.ornithopters > 0; }
 function blinkLayer(ev) { const t0 = performance.now(), iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); ev.style.visibility = (performance.now() - t0) % 2000 < 1000 ? 'visible' : 'hidden'; }, 50); }
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
@@ -1260,7 +1263,7 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
-    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { if (here().inv.ornithopters > 0) { V.mp = null; go('flight'); } }, here().inv.ornithopters === 0],
+    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       [COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]);
   }
   // the cockpit scrolls by the game's steps (ui_click_map_* 881f-882e, DS:145E-146D): 12 rows up or down, 4098/65536 of a turn left or right;

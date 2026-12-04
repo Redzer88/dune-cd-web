@@ -1130,7 +1130,7 @@ function cockpitTitle(sc, hot, ck, icons, pick) {
 }
 const TITLE_RED = 'rgb(220,90,70)';
 async function renderMap(sc, flight = false) {
-  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position) if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
+  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
@@ -1252,11 +1252,14 @@ async function renderMap(sc, flight = false) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
     // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
     const title = COMMAND1[pal ? 68 : village ? 69 : fort ? 70 : 67], name = pal ? s.name.replace(/-(.+)$/, ' ($1)') : s.name;
-    boxAt(x, 155, 46, 114, pal || fort ? 30 : village ? 64 : 102, 'rgb(34,24,26)', 'rgb(60,100,170)');
-    tallText(x, title, 162, 51, GOLD); tallText(x, name, 158, 62, 'rgb(220,220,230)');
-    if (village) { tallText(x, COMMAND1[109], 160, 76, GOLD); if (eq.length) await eqIcons(eq, 162, 88); else tallText(x, COMMAND1[104], 168, 89, GOLD); }
-    else if (!pal && !fort) { tallText(x, COMMAND1[107], 158, 76, 'rgb(80,130,230)'); tallText(x, s.windtrap ? 'wind-trap' : COMMAND1[108], 164, 85, 'rgb(150,190,255)');
-      tallText(x, COMMAND1[109], 160, 100, GOLD); if (eq.length) await eqIcons(eq, 162, 112); else tallText(x, COMMAND1[104], 168, 113, GOLD); }
+    // the box opens just right of and below the place picked (your capture ref_d07: +22, +12 from the place), over whatever is there, kept on the screen;
+    // the water lines only when there is a wind-trap and the equipment only when there is some (user, from the real game)
+    const lines = [], water = !pal && !fort && !village && s.windtrap, showEq = !pal && !fort && eq.length > 0;
+    const hgt = 30 + (water ? 24 : 0) + (showEq ? 26 : 0), bx = Math.max(2, Math.min(320 - 116, Math.round(X(s.x)) + 22)), by = Math.max(2, Math.min(152 - hgt - 2, Math.round(Y(s.y)) + 12));
+    boxAt(x, bx, by, 114, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
+    tallText(x, title, bx + 7, by + 5, GOLD); tallText(x, name, bx + 3, by + 16, 'rgb(220,220,230)'); let ly = by + 30;
+    if (water) { tallText(x, COMMAND1[107], bx + 3, ly, 'rgb(80,130,230)'); tallText(x, 'wind-trap', bx + 9, ly + 9, 'rgb(150,190,255)'); ly += 24; }
+    if (showEq) { tallText(x, COMMAND1[109], bx + 5, ly, GOLD); await eqIcons(eq, bx + 7, ly + 12); }
     if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {

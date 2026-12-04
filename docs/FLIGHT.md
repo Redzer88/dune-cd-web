@@ -29,6 +29,13 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
 - Over the map each redraw (4358, 4386): ORNYPAN list DS:14C0: sprite 2 (the green grid) at (79,45).
 - The map is clipped to the rectangle at DS:149C, copied to `[46E3]`: (81,45)-(241,134).
 - Icon lists are (sprite, x, y) word triples ending with FFFF (`draw_icons_list_at_si`, c21b).
+- The map itself (`map_draw_zoomed_globe` b6c3 -> b714 -> b7d2) is drawn like the spice density window: one MAP byte per pixel, one row per
+  row, centred on the view centre `[197C]`/`[197E]`, so it is four times further out than the Dune Map. Its colours are ORNYPAN's palette
+  entries 20-31 (orange to near black). Places are ICONES 58-62 by area (5e42; 63-67 when 7c8f > `[1176]`, not decoded).
+- Title (small font, 85,39): "SELECT DESTINATION ON MAP", "Sietch: <name>" over a place, "DESERT" over open land (with a direction,
+  COMMAND1 217-224, not decoded yet).
+- Built in web/game/ui.js (`cockpit`, `cockpitTitle`). Known differences from the recording: the view centre (the real one keeps the
+  last map view), the colours of the place icons (real: small dark red marks), the "DESERT <direction>" text, scrolling at the window's edges.
 
 ## Take-off and landing of the parked ornithopter (seg000:47ce, 4821)
 

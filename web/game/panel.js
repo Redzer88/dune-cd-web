@@ -107,7 +107,12 @@ export function drawPanel(cv, o) {
     } else { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33); grid(MAP_COMPASS, (i, j) => (i > 12 && i < 32 && j > 9 && j < 22) ? [60, 18, 8] : [16, 26, 56]);
       const ex = o.exits || {}, off = (gx, gy, w, h) => { x.fillStyle = 'rgb(16,26,56)'; x.fillRect(gx, y0 + gy - 152, w, h); };   // a way that is not open (the map's edge) has its triangle blanked
       if (!ex.up) off(266, 162, 19, 8); if (!ex.down) off(266, 184, 19, 9); if (!ex.left) off(257, 171, 8, 13); if (!ex.right) off(285, 171, 8, 13); } }
-  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9 && o.left !== 6) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
+  if (o.orniCompass) {   // the cockpit (seg000:42e9) keeps the plain panel (book, date) but its compass window holds the map's red ornithopter and orange triangles: the map's compass in the capture's own colours
+    const EAGLE = { h: [203, 64, 37], i: [172, 55, 32], k: [150, 42, 26] }; x.fillStyle = 'rgb(16,26,56)'; x.fillRect(253, y0 + 9, 44, 33);
+    MAP_COMPASS.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch === 'z') continue; const inBox = i > 12 && i < 32 && j > 9 && j < 22;
+      const p = inBox && EAGLE[ch] ? EAGLE[ch] : ch === 'm' ? [0, 0, 0] : ch === 'n' ? (inBox ? [60, 18, 8] : [16, 26, 56]) : MAP_PAL[ch.charCodeAt(0) - 97].map((v, k) => Math.round(v * [.83, .757, .71][k]));
+      x.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; x.fillRect(MAP_COMPASS.x + i, y0 + MAP_COMPASS.y - 152 + j, 1, 1); } }); }
+  const AR = compassArrows(!!o.dot); [[29, 'up'], [30, 'right'], [31, 'down'], [32, 'left']].forEach(([k, dir]) => { if (o.exits?.[dir] && o.left !== 9 && o.left !== 6 && !o.orniCompass) put(x, k, AR[dir][0], y0 + AR[dir][1], th); });   // open ways light up
   { // pin-holes in the frame (the page's black showed through, as with the ornithopter): each takes its left or right neighbour's colour; the compass window is left alone
     const im = x.getImageData(0, y0 + 1, 320, 47), dd = im.data;
     for (let yy = 0; yy < 47; yy++) for (let xx = 0; xx < 320; xx++) { if (xx >= 252 && xx <= 297 && yy >= 8) continue; const i = (yy * 320 + xx) * 4; if (dd[i + 3]) continue; const j = xx > 0 && dd[i - 1] ? i - 4 : xx < 319 && dd[i + 7] ? i + 4 : -1; if (j >= 0) { dd[i] = dd[j]; dd[i + 1] = dd[j + 1]; dd[i + 2] = dd[j + 2]; dd[i + 3] = 255; } }

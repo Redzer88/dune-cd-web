@@ -838,7 +838,7 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
   if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
-  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
+  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
@@ -877,10 +877,10 @@ function origPanel(cmds0) {
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
-  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' || V.kind === 'flight' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
+  const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
-  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe' ? 6 : 0, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
@@ -891,7 +891,7 @@ function origPanel(cmds0) {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
-    if ((V.kind === 'map' || V.kind === 'flight') && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
+    if (V.kind === 'map' && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
     if (V.kind === 'globe') { const gl = V.gl, r = (x0, y0, x1, y1) => x >= x0 && x < x1 && y >= y0 - 152 && y < y1 - 152;   // the Globe panel's elements (DS:1dc6, screen rows; panel row = screen row - 152)
       if (r(0x26, 0x9f, 0x36, 0xac)) gl.tilt = Math.max(-98, gl.tilt - 8);   // up (b9b9): tilt 8 rows north
       else if (r(0x26, 0xb7, 0x36, 0xc7)) gl.tilt = Math.min(98, gl.tilt + 8);   // down (b9c0)
@@ -1058,6 +1058,50 @@ function troopFrames(t, dir) {   // returns [[sprite, dx, dy], ...]
 }
 const troopSprite = (t, dir) => { const f = troopFrames(t, dir); return f.length ? f[Math.floor(Date.now() / 250) % f.length][0] : 79; };
 const jobText = t => { const days = g.day - t.startDay; return `${JOBS[t.nib] ?? 'job ' + t.nib} ${days < 1 ? COMMAND1[111] : days === 1 ? COMMAND1[113] : 'for ' + days + ' days'}`; };
+// ---- the ornithopter's cockpit (seg000:42e9): the Dune Map's own code with [473E] = 1. Over the sky (draw_sky 38b4: SKY sprites 0-3 tiled
+// 8 across at y 0, 20, 40, 60) the ORNYPAN list DS:14B4 (sprite 0 at (0,19), sprite 1 at (10,43)); the map shows only through the
+// rectangle DS:149C (81,45)-(241,134), and ORNYPAN sprite 2 (the green grid) is drawn over it at (79,45) (list DS:14C0)
+const COCKPIT_WIN = [81, 45, 241, 134], inWin = (px, py) => px >= COCKPIT_WIN[0] && px < COCKPIT_WIN[2] && py >= COCKPIT_WIN[1] && py < COCKPIT_WIN[3];
+const imgCache = {};
+const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = src; });
+// The cockpit's map is drawn like the spice density window (seg000:b714 -> b7d2): one byte of MAP per pixel and one row per row, here into the
+// 160x89 window at (81,45), centred on the view's centre; its colours are ORNYPAN's own map entries 20-31 (orange to near black; ONMAP has the
+// light yellows there), and its places are the small ICONES 58-62 by area (seg000:5e42; the red one is the palace)
+const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
+async function cockpit(S, cu, crow) {
+  const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
+  const SKYH = [20, 20, 20, 18];
+  for (let k = 0; k < 4; k++) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, SKYH[k]); for (let px = 0; px < 320; px += 40) c.drawImage(band, px, 20 * k); }
+  for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); }
+  const [ix, iy] = COCKPIT_WIN, iw = 160, ih = 89, img = c.createImageData(iw, ih), M = MAPTEX.d, T = MAPTEX.t, cxw = Math.round(cu * 256) & 0xffff;
+  const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => T.getUint16(Math.min(98, Math.abs(r)) * 8);
+  for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 80;
+    for (let wx = 0; wx < iw; wx++) { let col; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;
+      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const q = ORNY_MAPCOL[Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4;
+      img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; } }
+  const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy);
+  const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
+  const icons = [];
+  c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
+  for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix - 6 || px >= ix + iw + 6 || py < iy - 6 || py >= iy + ih + 6) continue;
+    icons.push({ s, px, py }); await dIcon(c, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k)); }
+  c.restore();
+  const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
+  return { ck, icons };
+}
+// the title line over the window (seg000:45de, small font): "SELECT DESTINATION ON MAP" until the pointer is over the map, then
+// "Sietch: <name>" over a place and "DESERT" elsewhere; a place in the window is picked by clicking it
+function cockpitTitle(sc, hot, ck, icons, pick) {
+  const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, 38, 158, 7);
+  const say = (s, col) => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 38); smallText(c, s, 85, 39, col); };
+  const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; return [gx, gy, inWin(gx, gy) && icons.find(i => Math.abs(i.px - gx) <= 5 && Math.abs(i.py - gy) <= 4)]; };
+  say(COMMAND1[86], TITLE_RED);
+  hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) return say(COMMAND1[86], TITLE_RED); say(ic ? COMMAND1[67] + ic.s.name : COMMAND1[163], 'rgb(255,255,255)'); hot.style.cursor = ic ? gameCursor('hand') : ''; });
+  hot.addEventListener('mouseleave', () => say(COMMAND1[86], TITLE_RED));
+  hot.addEventListener('click', ev => { const [, , ic] = at(ev); if (ic) pick(ic.s); });
+  sc.append(tc);
+}
+const TITLE_RED = 'rgb(220,90,70)';
 async function renderMap(sc, flight = false) {
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
@@ -1072,7 +1116,7 @@ async function renderMap(sc, flight = false) {
   const animSprite = async (frames, px, py) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), offs = frames.map(f => [f[1], f[2]]), w = Math.max(...ims.map(i => i.width)) + 2, hh = Math.max(...ims.map(i => i.height)) + 2;
     const bx = Math.max(0, Math.round(px - w / 2) - 1), by = Math.max(0, Math.round(py - hh / 2) - 1), bw = Math.min(320 - bx, w + 2), bh = Math.min(152 - by, hh + 2); if (bw <= 0 || bh <= 0) return;
     const bg = x.getImageData(bx, by, bw, bh), k0 = Math.floor(Date.now() / 250) % ims.length, im = ims[k0]; x.drawImage(im, Math.round(px - im.width / 2) + offs[k0][0], Math.round(py - im.height / 2) + offs[k0][1]); anims.push({ ims, offs, px, py, bg, bx, by }); };
-  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
     const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
@@ -1147,7 +1191,6 @@ async function renderMap(sc, flight = false) {
   if (mp.mode === 'idle' && mp.intro && !flight) { clearTimeout(introTimer); introTimer = setTimeout(() => { if (V.kind === 'map' && V.mp === mp && mp.intro) { mp.intro = false; render(); } }, 5000);   // the blue Dune Map box is up for about five seconds, then it goes
     boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
-  if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
   // the troop leader's portrait: the same Fremen as the one standing in his sietch (seg000:9123: kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3; head = id div 3 mod 15 or 17, so the face stays with the troop wherever it moves), drawn from the sheet's own frame lists and scaled into the box
   const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % ((t ? t.id : 0) % 3 === 0 ? 15 : 17) : 0; const key = sh + '.' + q;
     if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
@@ -1226,7 +1269,8 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
+  if (flight) { const me0 = here(), { ck, icons } = await cockpit(S, (g.st[me0.o + 2] | g.st[me0.o + 3] << 8) / 256, me0.y); sc.append(ck); cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else sc.append(cv);
+  if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));

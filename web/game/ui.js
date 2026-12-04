@@ -502,7 +502,7 @@ function flyTo(s, desert = null) {
   g.say(desert ? `flew out into the desert` : `${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked); this
   // happens on every ornithopter flight, whether the head is up or already down
-  if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
+  if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; V.departing = true; render();   // from the pick on the flight's mouse table is in use (4703): the compass window is empty while the head drops and the ornithopter takes off (the user's recording)
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
     const fly = async () => { const f = await frames; const took = move(); takeOff(from, () => { if (desert) startDirectional(from, desert, null, took); else startFlight(from, s, null, took); V.orniTot = orniTotal(); }, false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
@@ -627,7 +627,7 @@ function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round
 // [11C5] is the place it lands at when its map cell is reached: the destination, or for a desert flight the place it left ([1150])
 async function beginLeg(F) {
   await groundCanvas(); const old = V.fly; clearInterval(old?.timer);
-  V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false;
+  V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false; V.departing = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
   V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
@@ -1132,7 +1132,7 @@ function origPanel(cmds0) {
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : V.departing ? 'none' : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };

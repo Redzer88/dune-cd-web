@@ -1096,7 +1096,8 @@ function flipPanel(cv, oldC, newC, pal, done) {
     FLIP[step].forEach((v, i) => { const y = 159 + i, d0 = R(y), d1 = R(y + 1); if (!v) return;
       if (v > 0) x.drawImage(src, 92 * S, R(v), 136 * S, R(v + 1) - R(v), 92 * S, d0, 136 * S, d1 - d0); else x.drawImage(fillC(-v), 0, 0, 1, 1, 92 * S, d0, 136 * S, d1 - d0); });
     if (++step < 17) setTimeout(frame, 30); else done(); };
-  x.drawImage(oldC, 0, 0); setTimeout(frame, 0);   // the panel is put on the page after this returns: start on the next tick
+  // only the command area flips (x 92-227, rows 159-199): the rest of the panel (the compass's arrows, the book, the date) is the new one from the start
+  x.drawImage(newC, 0, 0); x.drawImage(oldC, 92 * S, R(159), 136 * S, R(200) - R(159), 92 * S, R(159), 136 * S, R(200) - R(159)); setTimeout(frame, 0);   // the panel is put on the page after this returns: start on the next tick
 }
 // The VGA driver's transition 0x34 (DNCDPRG seg000:aef5 opening the book, b1fa / b228 around the book's clips -> transition c108 -> [3921] = DNVGA
 // entry 0x51 (24e7) -> effect table CS:25A9 -> 2DC0): the whole screen (200 rows, panel included) goes black one pixel of every 4x4 cell at a time in

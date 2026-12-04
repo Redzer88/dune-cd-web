@@ -34,8 +34,12 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
   entries 20-31 (orange to near black). Places are ICONES 58-62 by area (5e42; 63-67 when 7c8f > `[1176]`, not decoded).
 - Title (small font, 85,39): "SELECT DESTINATION ON MAP", "Sietch: <name>" over a place, "DESERT" over open land (with a direction,
   COMMAND1 217-224, not decoded yet).
-- Built in web/game/ui.js (`cockpit`, `cockpitTitle`). Known differences from the recording: the view centre (the real one keeps the
-  last map view), the colours of the place icons (real: small dark red marks), the "DESERT <direction>" text, scrolling at the window's edges.
+- The view starts where you are (4320 -> 5b5d `get_map_position`: the place's +2 word and +4 row). Checked on the recording (0:14, at the
+  palace): our window matches the real one row for row and column for column (correlation 0.9 in every band of rows, offset 0).
+- Scrolling (`ui_click_map_*` 881f-882e, steps at DS:145E-146D): up/down 12 rows, left/right 4098/65536 of a turn; the row is held within
+  42 of the equator (b74a). Arrows just outside the window, the panel compass and the arrow keys.
+- Built in web/game/ui.js (`cockpit`, `cockpitTitle`). Known differences: the place icons (real: the palace a red eagle, sietches small dark
+  red marks), the "DESERT <direction>" text.
 
 ## Take-off and landing of the parked ornithopter (seg000:47ce, 4821)
 

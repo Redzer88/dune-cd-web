@@ -809,9 +809,9 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
   return globeCur;
 }
 // the arrow keys scroll the Dune Map like the compass
-if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if (V.kind !== 'map' || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
-  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); V.mp.sx += d[0]; V.mp.sy += d[1]; render(); }); }
-function go(kind) { V.plan = false; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
+if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
+function go(kind) { V.plan = false; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null;
 function animateBust(to, done, ms = 110) {
@@ -1103,7 +1103,7 @@ function cockpitTitle(sc, hot, ck, icons, pick) {
 }
 const TITLE_RED = 'rgb(220,90,70)';
 async function renderMap(sc, flight = false) {
-  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
+  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position) if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
@@ -1239,7 +1239,11 @@ async function renderMap(sc, flight = false) {
     else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { V.mp = null; go('flight'); }],
       [COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]);
   }
-  { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
+  // the cockpit scrolls by the game's steps (ui_click_map_* 881f-882e, DS:145E-146D): 12 rows up or down, 4098/65536 of a turn left or right;
+  // the row stays within 42 of the equator (b74a: 0x56 - 44), the planet turns round left and right
+  const ckScroll = (dx, dy) => { const c = mp.cc; if (dx) c.xw = (c.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(dy) * 12)); render(); };
+  if (flight) { const st = (dx, dy) => () => ckScroll(dx, dy); cmds.push(...(mp.cc.row > -42 ? [['Forward', st(0, -1)]] : []), ['Right', st(1, 0)], ...(mp.cc.row < 42 ? [['Back', st(0, 1)]] : []), ['Left', st(-1, 0)]); }
+  else { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
     if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
     const dens = V.overlay && !flight && mp.mode !== 'move';   // with the density window up the map underneath is inert: the plain arrow cursor there, the hand only on the window's label
@@ -1247,7 +1251,10 @@ async function renderMap(sc, flight = false) {
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
-    if (!dens) {
+    if (flight) {   // the cockpit: the arrows sit just outside the map window (81,45)-(241,134)
+      const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
+      ck('left', 65, 45, 16, 89, -1, 0); ck('right', 241, 45, 16, 89, 1, 0); if (mp.cc.row > -42) ck('up', 81, 29, 160, 9, 0, -1); if (mp.cc.row < 42) ck('down', 81, 134, 160, 16, 0, 1);
+    } else if (!dens) {
         if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
@@ -1269,7 +1276,7 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  if (flight) { const me0 = here(), { ck, icons } = await cockpit(S, (g.st[me0.o + 2] | g.st[me0.o + 3] << 8) / 256, me0.y); sc.append(ck); cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else sc.append(cv);
+  if (flight) { const { ck, icons } = await cockpit(S, mp.cc.xw / 256, mp.cc.row); sc.append(ck); cockpitTitle(sc, hot, ck, icons, s => flyTo(s)); } else sc.append(cv);
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }

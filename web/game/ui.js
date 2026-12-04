@@ -1561,7 +1561,7 @@ async function renderMap(sc, flight = false) {
   const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % ((t ? t.id : 0) % 3 === 0 ? 15 : 17) : 0; const key = sh + '.' + q;
     if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
-    x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; x.drawImage(p, 0, 0, p.width, p.height, X0, Y0, w, hh); }
+    x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; const k = hh / p.height, dw = p.width * k; x.save(); x.beginPath(); x.rect(X0, Y0, w, hh); x.clip(); x.drawImage(p, 0, 0, p.width, p.height, X0 + (w - dw) / 2, Y0, dw, hh); x.restore(); }   // one scale both ways (the 198x152 picture was squeezed into the square), centred, the sides cut off
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
   const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
   const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02

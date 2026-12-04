@@ -1,3 +1,15 @@
+# Status audit (2026-12-04)
+
+The hourly and daily update is ported and matches the game byte for byte: tools/emu_sweep.sh over the five saves x 24 hours (285 runs) and
+tools/emu_cases.sh (raids, spies, attacks, plants, wind-traps, merges: 342 runs) give 0 bytes different in state, map and random seeds.
+What is still open in the simulation itself:
+- seg000:841f: a troop on an equipment trip (job low bits 3) takes the kit at the far place and walks home with it; never reached today,
+  because our "Modify equipment" is a stand-in (g.extra.equip, instant), not the game's commands.
+- seg000:85cc: a sietch list already full (more than 8) on arrival; [1954] the troop travelling with Paul (skipped in 6c6f).
+- MODELs: skill names by ability (SKILL thresholds), travelHours (still used for worm rides and the "flew to" note).
+The larger gaps are now the player's commands that change the state (troop menu, equipment, orders, recruiting details), checked one by
+one against their routines, then combat's screen (7317) and worm riding.
+
 # What the playthrough gave the decode, and what is still open (day 29)
 
 ## Ready to build into the prototype (data is enough)

@@ -971,7 +971,7 @@ async function dIcon(x, k, cx, cy, recruited) {
   const pal = k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
-let MAP2TEX = null;
+let MAP2TEX = null, densGid = null;
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
@@ -1044,8 +1044,8 @@ async function renderMap(sc, flight = false) {
     // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
     // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
-    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih);
-    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[22, 12, 3], [50, 35, 17], [64, 46, 26], [78, 61, 23], [95, 68, 30], [112, 83, 40], [122, 104, 40], [142, 114, 48], [159, 128, 57], [173, 147, 73], [193, 168, 70], [212, 186, 80], [222, 205, 95], [234, 223, 93], [239, 235, 101], [250, 241, 112]];
+    const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih); densGid = gid;
+    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[23, 11, 3], [50, 35, 14], [63, 44, 18], [81, 58, 23], [95, 68, 28], [113, 83, 35], [128, 99, 41], [143, 114, 46], [160, 128, 53], [177, 149, 61], [194, 168, 69], [213, 188, 78], [224, 208, 86], [241, 215, 90], [241, 235, 99], [251, 246, 106]];   // the 16 density colours: the window's own fills (most common colour per step over ten captures) and the legend bars' centres
     const lut = Array.from({ length: 256 }, () => GREY70);
     if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
     else {   // the troop occupation view (seg000:583f, callback 5728): per field the troops there by what they do - spice (jobs 0,1,3), army (4-7), ecology (8 up); the game colours by which kinds are present and which has more
@@ -1070,7 +1070,7 @@ async function renderMap(sc, flight = false) {
     for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
       await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
       x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
-    if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
+    if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); RAMP.forEach((c, k) => { x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(170 + 4 * k, 114, 3, 5); }); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
     {   // clicking the label switches the window (seg000:5970); pointing at it lights the label (the bar turns white with the text in the bar's blue; the real box is the text plus 8 columns on the left and 10 on the right: x 81-160 for SPICE DENSITY)
       const lab = (mp.occ ? COMMAND1[103] : COMMAND1[100]).trim(), probe = document.createElement('canvas'); probe.width = 200; probe.height = 8; const px0 = probe.getContext('2d'); smallText(px0, lab, 0, 0, '#fff');
       const pd = px0.getImageData(0, 0, 200, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 200 + 1);
@@ -1146,7 +1146,14 @@ async function renderMap(sc, flight = false) {
     if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48);
-    } else {   // with the density window up the arrows sit just outside its frame and reach 16 pixels out (and not at the Dune Map's own border)
+    } else {   // with the density window up the arrows sit just outside its frame
+      // over the window's map the pointer is the hand and the legend lights the step of the field under it (an outlined step, as in your capture); outside prospected fields nothing lights
+      const hlStep = h('div', { style: 'position:absolute;display:none;box-sizing:border-box;border:1px solid rgb(190,205,245);pointer-events:none;z-index:8' });
+      const pos = k => { hlStep.style.left = `${(170 + 4 * k - 1) / 3.2}%`; hlStep.style.top = `${113 / 1.52}%`; hlStep.style.width = `${5 / 3.2}%`; hlStep.style.height = `${7 / 1.52}%`; };
+      const zone = h('div', { title: '', style: `position:absolute;z-index:5;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
+        onmousemove: ev => { const r = zone.getBoundingClientRect(), wx = Math.floor((ev.clientX - r.left) / r.width * 160), wy = Math.floor((ev.clientY - r.top) / r.height * 89), id = densGid?.[wy * 160 + wx], q = id && !mp.occ ? S.find(t => g.st[t.o + 16] === id && t.discovered && t.prospected) : null;
+          if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; } });
+      hot.append(zone, hlStep);   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-42, Math.min(42, mp.dens.row + dy)); render(); } }));   // moves only the density window
       strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -42) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 42) strip('down', 75, 123, 170, 16, 0, 20); }
     }

@@ -491,20 +491,22 @@ const fmt = n => n.toLocaleString('en');
 // Flying: the ornithopter you take stays where you land (the real game shows one parked at the village you flew to), so one moves from the
 // stock where you took off to the stock where you land
 // the ornithopter ledger: the total over all places only changes by a flight moving one; anything else is reported (and logged) with the last events
-const orniTotal = () => g.sietches.reduce((a, q) => a + g.st[q.o + 21], 0);
+const orniTotal = () => g.sietches.reduce((a, q) => a + g.st[q.o + 21], 0) + (V.fly?.orni || V.airborne ? 1 : 0);   // the one in the air counts
 function orniCheck() { if (!g) return; const n = orniTotal(); if (V.orniTot != null && n !== V.orniTot) { const msg = `ornithopter count changed ${V.orniTot} -> ${n} outside a flight; last events: ${g.log.slice(-3).join(' / ')}`; g.say(msg); console.warn(msg); } V.orniTot = n; }
-function flyTo(s) {
-  const from = here(), hrs = g.travelHours(from, s), orni = from.k !== s.k && V.mode !== 'worm';
-  // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one
-  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; if (g.st[s.o + 21] < 255) g.st[s.o + 21]++; g.say(`ornithopter: ${from.name} ${g.st[from.o + 21] + 1} -> ${g.st[from.o + 21]}, ${s.name} ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.orniTot = orniTotal(); };   // seg000:4789 / 4fdc: one leaves the stock where you take off and joins the stock where you land (they run when [11C9] & 3 = 1: the cockpit sets 4 (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2))
-  g.say(`${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
+function flyTo(s, desert = null) {
+  const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
+  // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one; one leaves the
+  // stock where you take off (seg000:4789) and joins the stock where it lands (4fdc: [11C5] + 0x15) - they run when [11C9] & 3 = 1: the cockpit sets 4
+  // (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2)
+  const move = () => { if (orni && g.st[from.o + 21] > 0) { g.st[from.o + 21]--; V.airborne = true; g.say(`ornithopter: ${from.name} ${g.st[from.o + 21] + 1} -> ${g.st[from.o + 21]} (in the air)`); return true; } return false; };
+  g.say(desert ? `flew out into the desert` : `${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked); this
   // happens on every ornithopter flight, whether the head is up or already down
-  if (origUI && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
+  if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
-    const fly = async () => { const f = await frames; move(); takeOff(from, () => startFlight(from, s), false, f); };
+    const fly = async () => { const f = await frames; const took = move(); takeOff(from, () => { if (desert) startDirectional(from, desert, null, took); else startFlight(from, s, null, took); V.orniTot = orniTotal(); }, false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
-  else { if (orni) playSfx(6); move(); gotoSietch(s.k, hrs); render(); }
+  else { if (orni) { playSfx(6); if (move() && g.st[s.o + 21] < 255) g.st[s.o + 21]++; V.airborne = false; } V.orniTot = orniTotal(); gotoSietch(s.k, hrs); render(); }
 }
 // draw_orni (seg000:3aa9) for frame counter c ([4731]): body 0, joint 1 (+6,+30), legs 2 + min(max(c-15,0),5) (+4,+50), wings 8 + min(c,14)
 // (-81,-3); c = 0 is the parked ornithopter (sheet ORNY), c > 0 a take-off or landing frame (sheet ORNYTK, which holds all the legs and wings)
@@ -601,8 +603,9 @@ const flyUnit = r => { const w = MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 
 const mapCell = (xw, row) => { const T = MAPTEX.t, e = Math.min(98, Math.abs(row)), off = T.getUint16(e * 8), w = T.getUint16(e * 8 + 2); return 0x62fc + (row < 0 ? -off : off) + ((xw * 2 * w + 0x8000) >>> 16); };
 // seg000:51cb + 5206: re-aim at the destination, then one step: one pixel across at full east/west, the rows in 256ths kept in [11CC] (at most one row a
 // step, the x part cut to match); past row +-0x60 over the pole
-function flyStep(p, t) {
-  const h = flyHeading(p.xw, p.row, t.xw, t.row) ?? p.h, bp = flyUnit(p.row), [cx, cr] = flyParts(h);
+function flyStep(p, t) { return flyStepH(p, flyHeading(p.xw, p.row, t.xw, t.row) ?? p.h); }
+function flyStepH(p, h) {
+  const bp = flyUnit(p.row), [cx, cr] = flyParts(h);
   let xs = Math.trunc(bp * cx / 32); const rs = Math.trunc(cr * bp / 32); let a = Math.abs(rs) + p.frac;
   if ((a >> 8) > 1) { xs = Math.trunc(xs * 256 / a); a = 0x100; }
   let row = p.row + (rs < 0 ? -(a >> 8) : a >> 8), xw = (p.xw + xs) & 0xffff, h2 = h;
@@ -611,7 +614,7 @@ function flyStep(p, t) {
 }
 // the whole flight, step by step until the ornithopter's MAP cell is the destination's (4f4d); 8 steps more for the look-ahead of 4e8e
 function flyPath(p0, s) {
-  const t = { xw: g.w(s.o + 2), row: s.y }, goal = g.w(s.o + 6), path = [{ ...p0, frac: p0.frac ?? 0, h: p0.h ?? 0 }];
+  const t = { xw: g.w(s.o + 2), row: s.y }, goal = g.w(s.o + 6), path = [{ ...p0, frac: 0x80, h: p0.h ?? 0 }];   // 4944 -> 5119: [11CC] = 0x80 at every start
   while (path.length < 4000) { const p = flyStep(path.at(-1), t); path.push(p); if (mapCell(p.xw, p.row) === goal) break; }
   const steps = path.length - 1; for (let k = 0; k < 8; k++) path.push(flyStep(path.at(-1), t));
   return { path, steps };
@@ -620,16 +623,34 @@ function flyPos(f, i = f.step) { return f.path[Math.min(i, f.steps)]; }
 // seg000:4e8e, after every step: the MAP bytes 6 and 7 steps ahead (b532), added as bytes and halved, then 4ec6 picks the clip to follow
 const aheadHeight = f => { const b = i => MAPTEX.d[mapCell(f.path[i].xw, f.path[i].row)] ?? 0; return (((b(f.step + 6) + b(f.step + 7)) & 255) >> 1) & 15; };
 function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round(row))), n = rowWidth(r), T = MAPTEX.t, base = 25340 + (r >= 0 ? T.getUint16(Math.abs(r) * 8) : -T.getUint16(Math.abs(r) * 8)), col = Math.floor(xw * n / 65536) % n; return MAPTEX.d[base + col] & 15; }
-async function startFlight(from, s, pos = null) {
-  await groundCanvas();
-  const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s), old = V.fly;
-  clearInterval(old?.timer); V.fly = { to: s.k, p0, path, steps, step: 0, trail: old?.trail, view: old?.view };
+// a flight leg (4944): toward a place (re-aimed every step), or with a heading of its own over the desert ([11CB] = FF, [11C8] = 1: 4950-4963); either way
+// [11C5] is the place it lands at when its map cell is reached: the destination, or for a desert flight the place it left ([1150])
+async function beginLeg(F) {
+  await groundCanvas(); const old = V.fly; clearInterval(old?.timer);
+  V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
-  if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
-  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || f.arriving) return; f.step++; (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
-    if (f.step >= f.steps) return arrive(); f.next = nextClip(f.clip, aheadHeight(f)); if (V.kind === 'flying') drawFlyMap(); }, 3840);
+  const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+    if (f.step >= f.steps || f.dir && mapCell(f.path[f.step].xw, f.path[f.step].row) === g.w(g.sietch(f.to).o + 6)) return arrive();
+    f.next = nextClip(f.clip, aheadHeight(f)); if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
 }
+async function startFlight(from, s, pos = null, orni) {
+  await groundCanvas(); const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s);
+  return beginLeg({ to: s.k, p0, path, steps, dir: false, home: from?.k, orni });
+}
+// a desert flight: the heading from where you are to the point picked (4950: b5f9 turns the click into a map position, 5133 the heading), then kept
+function startDirectional(from, target, pos = null, orni) {
+  const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, h = flyHeading(p0.xw, Math.round(p0.row), target.xw, target.row) ?? 0, home = from?.k ?? V.fly?.home ?? here().k;
+  return beginLeg({ to: home, p0, path: [{ xw: p0.xw, row: Math.round(p0.row), frac: 0x80, h }], steps: Infinity, dir: true, home, orni });
+}
+// 51cb with [11C8] set: the heading is kept, except within 0x4D rows of a pole when it points poleward: then due east or west (51d9-51f3)
+function dirStep(p) { let h = p.h; if (p.row < -0x4d || p.row > 0x4d) { const bh = p.row < 0 ? 0xff : 0; if (!(((h - 0x40) ^ bh) & 0x80)) h = (h & 0x80) | 0x40; } return flyStepH(p, h); }
+function extendPath(f) { if (f.dir) while (f.path.length <= f.step + 8) f.path.push(dirStep(f.path.at(-1))); }
+// the steering arrows (DS:1D72: ICONES 0x2A at (258,172) -> 4ad0, 0x2C at (283,172) -> 4ad7; while the button is held): 4 a time, [11CC] = 0x80 (5119)
+function steer(d) { const f = V.fly; if (!f?.dir || f.arriving) return; const p = f.path[f.step]; f.path.length = f.step; f.path.push({ ...p, h: (p.h + d) & 255, frac: 0x80 }); extendPath(f); }
+// TOWARDS NEAREST PLACE (50c4 -> 5344): the place (not flagged +0A bit 0x80) with the smallest larger of the x difference's high byte and the row difference
+function nearestPlace(p) { let best = null, bd = 0xffff; for (const s of g.sietches) { if (g.st[s.o + 10] & 0x80) continue; const dx = Math.abs(g.w(s.o + 2) - p.xw) >> 8, dr = Math.abs(s.y - Math.round(p.row)), d = Math.max(dx, dr); if (d < bd) { bd = d; best = s; } } return best; }
 // SKIP TO DESTINATION: the rest of the flight at once, hours included
 function endFlight(skip = false) { const f = V.fly; if (!f) return;
   if (skip) { const h = Math.floor(f.steps / 16) - Math.floor(f.step / 16); if (h > 0) g.advanceHours(h); f.step = f.steps; }
@@ -639,7 +660,7 @@ function endFlight(skip = false) { const f = V.fly; if (!f) return;
 function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval(f.timer); const s = g.sietch(f.to), kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : 8;
   if (kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
-function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
+function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
@@ -708,8 +729,12 @@ async function renderFlying(sc) {
   const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
   if (first) { f.clip = f.next; for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]); showClip(FLYCLIPS[f.clip]); }
   setTimeout(drawFlyMap, 0);
-  const cmds = [[COMMAND1[168], () => endFlight(true)], [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }]];
-  show(sc, cmds, h('div', { class: 'dim' }, `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
+  // the menu (2fd7): toward a place SKIP TO DESTINATION (DS:21FC -> 4ffb); over the desert BACK TO STARTING POINT (2200 -> 50a5), from game phase 0x32
+  // TOWARDS NEAREST PLACE too (2204 -> 50c4); then CHANGE DESTINATION (21F8 -> 497a)
+  const change = [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }];
+  const cmds = !f.dir ? [[COMMAND1[168], () => endFlight(true)], change]
+    : [[COMMAND1[171], () => startFlight(null, g.sietch(f.home), flyPos(f))], ...(g.phase >= 0x32 ? [[COMMAND1[169], () => startFlight(null, nearestPlace(flyPos(f)), flyPos(f))]] : []), change];
+  show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
 }
 function land(s, hrs) {
   const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
@@ -1074,7 +1099,7 @@ function flipPanel(cv, oldC, newC, pal, done) {
 function origPanel(cmds0) {
   const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
-  for (const c of cmds0) { const m = MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
+  for (const c of cmds0) { const m = V.kind === 'flying' ? null : MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
   if (V.kind === 'outside' && !V.conv) {   // up and down take you out into the desert (and back); the real game's wording is not known
     const out = () => { V.desert = !V.desert; V.view = 0; render(); };
     if (V.desert) { dirs.up = ['Back', out]; dirs.down = ['Back', out]; }
@@ -1107,7 +1132,7 @@ function origPanel(cmds0) {
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
@@ -1120,6 +1145,10 @@ function origPanel(cmds0) {
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
   cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
   cv.addEventListener('mouseleave', () => { sel = null; paint(); });
+  if (V.kind === 'flying' && V.fly?.dir) {   // the steering arrows, repeated while held (flag 0x4000 of DS:1D80 / 1D9C; the repeat rate is not decoded: 0x14 ticks)
+    let rep = 0; const stop = () => { clearInterval(rep); rep = 0; };
+    cv.addEventListener('pointerdown', e => { const [x, y] = at(e); const d = y >= 20 && y < 30 ? (x >= 258 && x < 266 ? -4 : x >= 283 && x < 291 ? 4 : 0) : 0; if (!d) return; steer(d); stop(); rep = setInterval(() => steer(d), 100); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cv.addEventListener(ev, stop); }
   cv.addEventListener('click', e => {
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
@@ -1360,6 +1389,8 @@ async function cockpit(S, cu, crow) {
   const me = here(), [ex, ey] = toWin(g.st[me.o + 2] | g.st[me.o + 3] << 8, me.y), em = document.createElement('canvas'); em.width = 320; em.height = 152;
   { const ec = em.getContext('2d'); ec.save(); ec.beginPath(); ec.rect(ix, iy, iw, ih); ec.clip(); await dIcon(ec, 76, Math.round(ex) - 13 + 11, Math.round(ey) - 10 + 5); ec.restore(); }
   const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
+  // b5f9: a click in the window as a map position (the row from the centre row, the column through the row's width)
+  ck.fromWin = (gx, gy) => { const row = Math.max(-98, Math.min(98, crow + Math.round(gy - iy - 44))); return { row, xw: (cxw + Math.round((gx - ix - 80) * 65536 / (2 * tabW(row)))) & 0xffff }; };
   return { ck, icons, em, me: [ex, ey] };
 }
 // the title line (seg000:45de, 4586, 4658; small font at (85, 38) in the cockpit): with the pointer off the map "SELECT DESTINATION ON MAP" (phrase
@@ -1367,7 +1398,7 @@ async function cockpit(S, cu, crow) {
 // (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
 // directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
 // set by any palette ours has; the recording shows it white
-function cockpitTitle(sc, hot, ck, icons, pick, me) {
+function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
   const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, 37, 158, 8);
   const sky = SKY.palettes[skyPhase()], typeCol = `rgb(${[0, 1, 2].map(k => Math.round(sky[0x61 * 3 + k] * .87)).join(',')})`;
   let typing = 0, shown = '';
@@ -1384,6 +1415,13 @@ function cockpitTitle(sc, hot, ck, icons, pick, me) {
   // a click on a place (seg000:450e-4569): its voice starts (456c: 0x2BC + ((first name - 1) << 4 | last name), file PZ<hex>I), the title blinks nine times
   // (100 ms shown, 50 ms blank) while it speaks, the game waits for the voice to end, then the flight begins; your own place does nothing (452d)
   let busy = false; V.cockpitIcons = icons;
+  // a click on open desert (4586 -> 4944 with di = FFF0 + direction): its voice 0x2AC + direction (0x2BB without one), the title blinks as for a place,
+  // then a desert flight heads for the point clicked
+  hot.addEventListener('click', async ev => { const [gx, gy, ic] = at(ev); if (busy || ic || !pickDesert || !inWin(gx, gy)) return; busy = true;
+    const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1), t = COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : '');
+    const voice = playFile('PZ' + (d >= 0 ? 0x2ac + d : 0x2bb).toString(16).toUpperCase() + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
+    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
+    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await voice; pickDesert(ck.fromWin(gx, gy)); });
   hot.addEventListener('click', async ev => { const [, , ic] = at(ev); if (!ic || busy || ic.s.k === here().k) return; busy = true; const s = ic.s;
     const id = 0x2bc + ((((g.st[s.o] - 1) << 4) | g.st[s.o + 1]) & 255), voice = playFile('PZ' + id.toString(16).toUpperCase().padStart(3, '0') + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
     for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
@@ -1577,7 +1615,7 @@ async function renderMap(sc, flight = false) {
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t)); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)

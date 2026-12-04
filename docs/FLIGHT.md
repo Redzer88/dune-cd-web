@@ -85,6 +85,21 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
 - Web: tools/flightclips.py exports the clips as palette indices (assets/flight/*.idx); ui.js `flyPlayer` draws them at 12 frames a second with
   SKY.palettes[skyPhase()] (the same SKYDN entries) and fades on an hour change.
 
+## Desert (directional) flights (4586, 4944, 51cb, 2fd7, DS:1D72)
+
+- In the cockpit, a click on open desert (not within 9 of a place) picks di = FFF0 + direction (4586; the direction only when the pointer is within
+  3/256 of one of the 8 compass points from you, else FFFF). Its voice is 0x2AC + direction (0x2BB without one), the title blinks as for a place.
+- 4944 with di >= FFF0 (`83 FF F0`: cmp di,-10h): [11CB] = FF, the clicked point as a map position (b5f9), the heading to it (5133), [11C8] = 1 so it
+  is kept; [11C5] = [1150], the place it left: flying over that place's cell lands there. Every flight leg starts with [11CC] = 0x80 (5119).
+- 51cb with [11C8]: the heading stays, except beyond row +-0x4D pointing poleward: then due east or west.
+- Menu (2fd7): toward a place SKIP TO DESTINATION (4ffb) + CHANGE DESTINATION (497a); over the desert BACK TO STARTING POINT (50a5: a flight to
+  [1150]), from game phase 0x32 also TOWARDS NEAREST PLACE (50c4 -> 5344: smallest max(|dx| >> 8, |drow|), places without +0A bit 0x80), then CHANGE.
+- The compass window (mouse tables DS:1D1E / 1D72: x0, y0, x1, y1, flags, sprite, handler): toward a place nothing is drawn; over the desert ICONES
+  0x2A (258,172) turn left -> 4ad0, 0x2B (270,170) -> 4f09, 0x2C (283,172) turn right -> 4ad7: 4/256 of a turn while held (flag 0x4000; the repeat
+  rate is not decoded, 100 ms here).
+- Stock: one leaves at take-off (4789), joins where it lands (4fdc: [11C5] + 0x15).
+- Not built yet: places spotted while flying (4182 / 41e1), the flight surviving a page reload.
+
 ## Still to decode
 
 - The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",

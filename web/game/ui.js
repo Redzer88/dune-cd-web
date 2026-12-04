@@ -652,9 +652,10 @@ function extendPath(f) { if (f.dir) while (f.path.length <= f.step + 8) f.path.p
 function steer(d) { const f = V.fly; if (!f?.dir || f.arriving) return; const p = f.path[f.step]; f.path.length = f.step; f.path.push({ ...p, h: (p.h + d) & 255, frac: 0x80 }); extendPath(f); }
 // TOWARDS NEAREST PLACE (50c4 -> 5344): the place (not flagged +0A bit 0x80) with the smallest larger of the x difference's high byte and the row difference
 function nearestPlace(p) { let best = null, bd = 0xffff; for (const s of g.sietches) { if (g.st[s.o + 10] & 0x80) continue; const dx = Math.abs(g.w(s.o + 2) - p.xw) >> 8, dr = Math.abs(s.y - Math.round(p.row)), d = Math.max(dx, dr); if (d < bd) { bd = d; best = s; } } return best; }
-// SKIP TO DESTINATION: the rest of the flight at once, hours included
-function endFlight(skip = false) { const f = V.fly; if (!f) return;
-  if (skip) { const h = Math.floor(f.steps / 16) - Math.floor(f.step / 16); if (h > 0) g.advanceHours(h); f.step = f.steps; }
+// SKIP TO DESTINATION (seg000:4ffb): the footage stops, the steps run at once (at most 200, each with its hour count, 4b3b) until the destination's cell,
+// then you are there (5039 -> 4fc3 -> 4002): the ornithopter joins its stock, no approach video and no landing ([4732] bit 0 clear)
+function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return;
+  if (skip) { const n = Math.min(f.steps - f.step, 200), h = Math.floor((f.step + n) / 16) - Math.floor(f.step / 16); if (h > 0) g.advanceHours(h); return endPlayer(g.sietch(f.to), true); }
   arrive(); }
 // seg000:488a: at a sietch (SAL index 6) or the palace (7) the flight footage runs on over open ground (4ec6 with height 0) until MNT1 reaches frame 0x3C
 // (sietch) or 0x16 (palace), whose picture is the approach video's first (48b4-48c6), which then plays to its end; a fort plays FORT (c8fb), the rest land

@@ -2,6 +2,7 @@
 import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
+import { zoomedMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
 import { Game, decodeSave, JOBS, skillName, HOURNAME, setRowWidths, setMapBytes } from './core.js';
 
@@ -595,14 +596,15 @@ function endFlight(skip = false) { const f = V.fly; if (!f) return; clearInterva
   V.fly = null; V.flyVid?.remove(); V.flyVid = null; land(g.sietch(f.to), 0); }
 function nextClip(cur, xw, row) { const hgt = groundHeight(xw, row);   // seg000:4ec6
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
-async function drawFlyMap() {   // the small map (window DS:148A: (204,4)-(316,60)): the Dune Map's own drawing, centred on the ornithopter, in its blue frame
-  const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; const f = V.fly, p = flyPos(f), B = BOUNDS();
-  const WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY, ux = p.xw / 256, sx = WX(ux) - 260, sy = WY(p.row) - 32;
-  const off = document.createElement('canvas'); off.width = 320; off.height = 152; const o = off.getContext('2d'); o.imageSmoothingEnabled = false; drawGround(o, sx, sy, B);
-  for (const s of g.sietches) { if (!s.discovered) continue; const px = WX(g.w(s.o + 2) / 256) - sx, py = WY(s.y) - sy; if (px < 180 || px > 340 || py < -20 || py > 80) continue;
-    const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : 122, im = await onmap(icon); o.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); }
-  await dIcon(o, 76, 260 - 13 + 11, 32 - 10 + 5);   // the emblem where the ornithopter is (the window's centre)
-  const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(off, 204, 4, 112, 56, 204, 4, 112, 56);
+async function drawFlyMap() {   // the small map (window DS:148A: (204,4)-(316,60)): the Dune Map's own drawing (zmap.js), centred on the ornithopter, in its blue frame
+  const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; await groundCanvas(); const f = V.fly, p = flyPos(f), row = Math.round(p.row);
+  const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
+  const SP = (xw, r) => [160 + Math.floor((((xw - p.xw) << 16) >> 16) * 2 * wOf(r) * 4 / 65536), 76 + (r - row) * 4];   // b647, centred on the ornithopter
+  const off = document.createElement('canvas'); off.width = 320; off.height = 152; const o = off.getContext('2d'); o.imageSmoothingEnabled = false; drawZoomed(o, row, p.xw);
+  for (const s of g.sietches) { if (!s.discovered) continue; const [px, py] = SP(g.w(s.o + 2), s.y); if (px < 80 || px > 240 || py < 20 || py > 132) continue;
+    const icon = mapIcon(s), im = await onmap(icon); o.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); }
+  await dIcon(o, 76, 160 - 13 + 11, 76 - 10 + 5);   // the emblem where the ornithopter is (the centre)
+  const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(off, 104, 48, 112, 56, 204, 4, 112, 56);
   let [x0, y0, x1, y1] = [204, 4, 316, 60]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); x.strokeStyle = `rgb(${c.join(',')})`; x.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; }   // 5b69's outlines
 }
 async function renderFlying(sc) {
@@ -921,7 +923,7 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
 }
 // the arrow keys scroll the Dune Map like the compass
 if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
-  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
+  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else if (V.mp.view) { const v = V.mp.view; if (d[0]) v.xw = (v.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(d[1]) * 12)); } render(); }); }
 // seg000:4340 -> ab4f: opening the cockpit plays voice 0x2BC of system speaker 0x19, the file PZ2BC (name by a8bc: 'P' + letter + 3 hex digits + 'I'
 // on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
 function cockpitVoice() { playFile('PZ2BCI'); }
@@ -1156,6 +1158,9 @@ const FAR_SIETCH = Object.fromEntries([[224, [0, 0, 0]], [225, [0, 0, 0]], [226,
 // (the x-word difference divided by the row's step, DS:4880) and the row difference
 function placeDist(s) { const me = here(), T = MAPTEX?.t; if (!T) return 0; const r = Math.min(98, Math.abs(me.y)), wdt = T.getUint16(r * 8 + 2), step = Math.floor(65536 / (2 * wdt)) + (wdt < 65536 % (2 * wdt) ? 1 : 0);
   const dx = Math.abs(((g.w(s.o + 2) - g.w(me.o + 2)) << 16) >> 16); return Math.max(Math.floor(dx / step), Math.abs(me.y - s.y)); }
+// seg000:5e42 on the Dune Map ([46EB] bit 0x80): ONMAP 0x7A + the place's kind (sietch, palace 0x20, village 0x21-0x27, fort 0x28-0x2F, 0x30 up), and a
+// sietch out of Paul's reach + 5 (5e2b): the brown dome 127
+const mapIcon = s => s.area < 0x20 ? (placeDist(s) > g.w(0x1176) ? 127 : 122) : s.area < 0x21 ? 123 : s.area < 0x28 ? 124 : s.area < 0x30 ? 125 : 126;
 const sietchIcon = s => s.area < 0x20 ? (placeDist(s) > g.w(0x1176) ? 63 : 58) : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62;
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
 fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2)), Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i))); }).catch(() => {});   // the troops' step sizes (seg000:00e7) and the rows' places in MAP (b58b)
@@ -1169,6 +1174,15 @@ async function groundCanvas() {
 // The ground's colours: the map screen's twelve (yellow to dark purple, ONMAP entries 20-31) blended between height levels, but cut into quarter-level steps so the bands have crisp edges
 const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]], L = new Uint8Array(256 * 3);
   for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = (T[a][c] + (T[a + 1][c] - T[a][c]) * q) * [.88, .8, .74][c]; } return L; })();   // (as it looks on the DOSBox screen: the scanlines and the shader take the palette down by about this much, measured on the planet and the compass box)
+// The Dune Map's ground from the driver's own routine (zmap.js): palette entries 16-31, of which 20-31 are ONMAP's twelve map colours, taken down as the
+// DOSBox screen shows them (the same factors the earlier stand-in used)
+const ZCOL = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
+  return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20].map((v, c) => Math.round(v * [.88, .8, .74][c])) : [0, 0, 0]); })();
+function drawZoomed(x, row, xw, sx = 0, sy = 0, w = 320, hgt = 152, dx = 0, dy = 0) {
+  const idx = zoomedMap(MAPTEX.d, MAPTEX.t, Math.max(-75, Math.min(75, Math.round(row))), xw & 0xffff), im = x.createImageData(w, hgt), d = im.data;
+  for (let yy = 0; yy < hgt; yy++) for (let xx = 0; xx < w; xx++) { const c = ZCOL[idx[(sy + yy) * 320 + sx + xx]], o = (yy * w + xx) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+  x.putImageData(im, dx, dy);
+}
 function drawGround(x, sx, sy, B) {
   const im = x.createImageData(320, 152), dd = im.data, M = MAPTEX.d, T = MAPTEX.t;
   const pc = ((((sx + 160 - 20) / MAPX + B.x0) / 255 + MAP_POFF) % 1 + 1) % 1;   // the window's start: the fraction of each row at the middle of the screen
@@ -1285,12 +1299,13 @@ function cockpitTitle(sc, hot, ck, icons, pick, me) {
 async function renderMap(sc, flight = false) {
   BOXES = [];
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
-  const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
-  if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
-  mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
-  const X = x => WX(x) - mp.sx, Y = y => WY(y) - mp.sy;
+  // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)
+  if (!mp.view) { const m0 = here(); mp.view = { xw: g.w(m0.o + 2), row: m0.y }; } mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
+  const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
+  // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
+  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawGround(x, mp.sx, mp.sy, B);
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
   const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   const anims = [];
@@ -1300,18 +1315,18 @@ async function renderMap(sc, flight = false) {
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
-    const px = X(s.x), py = Y(s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
+    const [px, py] = SP(g.w(s.o + 2), s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
     // the game's icons (seen in your captures): the Carthag palace is the big pink fortress, Arrakeen's palace the big blue one, a village the small pink figure, a sietch the Harkonnens
     // hold (a fort: its rooms are the fortress set, area above 0x21) the small blue tower with their red troops beside it, any other discovered sietch the grey dome
-    const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : s.discovered ? 122 : 127;
+    const icon = mapIcon(s);
     await sprite(icon, px, py); if (icon === 125 && hk.length) await sprite(27, px + 1, py + 15);
     for (const [n, t] of trs.slice(0, 3).entries()) await animSprite(troopFrames(t), px - 8 + n * 8, py + 11);
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
     if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
-    const wx = q.pos.x / 256, wy = q.pos.y, px = X(wx), py = Y(wy); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
-    const ddx = ((g.w(q.dest.o + 2) - q.pos.x) << 16 >> 16) / 256 * MAPX, ddy = (q.dest.y - q.pos.y) * MAPY, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
+    const [px, py] = SP(q.pos.x, q.pos.y); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
+    const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await animSprite(troopFrames(q, dir), px, py);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
@@ -1334,7 +1349,7 @@ async function renderMap(sc, flight = false) {
       for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
         const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
       for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [46, 45, 52]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
-    if (!mp.dens) mp.dens = { u: B.x0 + (mp.sx + 160 - 20) / MAPX, row: B.y0 + (mp.sy + 76 - 16) / MAPY };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
+    if (!mp.dens) mp.dens = { u: mp.view.xw / 256, row: mp.view.row };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
     const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-44, Math.min(44, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
     // near a pole the real window's edge is narrower than the row table says. The same arc (half widths below, index = rows from the pole = 98 - |row|) fits both of your captures, the north pole's and the south pole's
@@ -1364,7 +1379,7 @@ async function renderMap(sc, flight = false) {
       const bw = tw + 18, hl = document.createElement('canvas'); hl.width = bw; hl.height = 8; const hx = hl.getContext('2d'); hx.fillStyle = 'rgb(232,243,253)'; hx.fillRect(0, 0, bw, 7); hx.fillStyle = 'rgb(164,185,219)'; hx.fillRect(0, 7, bw, 1);
       smallText(hx, lab, 8, 0, 'rgb(85,109,165)'); const hi = h('img', { src: hl.toDataURL(), style: 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:none;pointer-events:none' });
       hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${81 / 3.2}%;top:${113 / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%;cursor:pointer`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
-    { const u0 = B.x0 + (mp.sx - 20) / MAPX, u1 = u0 + 320 / MAPX, r0 = B.y0 + (mp.sy - 16) / MAPY, r1 = r0 + 152 / MAPY, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
+    { const kx = 65536 / (8 * wOf(mp.view.row)), u0 = (mp.view.xw - 156 * kx) / 256, u1 = (mp.view.xw + 156 * kx) / 256, r0 = mp.view.row - 18, r1 = mp.view.row + 18, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
       x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
   }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
@@ -1410,7 +1425,7 @@ async function renderMap(sc, flight = false) {
     // height (the table at DS:11D0: 88, 60, 30) is 30, so nothing else is shown (water and equipment only for the forts 5d36 marks; the
     // equipment seen with "Ask for more information" is the troop box, 79bf). Placed by 5f25: 15 right of the place (130 back past x 210),
     // centred on it, within rows 4..148, 106 wide
-    const hgt = 30, px0 = Math.round(X(s.x)) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(Y(s.y)) - (hgt >> 1)));
+    const [sx0, sy0] = SP(g.w(s.o + 2), s.y), hgt = 30, px0 = Math.round(sx0) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(sy0) - (hgt >> 1)));
     boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
     if (flight && V.mode === 'worm') cmds.push([COMMAND1[89], () => flyTo(s)]);   // (the cockpit has only Cancel: a place picked in its window takes off at once)
@@ -1431,22 +1446,24 @@ async function renderMap(sc, flight = false) {
   // the row stays within 42 of the equator (b74a: 0x56 - 44), the planet turns round left and right
   const ckScroll = (dx, dy) => { const c = mp.cc ?? cc; if (dx) c.xw = (c.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(dy) * 12)); render(); };
   if (flight) { const st = (dx, dy) => () => ckScroll(dx, dy); cmds.push(...(cc.row > -42 ? [['Forward', st(0, -1)]] : []), ['Right', st(1, 0)], ...(cc.row < 42 ? [['Back', st(0, 1)]] : []), ['Left', st(-1, 0)]); }
-  else { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
-    if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
+  // the Dune Map scrolls by the game's steps (881f-882e): 4098/65536 of a turn across (it goes round), 12 rows up or down within +-75
+  const mapScroll = (dx, dy) => { const v = mp.view; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12)); render(); };
+  if (!flight) { const st = (dx, dy) => () => mapScroll(dx, dy);   // the compass scrolls the map
+    if (mp.view.row > -75) cmds.push(['Forward', st(0, -1)]); cmds.push(['Right', st(1, 0)]); if (mp.view.row < 75) cmds.push(['Back', st(0, 1)]); cmds.push(['Left', st(-1, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
     const dens = V.overlay && !flight && mp.mode !== 'move';   // with the density window up the map underneath is inert: the plain arrow cursor there, the hand only on the window's label
     hot.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); });
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
-    const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
+    const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
       ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
     } else if (!dens) {
-        if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);
-    if (mp.sx < WORLD.w - 320) mk('right', 'right:0;top:0;width:2.6%;height:100%', 64, 0);
-    if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
-    if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48);
+        mk('left', 'left:0;top:0;width:2.6%;height:100%', -1, 0);
+    mk('right', 'right:0;top:0;width:2.6%;height:100%', 1, 0);
+    if (mp.view.row > -75) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -1);
+    if (mp.view.row < 75) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 1);
     } else {   // with the density window up the arrows sit just outside its frame
       // over the window's map the pointer is the hand and the legend lights the step of the field under it (an outlined step, as in your capture); outside prospected fields nothing lights
       const hlStep = h('div', { style: 'position:absolute;display:none;box-sizing:border-box;border:1px solid rgb(190,205,245);pointer-events:none;z-index:8' });
@@ -1456,7 +1473,7 @@ async function renderMap(sc, flight = false) {
           if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; },
         onclick: ev => { ev.stopPropagation(); const r = zone.getBoundingClientRect(), gx = 80 + (ev.clientX - r.left) / r.width * 160, gy = 22 + (ev.clientY - r.top) / r.height * 89;   // a sietch or palace picked in the window: the Dune Map goes there and the window closes
           let best = null, bd = 49; for (const d of densIcons) { const e = (d.px - gx) ** 2 + (d.py - gy) ** 2; if (e < bd) { bd = e; best = d.s; } }
-          if (best) { mp.sx = 20 + (best.x - B.x0) * MAPX - 160; mp.sy = 16 + (best.y - B.y0) * MAPY - 76; V.overlay = false; mp.dens = null; render(); } } });
+          if (best) { mp.view = { xw: g.w(best.o + 2), row: best.y }; V.overlay = false; mp.dens = null; render(); } } });
       hot.append(zone, hlStep);
       hot.append(h('div', { title: 'Close', style: `position:absolute;z-index:8;left:${75 / 3.2}%;top:${15 / 1.52}%;width:${11 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('hand')}`, onclick: ev => { ev.stopPropagation(); V.overlay = false; mp.dens = null; render(); } }));   // the X at the window's top left closes it   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
@@ -1468,7 +1485,7 @@ async function renderMap(sc, flight = false) {
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
       blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
-    const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), px = Math.round(X(me.x)), py = Math.round(Y(me.y));
+    const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);

@@ -56,7 +56,7 @@ let musicAudio = null, musicName = null, musicOverride = null, cdIdx = 0;
 function tuneFor() {
   if (musicOverride) return musicOverride;
   if (V.kind === 'book' || V.kind === 'globe' || V.kind === 'map') return 'WATER';
-  if (V.kind === 'flight') return 'WORMINTR';
+  if (V.kind === 'flight' || V.kind === 'flying') return 'WORMINTR';
   if (V.kind === 'outside') return 'WORMINTR';
   if (V.kind === 'cave') {
     const s = here(), a = s.area, room = V.rec || 0;
@@ -501,7 +501,7 @@ function flyTo(s) {
   // happens on every ornithopter flight, whether the head is up or already down
   if (origUI && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
-    const fly = async () => { const f = await frames; move(); takeOff(from, () => land(s, hrs), false, f); };
+    const fly = async () => { const f = await frames; move(); takeOff(from, () => startFlight(from, s), false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
   else { if (orni) playSfx(6); move(); gotoSietch(s.k, hrs); render(); }
 }
@@ -571,6 +571,50 @@ async function takeOff(s, done, landing = false, frames = null) {
 // approach video, SIET.HNM / PALACE.HNM (the game switches to it from the flight footage at frame 0x3C / 0x16 of that, 48b4-48c6: the flight is not
 // built, so the video plays from its start); a fort (9) FORT.HNM in full (48dd -> c8fb); a village and the rest the ornithopter landing (48e5: the
 // take-off frames run back from 0x1F with sound 7, whose loop ends at counter 0x0D)
+// ---- the flight (seg000:4f0c, 4b3b, 5206, 4ec6) ----
+// Every 0x300 ticks (3.84 s at 200 Hz) the ornithopter moves one step: one map pixel (a byte of MAP across, a row down) along its heading toward the
+// destination (5206, the heading re-aimed each step by 5124); every 16 steps an hour passes (4b3b -> 0fd9 with cx = 1); it arrives when its map cell is
+// the destination's (4f4d), then lands (488a). Here the path is the straight line in map pixels, as the re-aimed heading draws it.
+// The footage follows the ground under it (4ec6, cockpit flights [487E] = 2): height below 8 (dunes) plays MNT1, or MNT4 coming out of the rocks; 8 and
+// above (rocks) plays MNT2 going in, then MNT3; each clip plays to its end before the next is chosen.
+const FLYCLIPS = ['', 'DFL2', 'MNT1', 'MNT2', 'MNT3', 'MNT4'];
+const rowWidth = r => 2 * MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
+function flyPos(f, i = f.step) { return { xw: (f.p0.xw + Math.round(f.dxw * i / f.steps)) & 0xffff, row: f.p0.row + f.drow * i / f.steps }; }
+function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round(row))), n = rowWidth(r), T = MAPTEX.t, base = 25340 + (r >= 0 ? T.getUint16(Math.abs(r) * 8) : -T.getUint16(Math.abs(r) * 8)), col = Math.floor(xw * n / 65536) % n; return MAPTEX.d[base + col] & 15; }
+async function startFlight(from, s, pos = null) {
+  await groundCanvas();
+  const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, dxw = ((g.w(s.o + 2) - p0.xw + 32768) & 0xffff) - 32768, drow = s.y - p0.row;
+  const n = rowWidth((p0.row + s.y) / 2), steps = Math.max(1, Math.ceil(Math.hypot(dxw * n / 65536, drow)));
+  clearInterval(V.fly?.timer); V.fly = { to: s.k, p0, dxw, drow, steps, step: 0, clip: V.fly?.clip ?? 0 };
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight') return; f.step++; if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+    if (f.step >= f.steps) return endFlight(); if (V.kind === 'flying') drawFlyMap(); }, 3840);
+  V.kind = 'flying'; V.desert = false; V.msg = ''; render();
+}
+function endFlight(skip = false) { const f = V.fly; if (!f) return; clearInterval(f.timer);
+  if (skip) { const h = Math.floor(f.steps / 16) - Math.floor(f.step / 16); if (h > 0) g.advanceHours(h); }   // SKIP TO DESTINATION: the rest of the flight at once
+  V.fly = null; V.flyVid?.remove(); V.flyVid = null; land(g.sietch(f.to), 0); }
+function nextClip(cur, xw, row) { const hgt = groundHeight(xw, row);   // seg000:4ec6
+  if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
+async function drawFlyMap() {   // the small map (window DS:148A: (204,4)-(316,60)): the Dune Map's own drawing, centred on the ornithopter, in its blue frame
+  const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; const f = V.fly, p = flyPos(f), B = BOUNDS();
+  const WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY, ux = p.xw / 256, sx = WX(ux) - 260, sy = WY(p.row) - 32;
+  const off = document.createElement('canvas'); off.width = 320; off.height = 152; const o = off.getContext('2d'); o.imageSmoothingEnabled = false; drawGround(o, sx, sy, B);
+  for (const s of g.sietches) { if (!s.discovered) continue; const px = WX(g.w(s.o + 2) / 256) - sx, py = WY(s.y) - sy; if (px < 180 || px > 340 || py < -20 || py > 80) continue;
+    const icon = s.k === 0 ? 123 : s.k === 1 ? 126 : s.area === 0x21 ? 124 : s.area > 0x21 ? 125 : 122, im = await onmap(icon); o.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); }
+  await dIcon(o, 76, 260 - 13 + 11, 32 - 10 + 5);   // the emblem where the ornithopter is (the window's centre)
+  const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(off, 204, 4, 112, 56, 204, 4, 112, 56);
+  let [x0, y0, x1, y1] = [204, 4, 316, 60]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); x.strokeStyle = `rgb(${c.join(',')})`; x.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; }   // 5b69's outlines
+}
+async function renderFlying(sc) {
+  sc.className = 'room'; const f = V.fly;
+  if (!V.flyVid) { const v = h('video', { muted: true, autoplay: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:1' });
+    const play = () => { const p = flyPos(V.fly ?? f); V.fly.clip = nextClip(V.fly.clip, p.xw, p.row); v.src = `assets/video/${FLYCLIPS[V.fly.clip]}.mp4`; v.play().catch(() => {}); };
+    v.onended = () => { if (V.fly) play(); }; V.flyVid = v; play(); }
+  sc.append(V.flyVid, h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
+  setTimeout(drawFlyMap, 0);
+  const cmds = [[COMMAND1[168], () => endFlight(true)], [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }]];
+  show(sc, cmds, h('div', { class: 'dim' }, `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
+}
 function land(s, hrs) {
   const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
   if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { gotoSietch(s.k, hrs); render(); } }); return; }
@@ -710,6 +754,7 @@ async function render() {
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
+  else if (V.kind === 'flying') { if (!V.fly) { V.kind = 'outside'; return render(); } return await renderFlying(sc); }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }
   show(sc, cmds, info);
 }
@@ -955,7 +1000,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -1239,7 +1284,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me) {
 }
 async function renderMap(sc, flight = false) {
   BOXES = [];
-  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(); mp.cc ??= { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
+  sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   const B = BOUNDS(), WX = x => 20 + (x - B.x0) * MAPX, WY = y => 16 + (y - B.y0) * MAPY;
   if (mp.sx == null) { const m0 = here(); mp.sx = WX(m0.x) - 160; mp.sy = WY(m0.y) - 76; }
   mp.sx = Math.max(0, Math.min(WORLD.w - 320, mp.sx)); mp.sy = Math.max(0, Math.min(WORLD.h - 152, mp.sy));
@@ -1374,7 +1419,7 @@ async function renderMap(sc, flight = false) {
   } else if (mp.mode === 'contact') {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
-    if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
+    if (flight) cmds.push([COMMAND1[162], () => { if (V.fly) { V.kind = 'flying'; render(); } else go('outside'); }]);   // Cancel during a flight goes back to it
     else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
         // once the reach is 2 or more CONTACT FREMEN TROOPS, greyed while no troop is rallied ([3CBE] = 0)
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
@@ -1421,7 +1466,7 @@ async function renderMap(sc, flight = false) {
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), px = Math.round(X(me.x)), py = Math.round(Y(me.y));
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)

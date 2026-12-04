@@ -22,7 +22,12 @@ export function decodeSave(buf) {
 let XSTEP = new Array(99).fill(165);
 // DS:1141: the worm risk for harvesters, by the place's first name (index = sietch byte 0: 1 Arrakeen, 2 Carthag, 3 Tuono ... 12 Celimyn); compared with a random byte
 const WORM = [0x03, 0x0d, 0x0f, 0x32, 0x64, 0x80, 0x28, 0x14, 0x28, 0x23, 0x32, 0x46, 0x80];
-export function setRowWidths(widths) { XSTEP = widths.map(w => Math.floor(65536 / (2 * w)) + (w < 65536 % (2 * w) ? 1 : 0)); }
+export function setRowWidths(widths, offsets = null) { XSTEP = widths.map(w => Math.floor(65536 / (2 * w)) + (w < 65536 % (2 * w) ? 1 : 0)); ROWW = widths; if (offsets) ROWOFF = offsets; }
+// TABLAT (DS:4948): each row's start in MAP (word 0) and half its length (word 1); MAP.HSQ: the planet's bytes (low nibble the height), with row 0 at byte 25340 (DS:DCFE = start + 0x62FC)
+let ROWW = null, ROWOFF = null, MAPH = null;
+export function setMapBytes(m) { MAPH = m; }
+/** seg000:b58b map_func: the MAP byte at map x (a word: the fraction of the way round) on row y; also the row's length. Sietch +6 holds this for its own place. */
+export function mapIndex(x, y) { const a = Math.min(98, Math.abs(y)), bp = 2 * ROWW[a], p = bp * x, col = Math.floor(p / 65536) + (p >> 15 & 1); return [25340 + (y < 0 ? -ROWOFF[a] : ROWOFF[a]) + col, bp]; }
 
 export class Game {
   constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { queues: {}, prospectDays: {}, news: [], mv2: true, lists: true }; }
@@ -178,7 +183,7 @@ export class Game {
   }
   /** seg000:6c6f: every hour each troop, in order: held ones only walk; under 20 men it joins another troop (6d19); walking ones step; the others do their job, then 6d7b. */
   troopHour() {
-    const st = this.st, g = this.w(0x101a);
+    const st = this.st, g = this.w(0x101a); this.ecoWorked = false;   // [4737]
     this.gurneyAt = (g & 255) === 0x80 ? 0x100 + 28 * ((g >> 8) - 1 & 255) : 0;   // [473C] (outside the saved block): the sietch Gurney is at (person record DS:1018)
     for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i;
       if (this.w(o + 0x12) & 0x430) {            // 6cd3: held troops (0x400: set by the story event 1e43 until Paul visits, 1eb1) still walk; with [00FA] set 0x30 is cleared and the others work
@@ -191,9 +196,87 @@ export class Game {
       const d = this.w(o + 4), nib = st[o + 3] & 15;
       if (nib === 0) this.mineHour(i, d); else if (nib === 1) this.prospectHour(i, d);
       else if (nib === 4) this.trainHour(o, d); else if (nib === 6) this.attackHour(o, d);
-      // NOT PORTED: 72b0 espionage, 7693 / 7711 / 767d ecology (still the daily MODEL); [00FA] = [4737] (set by 7693) at the end
+      else if (nib === 8) this.ecoHour(o, d); else if (nib === 9) this.windtrapHour(o, d); else if (nib === 10) this.bulbWait(o, d);
+      // NOT PORTED: 72b0 espionage
       this.unlearn(o);
     }
+    st[0xfa] = this.ecoWorked ? 0xff : 0;                 // 6ccc: [00FA] = [4737], set when a troop tended plants this hour (6efd: +20 motivation; 6cd3: held troops work)
+  }
+  /** seg000:7693: one hour of irrigation and tree care at d. It needs no flags 0x30, water (+1B), a wind-trap (+0A 0x20) and bulbs on the troop (+19 bit 2).
+   * The first hour plants the place: vegetated (+0A 1), spice density 0, the centre (+0C x, +0E row) and radius 4 (+0B), and the ring of land is drawn (6515).
+   * Then +0F grows by a quarter of the ecology skill (at least 1) an hour; each time it overflows: ecology +1, 12 water used (none left: the troop stops),
+   * the radius +1 (at most 12), the centre 2 rows north (not past row -82), and the ring is drawn again. NOT PORTED: 6e20 new-day checks. */
+  ecoHour(o, d) {
+    const st = this.st; if (st[o + 3] & 0x10) return;
+    if (!this.canWork(o, !(this.w(o + 0x12) & 0x30) && st[d + 0x1b] >= 1 && !!(st[d + 10] & 0x20) && !!(st[o + 0x19] & 2))) return;
+    this.ecoWorked = true; this.setw(o + 0x10, this.w(o + 0x10) | 0x100);
+    if (!(st[d + 10] & 1)) { st[d + 10] |= 1; st[d + 0x12] = 0; this.setw(d + 0xc, this.w(d + 2)); this.setw(d + 0xe, st[d + 4]); st[d + 0xb] = 4;
+      this.say(`plants take root at ${this.sietchByPtr(d)?.name}`); return this.plantRing(d); }
+    const t = st[d + 0xf] + ((st[o + 0x18] >> 2) || 1); st[d + 0xf] = t & 255; if (t < 256) return;
+    this.addSkill(o, 2, 1);
+    if (st[d + 0x1b] < 12) { st[d + 0x1b] = 0; st[o + 3] |= 0x10; this.say(`troop ${st[o]} at ${this.sietchByPtr(d)?.name} has no water left for the plants`); return; }
+    st[d + 0x1b] -= 12; if (st[d + 0xb] < 12) st[d + 0xb]++;
+    const y = (st[d + 0xe] << 24 >> 24) - 2; if (y >= -82) st[d + 0xe] = y & 255;
+    this.say(`the plants spread round ${this.sietchByPtr(d)?.name} (radius ${st[d + 0xb]})`); this.plantRing(d);
+  }
+  /** seg000:7711 (job 9): where there is no wind-trap yet the troop's work (348a: (2 x motivation + spice skill) x men/10 / 4096, at least 1; motivation +1 an hour) fills +1B;
+   * when it overflows the place has a wind-trap (+0A 0x20, +8 bit 8) with 5 water. With a wind-trap the troop turns to irrigation and tree care (6ac5: job 8). */
+  windtrapHour(o, d) {
+    const st = this.st;
+    if (!(st[d + 10] & 0x20)) {
+      st[o + 0x15] = Math.min(100, st[o + 0x15] + 1);
+      let v = ((Math.min(255, 2 * this.effMotivation(o) + st[o + 0x16]) * st[o + 0x1a]) >> 4) >> 8; if (!v && st[o + 0x1a]) v = 1;
+      const t = st[d + 0x1b] + v; st[d + 0x1b] = t & 255; if (t < 256) return;
+      st[d + 10] |= 0x20; st[d + 8] |= 8; st[d + 0x1b] = 5; this.say(`a wind-trap is ready at ${this.sietchByPtr(d)?.name}`);
+    }
+    this.setJobCode(o, st[o + 3] & 0xfc);
+  }
+  /** seg000:767d (job 10, at record 07C8 with no bulbs): once the place has bulbs (+1A) the troop turns to job 8; [00EC] counts the hours and after 256 the place gets 16 bulbs. */
+  bulbWait(o, d) {
+    const st = this.st;
+    if (!st[d + 0x1a]) { st[0xec] = st[0xec] + 1 & 255; if (st[0xec]) return; st[d + 0x1a] = 0x10; this.say(`bulbs have come to ${this.sietchByPtr(d)?.name}`); }
+    this.setJobCode(o, 8);
+  }
+
+  // ---- the land flags on the map (MAP bits 4-5, kept in the saved plane): 0x10 plants, 0x20 Atreides, 0x30 Harkonnen ----
+  setFlag(i, f) { const s = 6 - 2 * (i & 3); this.plane[i >> 2] = this.plane[i >> 2] & ~(3 << s) | (f >> 4) << s; }
+  /** seg000:64b2: the game's filled circle of radius r round map x (word) and row cy, row by row: fn(byte index) for each byte; rows past +-lim are left out. */
+  mapDisc(x, cy, r, lim, fn) {
+    if (!this.plane || !ROWOFF) return;
+    const W = v => v & 0xffff, S = v => v << 16 >> 16;
+    const row = (by, start, len) => { const y = S(by) + cy; if (y > lim || y < -lim) return;
+      let [i, bp] = mapIndex(x & 0xffff, y), col = i - 25340 - (y < 0 ? -ROWOFF[Math.abs(y)] : ROWOFF[Math.abs(y)]);
+      i += start; col += start; while (col < 0) { i += bp; col += bp; }
+      for (let n = 0; n < len; n++) { fn(i); col++; i++; if (col >= bp) { col -= bp; i -= bp; } } };
+    const both = (bx, si, dx, di) => { const len = W(dx - di + 1), st0 = S(di); row(bx, st0, len); row(si, st0, len); };
+    let cx = r, bx = W(-cx), dx = 0, di = 0, si = W(cx - 1), ax = cx, bp = 0, k = 0;
+    // a literal walk of 64c3-64ec (16-bit registers; loop = cx - 1, jump while not 0)
+    let pc = 'c6';
+    while (k++ < 10000) {
+      if (pc === 'c3') { bp = W(bp + 1); dx = W(dx + 1); di = W(di - 1); pc = 'c6'; }
+      else if (pc === 'c6') { ax = W(ax - bp); if (!(ax & 0x8000)) { pc = 'c3'; continue; }
+        both(bx, si, dx, di); bx = W(bx + 1); si = W(si - 1); ax = W(ax + cx); if (ax & 0x8000) { pc = 'd5'; continue; }
+        cx = W(cx - 1); pc = cx ? 'c3' : 'd5'; }
+      else if (pc === 'd5') { bp = W(bp + 1); cx = W(cx - 1); pc = 'de'; }
+      else if (pc === 'd9') { dx = W(dx + 1); di = W(di - 1); ax = W(ax - bp); bp = W(bp + 1); pc = 'de'; }
+      else if (pc === 'de') { both(bx, si, dx, di); bx = W(bx + 1); si = W(si - 1); const c = ax + cx > 0xffff; ax = W(ax + cx); if (c) { pc = 'e9'; continue; }
+        cx = W(cx - 1); pc = cx ? 'de' : 'e9'; }
+      else if (pc === 'e9') { cx = W(cx - 1); if (cx & 0x8000) return; pc = 'd9'; }
+    }
+  }
+  /** seg000:644e / 6447: the ring of land round sietch d (radius +0B, or 5) becomes f (0x20 Atreides, 0x30 Harkonnen), except where plants grow (0x10). */
+  holdRing(d, f, r = this.st[d + 0xb]) { this.mapDisc(this.w(d + 2), this.w(d + 4) << 16 >> 16, r, 0x5d, i => { if (this.mapFlag(i) !== 0x10) this.setFlag(i, f); }); }
+  /** seg000:6515: the planted land round d's centre (+0C, +0E, radius +0B), rows to +-86: Atreides land (0x20), and on low ground (height & 0x0E < 8) two bytes in eight
+   * (the pattern 0x44 rotated) grow plants (0x10). A place inside loses its spice (+12 = 0); a Harkonnen fort inside is taken (7443). */
+  plantRing(d) {
+    const st = this.st; let pat = 0x44;
+    const at = {}; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; at[this.w(e + 6)] = e; }   // 01a1 marks each place's byte (+6) with 0x40; 409a finds it
+    this.mapDisc(this.w(d + 0xc), st[d + 0xe] << 24 >> 24, st[d + 0xb], 0x56, i => {
+      if (this.mapFlag(i) === 0x10) return;
+      const e = at[i]; if (e !== undefined) { st[e + 0x12] = 0; if (st[e + 8] >= 0x28 && !(st[e + 10] & 8) && e >= 0x138) { st[e + 10] &= 0x7f; this.attackWon(e); } }
+      let f = 0x20; if (MAPH && (MAPH[i] & 0x0e) < 8) { const c = pat >> 7; pat = (pat << 1 | c) & 255; if (c) f = 0x10; }
+      this.setFlag(i, f);
+    });
   }
   /** seg000:6d7b: every 64 hours a skill the troop has used before (+12 bits 0x2000-0x8000) but is not using now drops by 1. */
   unlearn(o) {
@@ -338,7 +421,7 @@ export class Game {
     const st = this.st, fort = st[d + 8] >= 0x28;
     this.say(`${this.sietchByPtr(d)?.name}: the Harkonnens are beaten`);   // NOT PORTED: message 7 (071b2) when Paul is elsewhere
     if (!fort) st[d + 10] &= 0xfd;
-    else { st[d + 11] = ((this.time >> 4) + 2) & 255; this.charismaUp(4); this.allMotivation(1); st[d + 10] |= 8; const c = st[d] & 15; this.setw(0x115a, (0x8000 << c | 0x8000 >>> (16 - c)) & 0xffff); }   // NOT PORTED: 644e (the land ring round it)
+    else { this.holdRing(d, 0x20, 5); st[d + 11] = ((this.time >> 4) + 2) & 255; this.charismaUp(4); this.allMotivation(1); st[d + 10] |= 8; const c = st[d] & 15; this.setw(0x115a, (0x8000 << c | 0x8000 >>> (16 - c)) & 0xffff); }   // 7443: +0B = 5 and the ring (644e), then +0B = the day + 2
     this.eachListed(d, o => {                             // 75af
       if (st[o + 3] >= 0x80) return;
       if (o === 0x8e0) { st[o + 3] &= 0xdf; this.canWork(o, !(st[d + 10] & 0x41)); return; }
@@ -370,6 +453,7 @@ export class Game {
     if (d === this.w(0x114e)) { this.extra.battleScreen = 6; return; }   // [46D9] = 6 (outside the saved block)
     const was = st[d + 8] < 0x28; if (was) { st[d + 8] = (st[d + 8] & 7) + 0x28; st[0x27] = st[0x27] - 1 & 255; }
     for (const o of this.listed(d)) { if (st[o + 0x10] & 0x80) st[o + 0x10] |= 0x10; else st[o + 3] |= 0x20; }
+    this.holdRing(d, 0x30, 5);                            // 6447
     st[d + 10] &= 0xf6; this.say(was ? `${this.sietchByPtr(d)?.name} has fallen to the Harkonnens` : `the attack on ${this.sietchByPtr(d)?.name} has failed`);
   }
   /** seg000:1e43 (daily, phase 0x5C, from day [1156] on, Paul not at record 0x7C8): the free sietch (not a fort, not hidden, not record 0x2C0) with the most rallied troops at work (job < 8)
@@ -546,28 +630,9 @@ export class Game {
   /** seg000:1d10 (the hour-15 handler 1dfe): on a coin flip every Harkonnen troop with 10-1990 men gains 10. */
   harkonnensGrow() { if (!this.coin()) return; const st = this.st; for (let o = 0x8aa; o < 0xfa0; o += 27) if ((st[o + 0x10] & 0x80) && (st[o + 0x1a] - 1 & 255) < 0xc7) st[o + 0x1a]++; }
   dailyUpdate() {
-    const day = this.day, T = this.troops;
     this.shipmentDay();
     this.holdEvent();                                    // 1c46 -> 1e43 (NOT PORTED: 1cda, 1d66)
-    // spice mining and prospecting run every hour now (troopHour: 6fe5, 70cc); what is left here is still the MODEL for ecology (training: trainHour, 71ef)
-    for (const t of this.troops.filter(t => t.atreides && t.rallied && !t.moving)) {
-      const s = t.at; if (!s) continue;
-      if (t.nib === 8) {                                              // ecology (seg000:7693): needs a wind-trap, some water and bulbs
-        const o = s.o, st = this.st, bulbs = s.inv.bulbs > 0 || this.extra.equip?.[t.i]?.bulbs > 0;
-        if (!(st[o + 10] & 0x20) || st[o + 27] < 1 || !bulbs) continue;
-        if (!(st[o + 10] & 1)) {   // the first step: the place is marked as vegetated, its spice density drops to 0 and an area of radius 4 starts round it
-          st[o + 10] |= 1; st[o + 18] = 0; st[o + 12] = st[o + 2]; st[o + 13] = st[o + 3]; st[o + 14] = st[o + 4]; st[o + 11] = 4;
-          this.say(`vegetation starts at ${s.name}`);
-        } else {   // then the progress byte grows by a quarter of the troop's ecology skill (at least 1); each overflow grows the area, uses 12 water and raises the skill
-          const prog = st[o + 15] + Math.max(1, t.abil[2] >> 2); st[o + 15] = prog & 255;
-          if (prog > 255) {
-            this.setTroop(t.i, { abil: [null, null, Math.min(95, t.abil[2] + 1)] });
-            if (st[o + 27] < 12) { st[o + 27] = 0; this.setTroop(t.i, { job: 0x03, startDay: day }); this.say(`troop ${t.id} at ${s.name} has no water left for the plants`); }
-            else { st[o + 27] -= 12; if (st[o + 11] < 12) st[o + 11]++; this.say(`vegetation spreads round ${s.name} (radius ${st[o + 11]})`); }
-          }
-        }
-      }
-    }
+    // mining, prospecting, training, attacks and ecology all run every hour now (troopHour)
 
   }
 }

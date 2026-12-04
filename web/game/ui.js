@@ -3,7 +3,7 @@ import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, p
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, skillName, HOURNAME, setRowWidths } from './core.js';
+import { Game, decodeSave, JOBS, skillName, HOURNAME, setRowWidths, setMapBytes } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -975,7 +975,8 @@ async function dIcon(x, k, cx, cy, recruited) {
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
-fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2))); }).catch(() => {});   // the troops' step sizes (seg000:00e7)
+fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2)), Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i))); }).catch(() => {});   // the troops' step sizes (seg000:00e7) and the rows' places in MAP (b58b)
+fetch(fresh('assets/map/MAP.bin')).then(r => r.arrayBuffer()).then(b => setMapBytes(new Uint8Array(b))).catch(() => {});   // the land's heights, for where plants grow (6515)
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;

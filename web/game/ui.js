@@ -501,7 +501,7 @@ function flyTo(s) {
   // happens on every ornithopter flight, whether the head is up or already down
   if (origUI && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
-    const fly = async () => { const f = await frames; move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }, false, f); };
+    const fly = async () => { const f = await frames; move(); takeOff(from, () => land(s, hrs), false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
   else { if (orni) playSfx(6); move(); gotoSietch(s.k, hrs); render(); }
 }
@@ -515,10 +515,10 @@ async function drawOrni(octx, x, y, c) {
 // the parked ornithopters (get_orni_position 3a95: (149,57), (202,73) for areas 0x20+; each next one +70,+10). takeoff = null: all parked;
 // a counter c: the one taking off or landing is drawn at the first place with frame c, moved once past frame 14 (seg000:4840: n = c - 14,
 // x - 5n, y - n*n/2), and the others ([46FF], those still here) parked after it
-async function drawParked(octx, s, takeoff, parked = null) {
+async function drawParked(octx, s, takeoff, parked = null, landing = false) {
   octx.clearRect(0, 0, 320, 152);
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
-  if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
+  if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x + (landing ? 5 : -5) * n, y - ((n * n) >> 1), takeoff); }   // 4846: x - 5n taking off, x + 5n landing (cx negated when the counter runs down)
   // the game draws [46FF] of them (3a24, 4863): the place's FREE ornithopters (7f27: its stock less those its troops use), not its stock, and draws
   // every one of them (no limit: further ones go off the picture)
   const free = freeOrni(s);
@@ -532,7 +532,7 @@ const TKCACHE = new Map();
 function prepTakeOff(s, others, landing = false) {
   const key = [s.area >= 0x20, others, skyPhase(), landing].join();
   if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x20 }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i);   // 47ef: the counter starts at 0 and each step is drawn at the counter's value before it moves on, so the take-off shows 0..0x20 (the first, the parked ornithopter, for 100 ms after the sound starts) and the landing 0x1F..0 (4902)
-    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
+    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others, landing); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
   return TKCACHE.get(key);
 }
 // Web Audio for the sounds that start from timers (the take-off) as well as from clicks: browsers (Safari above all) refuse HTMLAudio.play() outside a
@@ -560,12 +560,22 @@ async function playScript(n, breaks = []) {
 }
 const playSfx = (n, breaks) => playScript(n, breaks ?? (n === 6 ? [1.3, 2.6] : n === 7 ? [1.8] : []));   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
-  frames ??= await prepTakeOff(s, freeOrni(g.sietch(s.k)), landing); playSfx(landing ? 7 : 6);
+  frames ??= await prepTakeOff(s, landing ? Math.max(0, freeOrni(g.sietch(s.k)) - 1) : freeOrni(g.sietch(s.k)), landing); playSfx(landing ? 7 : 6);   // landing: the arriving one is already in the stock
   const t0 = performance.now();
   for (let i = 0; i < frames.length; i++) { const wait = t0 + i * 100 - performance.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); V.takeoff = frames[i].c;
     const live = document.querySelector('#scene canvas.orni');   // the one on screen now (the clock may have drawn the scene again; with the CRT look on, p3Swap replaces the scene's canvases)
     if (live) { const out = live.classList.contains('p3c') && frames[i].p3 ? frames[i].p3 : frames[i].raw, lx = live.getContext('2d'); lx.clearRect(0, 0, live.width, live.height); lx.drawImage(out, 0, 0); } }
   await new Promise(r => setTimeout(r, 100)); V.takeoff = null; done();
+}
+// arriving (seg000:488a): the place's kind (calc_SAL_index with base 6, the video table DS:33A3) picks the landing: a sietch (6) and the palace (7) an
+// approach video, SIET.HNM / PALACE.HNM (the game switches to it from the flight footage at frame 0x3C / 0x16 of that, 48b4-48c6: the flight is not
+// built, so the video plays from its start); a fort (9) FORT.HNM in full (48dd -> c8fb); a village and the rest the ornithopter landing (48e5: the
+// take-off frames run back from 0x1F with sound 7, whose loop ends at counter 0x0D)
+function land(s, hrs) {
+  const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
+  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { gotoSietch(s.k, hrs); render(); } }); return; }
+  gotoSietch(s.k, hrs); V.landing = true; V.takeoff = 0x1f;
+  render().then(() => takeOff(g.sietch(s.k), () => { V.landing = false; render(); }, true));
 }
 function gotoSietch(k, hours) { V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
@@ -592,7 +602,7 @@ async function render() {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
-      await drawParked(orn.getContext('2d'), s, V.takeoff ?? null);
+      await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
       V.orniCanvas = orn; sc.append(orn);
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere

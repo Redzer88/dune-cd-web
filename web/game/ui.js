@@ -862,7 +862,7 @@ function origPanel(cmds0) {
       let m;
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
-      if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis || night, key: 1 };   // dimmed at night (the real panel shows it dim in the purple night)
+      if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
       if (it.raw === 'Wait one hour') return { raw: 'Wait one hour', label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
       return { ...it, key: it.raw === 'Smuggler' ? 3 : 5 };

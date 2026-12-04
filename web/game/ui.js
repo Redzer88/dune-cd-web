@@ -1085,8 +1085,8 @@ const loadImg = src => imgCache[src] ??= new Promise(r => { const im = new Image
 // light yellows there), and its places are the small ICONES 58-62 by area (seg000:5e42; the red one is the palace)
 // the palace in the cockpit is pure red (no green or blue), measured on the recording at 0:14: about 192, 152, 136, 96 and 88
 const COCKPIT_PALACE = { 12: [192, 0, 0], 11: [152, 0, 0], 10: [136, 0, 0], 4: [96, 0, 0], 6: [88, 0, 0], 8: [56, 0, 0] };
-// the emblem's blink: once a second, half on and half off (user, from the real game)
-function blinkLayer(ev) { const t0 = performance.now(), iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); ev.style.visibility = (performance.now() - t0) % 1000 < 500 ? 'visible' : 'hidden'; }, 50); }
+// the emblem's blink: every 2 seconds, half on and half off (user, from the real game)
+function blinkLayer(ev) { const t0 = performance.now(), iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); ev.style.visibility = (performance.now() - t0) % 2000 < 1000 ? 'visible' : 'hidden'; }, 50); }
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
 async function cockpit(S, cu, crow) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;

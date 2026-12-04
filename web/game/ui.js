@@ -512,7 +512,7 @@ async function drawParked(octx, s, takeoff) {
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
   if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
   else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
-  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;   // during take-off the stock has already lost the one leaving (4789 runs before the animation is redrawn from it)
+  const others = takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1;   // ours takes the one leaving out of the stock before the take-off, so the rest are the others (the game decrements after the flight, 4789)
   for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
 }
 // take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (about 0.1 s in the recording); landing (48e5) runs it back from 0x1F

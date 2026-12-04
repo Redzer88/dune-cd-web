@@ -10,8 +10,9 @@ case_spies="$FIND_FORT $FREE const i=free[0], o=0x8aa+27*i, d=forts[0]; st[o+0x1
 case_attack="$FIND_FORT $FREE for (const i of free.slice(0,3)) { const o=0x8aa+27*i, d=forts[1]; st[o+0x19]|=0x30; st[o+0x17]=80; g.setJobCode(o,6); g.depart(i,{k:(d-0x100)/28,o:d}); }"
 case_plants="$FREE let n=0; for (const i of free) { const o=0x8aa+27*i, d=g.w(o+4); if (st[d+8]>=0x20) continue; st[d+10]|=0x20; st[d+0x1b]=200; st[o+0x19]|=2; g.setJobCode(o,8); if (++n===2) break; }"
 case_windtrap="$FREE let n=0; for (const i of free) { const o=0x8aa+27*i, d=g.w(o+4); if (st[d+8]>=0x20 || (st[d+10]&0x20)) continue; g.setJobCode(o,9); if (++n===2) break; }"
+case_kit="$FREE let n=0; for (const i of free) { const o=0x8aa+27*i; st[o+0x19]=0; if (g.searchKit(i)==='trip' && ++n===3) break; } if (!n) throw new Error('no trip');"
 case_merge="$FREE for (const i of free.slice(0,3)) st[0x8aa+27*i+0x1a]=15;"
-for c in ${CASES:-raid spies attack plants windtrap merge}; do
+for c in ${CASES:-raid spies attack plants windtrap merge kit}; do
   v=case_$c; echo "##### case $c"
   SETUP="${!v}" tools/emu_sweep.sh "$PY" "$OUT/$c" "$H" "$SAVE" | tail -40
 done

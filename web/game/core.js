@@ -5,6 +5,7 @@
 export const FIRST = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 export const LAST = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
 export const JOBS = { 0: 'Spice Mining', 1: 'Spice Prospecting', 2: 'Search for Equipment', 4: 'Military Training', 5: 'Espionage', 6: 'Attacks', 8: 'Irrigation & Tree Care', 9: 'Bulb growing' };
+export const KIT = ['harvester', 'ornithopter', 'krys knives', 'laser guns', 'weirding module', 'atomics', 'bulbs'];   // +19 bits 0x80 .. 0x02, sietch stock +14 .. +1A
 export const SKILL = ['On trial', 'Novice', 'Average', 'Efficient', 'Skilled', 'Expert'];   // names from COMMAND1[208..213]; thresholds are a MODEL (ability >> 4)
 export const skillName = a => SKILL[Math.min(5, a >> 4)];
 export const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
@@ -166,7 +167,7 @@ export class Game {
   jobStart(o) { this.setw(o + 0xa, this.time); this.setw(o + 0xc, 0); this.setw(o + 0xe, 0); }
   /** seg000:8357: the troop stands on its sietch. At a Harkonnen-held fort or a place under attack (8387) it joins the troops there:
    * spies uncover a hidden place (at a known one they attack too); alone there it has won (7429); otherwise every free troop there turns to attacking (8403).
-   * Elsewhere attackers and spies become trainers (6ac5). Troop 3 arriving at the first place on its list drops it (8347). NOT PORTED: 841f (equipment search), 5d44 (map refresh). */
+   * Elsewhere attackers and spies become trainers (6ac5). Troop 3 arriving at the first place on its list drops it (8347). An equipment trip goes on in kitTrip (841f). NOT PORTED: 5d44 (map refresh). */
   arrive(i) {
     const st = this.st, o = 0x8aa + 27 * i, d = this.w(o + 4), nib = st[o + 3] & 15;
     if (o === 0x8e0 && this.w(0x11d3) === d) this.routeShift();
@@ -179,6 +180,7 @@ export class Game {
       this.allAttack(d); return;
     }
     if (nib === 5 || nib === 6) this.setJobCode(o, st[o + 3] & 0xfc);
+    else if ((nib & 3) === 3) return this.kitTrip(o);   // 83b6-83ba -> 841f
     this.settle(o);
   }
   /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: 85cc (a full list), the figure on screen. */
@@ -188,13 +190,15 @@ export class Game {
   }
   /** seg000:6acb / 6ad4: a troop takes job cl (the whole +3 byte): flags cleared, whether it can work (6c15), the job clock restarts (6b25),
    * and +12 notes the kind of work it has done (0x2000 spice, 0x4000 army, 0x8000 ecology) for 6d7b. force: 6ad4 (no check for the same job). */
+  /** seg000:6c15: an ecology troop can work with no flags 0x30 on +12, water at its place, a wind-trap there and bulbs (+19 bit 2). */
+  ecologyCheck(o) { const st = this.st, d = this.w(o + 4); return this.canWork(o, !(this.w(o + 0x12) & 0x30) && st[d + 0x1b] >= 1 && !!(st[d + 10] & 0x20) && !!(st[o + 0x19] & 2)); }
   setJobCode(o, cl, force = false) {
     const st = this.st, d = this.w(o + 4);
     if (!force && (st[o + 3] & 15) === cl) return;
     if (cl === 8 && d === 0x7c8 && !st[d + 0x1a]) cl = 10;
     st[o + 3] = cl; st[o + 0x12] &= 0xcf; this.setw(o + 0x10, this.w(o + 0x10) & 0xfeff);
     const n = cl & 15, ok = n === 0 ? this.canMine(o, d) : n === 1 ? this.canWork(o, !(st[d + 10] & 0x41))
-      : n === 8 ? this.canWork(o, !(this.w(o + 0x12) & 0x30) && st[d + 0x1b] >= 1 && !!(st[d + 10] & 0x20) && !!(st[o + 0x19] & 2)) : true;
+      : n === 8 ? this.ecologyCheck(o) : true;
     if (ok) this.setw(o + 0x10, this.w(o + 0x10) | 0x100);
     this.jobStart(o);
     if (st[o + 3] !== 2) this.setw(o + 0x12, this.w(o + 0x12) | (0x2000 << (n >> 2)) & 0xffff);
@@ -335,6 +339,57 @@ export class Game {
   equipment(o, d, k) {
     if (d < 0x100 || d >= 0x100 + 28 * 70) return; const st = this.st, e = st[o + 0x19];
     for (let b = 0; b < 8; b++) if (e & (0x80 >> b)) { const a = d + 0x14 + b; if (k > 0) st[a] = st[a] + 1 & 255; else if (st[a]) st[a]--; }
+  }
+  /** seg000:7f27: the free equipment at sietch d ([46FE..4704]): its stock (+14..+1A: harvesters, ornithopters, krys knives, laser guns, weirding
+   *  modules, atomics, bulbs) less one of each kind every troop housed there (its list from +9, 6906) carries (+19 bits 0x80..0x02), not below 0. */
+  freeKit(d) {
+    const st = this.st, f = [...st.subarray(d + 0x14, d + 0x1b)]; let id = st[d + 9], guard = 0;
+    while (id && guard++ < 70) { const o = 0x8aa + 27 * (id - 1), e = st[o + 0x19]; for (let b = 0; b < 7; b++) if ((e & (0x80 >> b)) && f[b]) f[b]--; id = st[o + 1]; }
+    return f;
+  }
+  /** GO & SEARCH FOR EQUIPMENT (seg000:776d spice, 7734 army, 775c ecology): the first kind the troop's work wants that it does not carry:
+   *  spice a harvester (0) then an ornithopter (1); army krys knives (2), laser guns (3), weirding modules (4), atomics (5); ecology bulbs (6). null: it has all. */
+  kitWanted(o) {
+    const e = this.st[o + 0x19], g = (this.st[o + 3] & 15) >> 2, want = g === 0 ? [0, 1] : g === 1 ? [2, 3, 4, 5] : [6];
+    for (const b of want) if (!(e & (0x80 >> b))) return b; return null;
+  }
+  /** seg000:7f90 + 8018: the place to fetch kind b from: the nearest (the larger of |dx| / 256 and |dy|, under 50; villages (+8 >= 0x21) count
+   *  a quarter as far) known place (+0A bit 0x80 clear), not a fort (+8 < 0x28), not the troop's own, with b free once the troops already walking
+   *  there for b (+3 bits 0x40 and 3, +0E low byte b) are counted out; at Paul's place ([1150]) before phase 0x50 one ornithopter stays. Starts at record 0x138. */
+  kitSource(o, b) {
+    const st = this.st, home = this.w(o + 4), hx = this.w(home + 2), hy = this.w(home + 4); let best = 0xffff, at = null;
+    for (let d = 0x138; this.w(d) !== 0xffff; d += 28) {
+      if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28 || d === home) continue;
+      const dx = Math.abs(((this.w(d + 2) - hx) << 16) >> 16) >> 8, dy = Math.abs(((this.w(d + 4) - hy) << 16) >> 16) & 255; let dist = Math.max(dx, dy);
+      if (dist >= 0x32) continue; if (st[d + 8] >= 0x21) dist >>= 2; if (dist >= best) continue;
+      const f = this.freeKit(d); if (!f[b]) continue;
+      for (let q = 0x8aa; q < 0xfbb; q += 27) if ((st[q + 3] & 0x40) && (st[q + 3] & 3) === 3 && this.w(q + 4) === d && this.w(q + 0xc) !== d && st[q + 0xe] === b && f[b]) f[b]--;
+      if (d === this.w(0x1150) && st[0x2a] < 0x50 && f[1]) f[1]--;
+      if (!f[b]) continue; best = dist; at = d;
+    }
+    return at;
+  }
+  /** GO & SEARCH FOR EQUIPMENT (77d7, 7792-77c8): what the troop's work wants is taken at its own place when free there (an ornithopter at
+   *  Paul's place [1150] only when two are free), else the troop walks to the nearest place that has it (job low bits 3: 6a33; +0C its home,
+   *  +0E the kind | its bit << 8) and back (841f). Returns 'all' (it has everything: message 0x0F), 'took', 'none' (message 0x0E) or 'trip'. */
+  searchKit(i) {
+    const st = this.st, o = 0x8aa + 27 * i, b = this.kitWanted(o); if (b == null) return 'all';
+    const home = this.w(o + 4), f = this.freeKit(home);
+    if (f[b] >= (b === 1 && home === this.w(0x1150) ? 2 : 1)) { st[o + 0x19] |= 0x80 >> b; this.say(`troop ${st[o]} takes ${KIT[b]} at ${this.sietchByPtr(home)?.name}`); return 'took'; }
+    const d = this.kitSource(o, b); if (d == null) return 'none';
+    this.setJobCode(o, (st[o + 3] & 0x0c) | 3); this.setw(o + 0xe, b | (0x80 >> b) << 8); this.setw(o + 0xc, home);
+    this.say(`troop ${st[o]} goes to ${this.sietchByPtr(d)?.name} for ${KIT[b]}`); this.depart(i, { k: (d - 0x100) / 28, o: d }); return 'trip';
+  }
+  /** seg000:841f: a troop on an equipment trip reaches a place. Away from home: it takes the kind it came for if free there (that place's stock
+   *  -1, its bit set) and heads home (+4 = +0C), still walking; at home: its job loses the trip bits and it settles (83bc). */
+  kitTrip(o) {
+    const st = this.st, d = this.w(o + 4);
+    if (d !== this.w(o + 0xc)) {
+      const b = st[o + 0xe]; let ch = st[o + 0xf];
+      if (this.freeKit(d)[b]) { st[d + 0x14 + b] = st[d + 0x14 + b] - 1 & 255; st[o + 0x19] |= ch; ch = 0; this.say(`troop ${st[o]} takes ${KIT[b]} at ${this.sietchByPtr(d)?.name}`); }
+      st[o + 0xf] = ch; st.copyWithin(o + 4, o + 0xc, o + 0xe); return;
+    }
+    st[o + 3] &= 0xfc; this.settle(o);
   }
   /** seg000:6e20: the checks on the first hour of a new day ([46DE]) for a troop mining, training or tending plants at d:
    * a taken fort turns back into a sietch 2 days on ([27] + 1, the people there, 6dbb; meanwhile nothing else is checked); the place's land grows by one ring a day up to 12 (6cfc: not forts or villages, not planted);

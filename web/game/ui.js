@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, skillName, HOURNAME, setRowWidths, setMapBytes } from './core.js';
+import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -174,7 +174,11 @@ function restore() {
   try { const s = JSON.parse(localStorage.getItem('dune.game')); if (!s) return false;
     g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; wire(g);
     if (!g.extra.mv2) { for (let i = 0; i < 26; i++) { const o = 0x8aa + 27 * i, c = g.w(o + 0xc); if ((g.st[o + 3] & 0x40) && c >= 0x100 && (c - 0x100) % 28 === 0 && c < 0x100 + 28 * 70) { g.st[o + 4] = g.st[o + 0xc]; g.st[o + 5] = g.st[o + 0xd]; } } g.extra.mv2 = true; }   // older web saves kept the destination in +0C; the game keeps it in +4
-    if (!g.extra.lists) { g.rebuildLists(); g.extra.lists = true; }   // older web saves moved troops without keeping the sietch troop lists
+    if (!g.extra.lists) { g.rebuildLists(); g.extra.lists = true; }
+    if (g.extra.equip) {   // the old stand-in equipment screen took kit out of a place's stock into extra.equip: put it back where the troop is (the game keeps it in the troop's +19 bits)
+      const IDX = { harvesters: 20, ornithopters: 21, knives: 22, guns: 23, weirding: 24, atomics: 25, bulbs: 26 };
+      for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
+      delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
 }
 
@@ -1252,14 +1256,22 @@ function troopMenu(i) {
     ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
   show(sc, cmds, infoTroop(t));
 }
-function equipment(i) {
-  const t = g.troop(i), s = t.at, eq = (g.extra.equip ??= {})[i] ??= {};
-  const kinds = ['knives', 'guns', 'weirding', 'harvesters', 'bulbs', 'atomics'];
+// seg000:7bb9: a troop leader's remark: [23] = the topic, the line of person 0x0F (96f1: script entry 0x0F x 8 + 4) whose condition holds.
+// 0x0C after its equipment changed (7d81: [3D] what it got, [3E] what it gave back, [3F] 0x40 for an ornithopter taken at Paul's place [1150]),
+// 0x0E nothing found nearby ({8C} = the kind, [1203]), 0x0F it has everything.
+function troopRemark(t, code, was) {
+  const st = g.st, o = t.o;
+  if (code === 0x0c) { const now = st[o + 0x19], ch = now ^ was; st[0x3d] = now & ch; st[0x3e] = was & ch; st[0x3f] = (st[0x3d] & 0x40) && g.w(o + 4) === g.w(0x1150) ? 0x40 : 0; }
+  st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return;
+  V.msg = V.tip = `Troop ${t.id} leader: "${fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', ''])}"`;   // shown under the map while the troop is selected
+}
+function equipment(i) {   // the plain-panel version of MODIFY EQUIPMENT (seg000:7cbb, 7e97, 7eb8): the troop's +19 bits against its place's free kit (7f27)
+  const t = g.troop(i), s = t.at, o = t.o, has = b => !!(g.st[o + 0x19] & (0x80 >> b)), free = g.freeKit(s.o);
   const sc = h('div', { id: 'scene' }, h('div', { style: 'padding:24px;font-size:15px' }, h('h3', {}, `Equipment · troop ${t.id} · ${s.name}`),
-    h('div', {}, 'Troop has: ' + (Object.entries(eq).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
-    h('div', {}, 'Sietch (unused): ' + (Object.entries(s.inv).filter(([, n]) => n).map(([a, n]) => `${n} ${a}`).join(', ') || 'none')),
-    h('p', { class: 'dim' }, 'Ornithopters are not offered here: keep at least one for travelling (user rule). Equipment effects are not modelled yet.')));
-  const cmds = [...kinds.flatMap(a => [[`Take ${a}`, () => { const idx = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 }[a]; if (g.st[s.o + idx] > 0) { g.st[s.o + idx]--; eq[a] = (eq[a] ?? 0) + 1; equipment(i); } }, !s.inv[a]]]), ['Done', () => troopMenu(i)]];
+    h('div', {}, 'Troop has: ' + (KIT.filter((k, b) => has(b)).join(', ') || 'none')),
+    h('div', {}, 'Sietch (unused): ' + (free.map((n, b) => n ? `${n} ${KIT[b]}` : '').filter(Boolean).join(', ') || 'none'))));
+  const cmds = [...KIT.flatMap((k, b) => has(b) ? [[`Give back ${k}`, () => { g.st[o + 0x19] &= ~(0x80 >> b); persist(); equipment(i); }]] : free[b] ? [[`Take ${k}`, () => { g.st[o + 0x19] |= 0x80 >> b; persist(); equipment(i); }]] : []),
+    ['Done', () => { if ((g.st[o + 3] & 15) === 8) g.ecologyCheck(o); persist(); troopMenu(i); }]];
   show(sc, cmds, infoTroop(t));
 }
 
@@ -1346,7 +1358,8 @@ const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214
 let BOXES = [];   // the boxes drawn on the map this time: the emblem's layer leaves them clear, so a box is always in front
 function boxAt(x, X, Y, W, H, fill, edge) { BOXES.push([X, Y, W, H]); x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
-const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, krys: 116, bulbs: 118, atomics: 119 };
+const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
+const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)
 const EQIDX = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 };
 // A troop's figure shows what it is doing (seg000:6770-68ae): each loop is a list of (sprite, dx, dy) frames from the game's own tables (DS:16a2-181f), played one frame a quarter second.
 // Walking (job bit 0x40) uses the walk table: row = job nibble >> 2, column = direction (north, east, south, west by the larger map difference), four frames each.
@@ -1550,9 +1563,10 @@ async function renderMap(sc, flight = false) {
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; x.drawImage(p, 0, 0, p.width, p.height, X0, Y0, w, hh); }
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
-  const eqIcons = async (list, X0, Y0) => { let px = X0; for (const [kind, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); x.drawImage(im, px, Y0); px += im.width + 3; } };
+  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
+  const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02
   const troopTop = async (lines, withEq) => { boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
-    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); const eq = g.extra.equip?.[t.i] ?? {}; await eqIcons(Object.entries(eq).filter(([, n]) => n), 134, 50); } };
+    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
   if (mp.mode === 'troop' && t) {
@@ -1560,20 +1574,34 @@ async function renderMap(sc, flight = false) {
     else await troopTop(wrapText(`My troop is settled in ${t.at.name}. We've been doing ${jobText(t)}.`, 150), false);
     cmds.push([COMMAND1[76], () => { mp.more = true; render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
   } else if (mp.mode === 'occ' && t) {
+    // CHANGE TROOP OCCUPATION (seg000:69b3) picks its menu by the troop's work: a new troop (job 2) the three specialities (DS:215A); a spy only
+    // ATTACK (219A); otherwise by the job's group (693b): spice (216E), army (2182), ecology (21A6), each GO & SEARCH FOR EQUIPMENT first (greyed
+    // before phase 0x10) and the other two specialities; army adds ESPIONAGE (greyed when the nearest fort is 0x1E or more away, [E2] from 331e),
+    // ecology ASSEMBLY WIND-TRAP. SPECIALIZE IN ECOLOGY is greyed until [000A] bit 0x20.
     await troopTop([COMMAND1[85]], false);
-    cmds.push([COMMAND1[116], () => { g.setJob(t.i, 0); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[117], () => { g.setJob(t.i, 4); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[118], () => { g.setJob(t.i, 8); persist(); mp.mode = 'troop'; render(); }], [COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
+    const o = t.o, nib = g.st[o + 3] & 15, grp = nib >> 2, done = () => { persist(); mp.mode = 'troop'; render(); };
+    const job = cl => { g.setJobCode(o, cl); g.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[cl] ?? cl}`); done(); };
+    const spice = [COMMAND1[116], () => job(o === 0x8e0 ? 1 : 0)], army = [COMMAND1[117], () => job(4)], eco = [COMMAND1[118], () => job(8), !(g.st[0xa] & 0x20)];   // 6a71, 6a83, 6a87
+    const search = [COMMAND1[92], () => { const was = g.st[o + 0x19], b = g.kitWanted(o); if (b != null) g.setw(0x1203, 0xe8 + b); const r = g.searchKit(t.i); if (r === 'took') troopRemark(t, 0x0c, was); else if (r !== 'trip') troopRemark(t, r === 'none' ? 0x0e : 0x0f); done(); }, g.phase < 0x10];   // 776d / 7734 / 775c
+    if (nib === 2) cmds.push(spice, army, eco);
+    else if (nib === 5) cmds.push([COMMAND1[95], () => job(6)]);                                                    // 6a2f
+    else if (grp === 0) cmds.push(search, army, eco);
+    else if (grp === 1) { g.place(t.at.o); cmds.push(search, [COMMAND1[94], () => { g.setJobCode(o, 5); g.st[o + 0x10] &= 0xbf; const d = g.w(0xe4); if (d && d !== t.at.o) g.depart(t.i, { k: (d - 0x100) / 28, o: d }); done(); }, g.w(0xe2) >= 0x1e], spice, eco); }   // 6a45: spies set off for the nearest fort ([E4])
+    else cmds.push(search, [COMMAND1[96], () => job(9)], spice, army);                                             // 6a2b: wind-trap (8 | 1)
+    cmds.push([COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'move' && t) {
     await troopTop(wrapText(V.order?.max === 3 ? COMMAND1[84] : COMMAND1[83], 150), false);
     cmds.push([COMMAND1[162], () => { V.order = null; mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'equip' && t) {
-    const s = t.at, eq = (g.extra.equip ??= {})[t.i] ??= {};
-    await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], true);
-    boxAt(x, 48, 75, 216, 55, 'rgb(64,32,18)', 'rgb(180,120,40)'); COMMAND1[110].split('\n').forEach((ln, i) => tallText(x, ln, 54, 80 + i * 12, GOLD)); tallText(x, s.inv && Object.values(s.inv).some(n => n) ? '' : COMMAND1[104], 140, 80, GOLD);
-    await eqIcons(Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQIDX[k]), 140, 80);
-    // click an icon of the sietch to give it to the troop, an icon of the troop to give it back
-    let px = 140; for (const [kind, n] of Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQIDX[k])) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); hs(px + im.width / 2, 80 + im.height / 2, im.width, im.height, `take ${kind}`, () => { if (g.st[s.o + EQIDX[kind]] > 0) { g.st[s.o + EQIDX[kind]]--; eq[kind] = (eq[kind] ?? 0) + 1; persist(); render(); } }); px += im.width + 3; }
-    px = 134; for (const [kind, n] of Object.entries(eq).filter(([, n]) => n)) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(EQSPR[kind] ?? 99); hs(px + im.width / 2, 50 + im.height / 2, im.width, im.height, `give back ${kind}`, () => { if (eq[kind] > 0) { eq[kind]--; g.st[s.o + EQIDX[kind]]++; persist(); render(); } }); px += im.width + 3; }
-    cmds.push([COMMAND1[160], () => { mp.mode = 'troop'; render(); }]);
+    // MODIFY EQUIPMENT (seg000:7cbb): the troop's kit (+19 -> [4705..]) over the free kit of its place (7f27 -> [46FE..], COMMAND1 110 "Sietch:
+    // (unused eqp.)", or "none"); a click on the place's kit gives the troop one if it has none of that kind (7eb8), on the troop's gives it back
+    // (7e97). Only the troop's bits change (7f11): the place's stock counts what its troops carry too. Leaving (7d68): an ecology troop checks
+    // whether it can work (6c15). NOT PORTED: the troop's remark on what it got (7bb9 with [3D] / [3E] / [3F]).
+    const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19];   // [3D] = +19 when the screen opens (7cf7)
+    await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], 'edit');
+    boxAt(x, 48, 75, 216, 55, 'rgb(64,32,18)', 'rgb(180,120,40)'); COMMAND1[110].split('\n').forEach((ln, i) => tallText(x, ln, 54, 80 + i * 12, GOLD)); if (!free.length) tallText(x, COMMAND1[104], 140, 80, GOLD);
+    await eqIcons(free, 140, 80, b => { if (!(g.st[t.o + 0x19] & (0x80 >> b))) { g.st[t.o + 0x19] |= 0x80 >> b; persist(); render(); } });
+    cmds.push([COMMAND1[160], () => { if ((g.st[t.o + 3] & 15) === 8) g.ecologyCheck(t.o); troopRemark(t, 0x0c, mp.kitWas); mp.kitWas = null; persist(); mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'siet' && mp.sk != null) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
     // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
@@ -1647,7 +1675,7 @@ async function renderMap(sc, flight = false) {
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
     const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }
-  sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
+  sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

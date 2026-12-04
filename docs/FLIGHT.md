@@ -68,6 +68,15 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
   fraction kept at [11CC], at most one row a step (the x step cut to match); past row +-0x60 the heading turns 0x80 and x moves half a turn.
 - Checked: every one of the 4,900 sietch-to-sietch routes arrives (web/game/ui.js `flyPath`).
 
+## The footage (4e8e, 4ec6, cb61-cb93, 488a)
+
+- After every step 4e8e takes the MAP bytes 6 and 7 steps ahead, adds them as bytes, halves, `& 15`; 4ec6 then sets the next clip [DC02] from
+  the playing one [DC00]: below 8 MNT1 stays MNT1, MNT2/MNT3 -> MNT4, MNT4 -> MNT1; 8 and above MNT1/MNT4 -> MNT2, MNT2/MNT3 -> MNT3.
+- At a clip's end (cb7c) the next is opened, and hnm_read_header copies [DC00] to [DC02]. MNT1 and MNT2 begin on the same picture, as do MNT3 and
+  MNT4; MNT1/MNT4 end on it and MNT2/MNT3 on the other's, so every switch the rule allows is seamless.
+- Arrival at a sietch / the palace (488a): 4ec6 with height 0 until MNT1 is playing and at frame 0x3C / 0x16, then SIET / PALACE from its first
+  frame, which is that frame's picture (checked: mean difference 1.2 and 0.9 of 255).
+
 ## Still to decode
 
 - The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",

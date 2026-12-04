@@ -38,8 +38,11 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
   palace): our window matches the real one row for row and column for column (correlation 0.9 in every band of rows, offset 0).
 - Scrolling (`ui_click_map_*` 881f-882e, steps at DS:145E-146D): up/down 12 rows, left/right 4098/65536 of a turn; the row is held within
   42 of the equator (b74a). Arrows just outside the window, the panel compass and the arrow keys.
-- Built in web/game/ui.js (`cockpit`, `cockpitTitle`). Known differences: the place icons (real: the palace a red eagle, sietches small dark
-  red marks), the "DESERT <direction>" text.
+- Place icons (5e12-5e2b): a sietch further from Paul than his reach `[1176]` (distance 7c8f: the larger of the column difference at
+  Paul's row, x-word / step DS:4880, and the row difference) is ICONES 63, the arch in palette 224-234 (dark reds and browns); within
+  reach ICONES 58. `[1176]` starts at 1 and grows by 20 (a1aa), so at the start every sietch is brown.
+- Built in web/game/ui.js (`cockpit`, `cockpitTitle`). Known differences: the palace's shape (real: a wider red mark), the
+  "DESERT <direction>" text.
 
 ## Take-off and landing of the parked ornithopter (seg000:47ce, 4821)
 

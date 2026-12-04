@@ -1005,10 +1005,18 @@ const DENS_COL = { palace: { 4: [116, 36, 19], 6: [83, 25, 13], 8: [50, 36, 52],
   archBrown: { 5: [64, 20, 9], 7: [110, 43, 21], 8: [25, 7, 3], 13: [84, 32, 15], 14: [147, 72, 34], 15: [193, 120, 59] }, archPink: { 5: [90, 65, 91], 7: [182, 164, 194], 8: [51, 40, 50], 13: [134, 111, 138], 14: [229, 221, 239], 15: [254, 255, 255] } };
 async function dIcon(x, k, cx, cy, recruited, over = null) {
   if (!ICON_BINS[k]) ICON_BINS[k] = new Uint8Array(await (await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`))).arrayBuffer());
-  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12] }[k], b = ICON_BINS[k];
-  const pal = over && k === 59 ? over : k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
+  const [w, h] = { 58: [8, 5], 59: [13, 13], 60: [7, 5], 61: [10, 10], 62: [12, 12], 63: [8, 5] }[k], b = ICON_BINS[k];
+  const pal = k === 63 ? FAR_SIETCH : over && k === 59 ? over : k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
+// seg000:5e12-5e2b: a sietch further from Paul than his reach [1176] is drawn with ICONES 63 instead of 58 (the same arch in palette entries
+// 224-234: dark reds and browns, the same in ONMAP and ORNYPAN); [1176] starts at 1 (a1aa), so at the start of the game every sietch is brown
+const FAR_SIETCH = Object.fromEntries([[224, [0, 0, 0]], [225, [0, 0, 0]], [226, [68, 0, 0]], [227, [85, 0, 0]], [228, [101, 0, 0]], [229, [117, 32, 4]], [230, [137, 36, 0]], [231, [157, 56, 0]], [232, [178, 68, 0]], [233, [194, 89, 20]], [234, [202, 105, 32]]].map(([k, c]) => [k, c.map(v => Math.round(v * .87))]));
+// 7c8f: the distance from where Paul is (get_map_position) to a place: the larger of the column difference in map pixels at Paul's row
+// (the x-word difference divided by the row's step, DS:4880) and the row difference
+function placeDist(s) { const me = here(), T = MAPTEX?.t; if (!T) return 0; const r = Math.min(98, Math.abs(me.y)), wdt = T.getUint16(r * 8 + 2), step = Math.floor(65536 / (2 * wdt)) + (wdt < 65536 % (2 * wdt) ? 1 : 0);
+  const dx = Math.abs(((g.w(s.o + 2) - g.w(me.o + 2)) << 16) >> 16); return Math.max(Math.floor(dx / step), Math.abs(me.y - s.y)); }
+const sietchIcon = s => s.area < 0x20 ? (placeDist(s) > g.w(0x1176) ? 63 : 58) : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62;
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
 fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2)), Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i))); }).catch(() => {});   // the troops' step sizes (seg000:00e7) and the rows' places in MAP (b58b)
 fetch(fresh('assets/map/MAP.bin')).then(r => r.arrayBuffer()).then(b => setMapBytes(new Uint8Array(b))).catch(() => {});   // the land's heights, for where plants grow (6515)
@@ -1086,7 +1094,7 @@ async function cockpit(S, cu, crow) {
   const icons = [];
   c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
   for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix - 6 || px >= ix + iw + 6 || py < iy - 6 || py >= iy + ih + 6) continue;
-    icons.push({ s, px, py }); await dIcon(c, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k), COCKPIT_PALACE); }
+    icons.push({ s, px, py }); await dIcon(c, sietchIcon(s), Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k), COCKPIT_PALACE); }
   c.restore();
   const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
   return { ck, icons };

@@ -1113,10 +1113,10 @@ async function renderMap(sc, flight = false) {
       const c0 = Math.floor(cxw * n / 65536) - 80;
       for (let wx = 0; wx < iw; wx++) { let col, X = wx; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = wx - a; } else col = (((c0 + wx) % n) + n) % n;
         const id = M2[base + col]; if (!id) continue; gid[wy * iw + X] = id; const c = lut[id], o = (wy * iw + X) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
-    // the gaps between fields, only for fields of discovered places (the undiscovered stay one flat grey): in the real window a lighter-grey field is divided by one-pixel lines in the dark grey, drawn on the
-    // first row and first column of each field (measured on your capture); fields coloured by density get a darker line of their own colour
-    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy > 0 && gid[i - iw] && gid[i - iw] !== id) || (wx > 0 && gid[i - 1] && gid[i - 1] !== id); if (!edge) continue;
-      const o = i * 4, c = lut[id] === GREY75 ? [70, 72, 80] : lut[id].map(v => Math.round(v * .55)); img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; }
+    // the gaps between fields, fitted pixel for pixel on three of your captures: the game paints the last row and the last column of every discovered field (the pixels whose lower or right neighbour is another
+    // field) in the dark grey of the undiscovered land, 0x70 = (55,60,66), whatever the field's own colour; undiscovered fields are that grey already, so they show no lines
+    for (let wy = 0; wy < ih; wy++) for (let wx = 0; wx < iw; wx++) { const i = wy * iw + wx, id = gid[i]; if (!id || lut[id] === GREY70) continue; const edge = (wy + 1 < ih && gid[i + iw] && gid[i + iw] !== id) || (wx + 1 < iw && gid[i + 1] && gid[i + 1] !== id); if (!edge) continue;
+      const o = i * 4; img.data[o] = GREY70[0]; img.data[o + 1] = GREY70[1]; img.data[o + 2] = GREY70[2]; }
     x.fillStyle = '#000'; x.fillRect(ix, iy, iw, ih); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window

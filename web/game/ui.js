@@ -971,7 +971,7 @@ async function dIcon(x, k, cx, cy, recruited) {
   const pal = k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
-let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0;
+let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
@@ -997,19 +997,26 @@ function boxAt(x, X, Y, W, H, fill, edge) { x.fillStyle = edge; x.fillRect(X, Y,
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, krys: 116, bulbs: 118, atomics: 119 };
 const EQIDX = { knives: 22, guns: 23, weirding: 24, harvesters: 20, bulbs: 26, atomics: 25 };
-// A troop's figure shows what it is doing (seg000:6770-68ae, tables at DS:16b6, 179c, 18bf): walking in the direction it travels, otherwise its job's loop; standing when it has nothing to do.
-// Sprites are ONMAP numbers. Walking: row = job nibble >> 2, column = direction (north, east, south, west by the larger map difference), four frames each.
+// A troop's figure shows what it is doing (seg000:6770-68ae): each loop is a list of (sprite, dx, dy) frames from the game's own tables (DS:16a2-181f), played one frame a quarter second.
+// Walking (job bit 0x40) uses the walk table: row = job nibble >> 2, column = direction (north, east, south, west by the larger map difference), four frames each.
 const WALK = [[3, 7, 11, 15], [27, 31, 35, 39], [55, 59, 63, 67], [27, 31, 35, 39]];
-function troopFrames(t, dir) {
-  if (t.moving) return [0, 1, 2, 3].map(k => WALK[(t.nib >> 2) & 3][dir ?? 0] + k);
-  const n = t.nib, mining = g.miners().some(m => m.i === t.i), loop = (a, k = 4) => Array.from({ length: k }, (_, i) => a + i);
-  if (n === 0 || n === 3) { if (!mining) return [79];   // rallied but nothing to mine: stands still
-    const eq = t.flags & 0xc0; return eq === 0x80 ? loop(100) : eq === 0x40 ? [105, 104, 105, 106] : eq ? loop(108) : loop(19); }
-  if (n === 1) return loop(23); if (n === 2 || n === 4) return loop(43, 8); if (n === 5 || n === 7) return [49, 49, 48, 49, 49, 49, 48, 48]; if (n === 6) return [27, 39, 31, 35];
-  if (n === 8) return loop(71, 8); if (n === 9 || n === 10 || n === 11) return loop(75); if (n === 13) return [80, 92];
-  return [79];
+const FIG = {"16a2":[],"16a6":[[26,0,0]],"16aa":[[1,0,0]],"16ae":[[2,0,0]],"16b2":[[79,0,0]],"16d6":[[19,0,0],[20,0,0],[21,0,0],[22,0,0]],"16e3":[[23,0,0],[24,0,0],[25,0,0],[26,0,0]],"16f0":[],"16f4":[[43,0,0],[44,0,0],[45,0,0],[46,0,0],[47,0,0],[48,0,0],[49,0,0],[50,0,0],[51,0,0],[52,0,0],[53,0,0],[54,0,0]],"1719":[[49,0,0],[49,0,0],[48,0,0],[49,0,0],[49,0,0],[49,0,0],[48,0,0],[48,0,0]],"175a":[[71,0,0],[72,0,0],[73,0,0],[74,0,0]],"1767":[[75,0,0],[76,0,0],[77,0,0],[78,0,0]],"17bc":[[100,0,0],[101,0,0],[102,0,0],[103,0,0]],"17c9":[[105,0,0],[104,0,0],[105,0,0],[106,0,0],[105,0,0],[104,0,0],[105,0,0],[106,0,0],[105,0,1],[104,0,1],[105,0,0],[106,0,0],[105,0,0],[104,-1,-1],[105,0,0],[106,0,0],[105,0,0],[104,1,0],[105,0,0],[106,0,-1]],"1806":[[108,0,0],[109,0,0],[110,0,0],[111,0,0]],"1813":[[99,0,0]],"1817":[[104,0,0]],"181b":[[107,0,0]],"181f":[[96,0,0]],"1732":[[27,0,0],[27,0,-1],[27,0,1]],"173c":[[39,0,0],[39,-1,-1],[39,1,1]],"1746":[[31,0,0],[31,-1,-1],[31,1,1]],"1750":[[35,0,0],[35,0,-1],[35,0,1]],"1774":[[80,0,0],[80,0,-1],[80,0,1]],"177e":[[92,0,0],[92,-1,-1],[92,1,1]],"1788":[[84,0,0],[84,-1,-1],[84,1,1]],"1792":[[88,0,0],[88,0,-1],[88,0,1]]};
+const T16B6 = ['16a2', '16a6', '16a2', '16a2', '16aa', '16aa', '16aa', '16aa', '16ae', '16ae', '16ae', '16ae', '16b2', '16b2', '16b2', '16b2'];
+const T179C = ['16d6', '16e3', '16f0', '16d6', '16f4', '1719', '1732', '1719', '175a', '1767', '1767', '1767', '16b2', '1774', '16b2', '16b2'];
+function troopFrames(t, dir) {   // returns [[sprite, dx, dy], ...]
+  const o = 0x8aa + 27 * t.i, st = g.st, job = st[o + 3], f10 = st[o + 0x10], eq = st[o + 0x19] & 0xc0, sie = t.at;
+  if (f10 & 0x10) return [];
+  if (!(f10 & 0x80) && (job & 0x80)) return sie && (st[sie.o + 10] & 0x10) ? FIG['181f'] : [];   // not yet rallied: a still figure at a visited sietch
+  if (job & 0x40) return [0, 1, 2, 3].map(k => [WALK[(job & 15) >> 2 & 3][dir ?? 0] + k, 0, 0]);
+  const n = job & 15;
+  if (job & 0x30) return FIG[n === 0 && eq ? (eq === 0x80 ? '1813' : eq === 0x40 ? '1817' : '181b') : T16B6[n]];
+  if (n === 0 && eq) return FIG[eq === 0x80 ? '17bc' : eq === 0x40 ? '17c9' : '1806'];
+  let key = T179C[n];
+  if (key === '1732' && sie && (st[sie.o + 10] & 2)) return FIG['16aa'];   // fighting at a sietch in battle
+  if (key === '1732' || key === '1774') { const v = ((st[o + 2] - 1) & 7) < 3 ? 0 : ((st[o + 2] - 1) & 7) === 3 ? 1 : ((st[o + 2] - 1) & 7) === 4 ? 2 : 3; key = (parseInt(key, 16) + 10 * v).toString(16); }   // one facing per troop (by its id), with a small jab
+  return FIG[key] ?? [];
 }
-const troopSprite = (t, dir) => { const f = troopFrames(t, dir); return f[Math.floor(Date.now() / 250) % f.length]; };
+const troopSprite = (t, dir) => { const f = troopFrames(t, dir); return f.length ? f[Math.floor(Date.now() / 250) % f.length][0] : 79; };
 const jobText = t => { const days = g.day - t.startDay; return `${JOBS[t.nib] ?? 'job ' + t.nib} ${days < 1 ? COMMAND1[111] : days === 1 ? COMMAND1[113] : 'for ' + days + ' days'}`; };
 async function renderMap(sc, flight = false) {
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }
@@ -1022,9 +1029,9 @@ async function renderMap(sc, flight = false) {
   const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   const anims = [];
-  const animSprite = async (frames, px, py) => { const ims = await Promise.all(frames.map(k => onmap(k))), w = Math.max(...ims.map(i => i.width)), hh = Math.max(...ims.map(i => i.height));
+  const animSprite = async (frames, px, py) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), offs = frames.map(f => [f[1], f[2]]), w = Math.max(...ims.map(i => i.width)) + 2, hh = Math.max(...ims.map(i => i.height)) + 2;
     const bx = Math.max(0, Math.round(px - w / 2) - 1), by = Math.max(0, Math.round(py - hh / 2) - 1), bw = Math.min(320 - bx, w + 2), bh = Math.min(152 - by, hh + 2); if (bw <= 0 || bh <= 0) return;
-    const bg = x.getImageData(bx, by, bw, bh), im = ims[Math.floor(Date.now() / 250) % ims.length]; x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); anims.push({ ims, px, py, bg, bx, by }); };
+    const bg = x.getImageData(bx, by, bw, bh), k0 = Math.floor(Date.now() / 250) % ims.length, im = ims[k0]; x.drawImage(im, Math.round(px - im.width / 2) + offs[k0][0], Math.round(py - im.height / 2) + offs[k0][1]); anims.push({ ims, offs, px, py, bg, bx, by }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
@@ -1049,6 +1056,7 @@ async function renderMap(sc, flight = false) {
     // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
     // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
+    densIcons = [];
     const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih); densGid = gid;
     const GREY70 = [50, 54, 60], GREY75 = [79, 77, 81], RAMP0 = [[21, 10, 4], [45, 32, 13], [58, 40, 16], [74, 53, 21], [87, 62, 25], [103, 76, 32], [117, 90, 37], [131, 104, 42], [147, 118, 48], [163, 137, 56], [179, 154, 63], [198, 173, 72], [211, 193, 79], [224, 210, 86], [235, 228, 95], [244, 239, 101]];
     const PAL50 = [[32, 12, 0], [60, 36, 0], [72, 44, 0], [89, 56, 0], [101, 64, 0], [117, 76, 0], [129, 89, 0], [141, 101, 0], [157, 113, 0], [170, 129, 0], [182, 145, 0], [198, 161, 0], [210, 178, 0], [226, 194, 0], [238, 214, 0], [255, 234, 0]];   // the game's own palette entries 0x50-0x5f
@@ -1083,7 +1091,7 @@ async function renderMap(sc, flight = false) {
     const fr = await onmap(141); x.drawImage(fr, WX, WY);
     const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
     for (const s of S) { if (!s.discovered) continue; const [px, py] = toWin(g.st[s.o + 2] | g.st[s.o + 3] << 8, s.y); if (px < ix || px >= ix + iw || py < iy || py >= iy + ih) continue; x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
-      await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
+      densIcons.push({ s, px, py }); await dIcon(x, s.area < 0x20 ? 58 : s.area < 0x21 ? 59 : s.area < 0x28 ? 60 : s.area < 0x30 ? 61 : 62, Math.round(px), Math.round(py), g.troops.some(t => t.atreides && t.rallied && t.at?.k === s.k));   // seg000:5e42: the icon by area, from the game's own ICONES sheet (58 sietch, 59 palace, 60 village, 61 fort, 62 Harkonnen palace)
       x.restore(); if (mp.mode === 'move') hs(px, py, 8, 8, s.name, () => choose(s)); }
     if (mp.occ) smallText(x, COMMAND1[103].trim(), 89, 113, 'rgb(232,243,253)'); else { smallText(x, COMMAND1[100].trim(), 89, 113, 'rgb(232,243,253)'); smallText(x, '-', 164, 113, 'rgb(232,243,253)'); x.drawImage(await onmap(128), 170, 114); RAMP.forEach((c, k) => { x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(170 + 4 * k, 114, 3, 5); }); smallText(x, '+', 233, 113, 'rgb(232,243,253)'); }
     {   // clicking the label switches the window (seg000:5970); pointing at it lights the label (the bar turns white with the text in the bar's blue; the real box is the text plus 8 columns on the left and 10 on the right: x 81-160 for SPICE DENSITY)
@@ -1168,7 +1176,10 @@ async function renderMap(sc, flight = false) {
       const pos = k => { hlStep.style.left = `${(170 + 4 * k - 1) / 3.2}%`; hlStep.style.top = `${113 / 1.52}%`; hlStep.style.width = `${5 / 3.2}%`; hlStep.style.height = `${7 / 1.52}%`; };
       const zone = h('div', { title: '', style: `position:absolute;z-index:5;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
         onmousemove: ev => { const r = zone.getBoundingClientRect(), wx = Math.floor((ev.clientX - r.left) / r.width * 160), wy = Math.floor((ev.clientY - r.top) / r.height * 89), id = densGid?.[wy * 160 + wx], q = id && !mp.occ ? S.find(t => g.st[t.o + 16] === id && t.discovered && t.prospected) : null;
-          if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; } });
+          if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; },
+        onclick: ev => { ev.stopPropagation(); const r = zone.getBoundingClientRect(), gx = 80 + (ev.clientX - r.left) / r.width * 160, gy = 22 + (ev.clientY - r.top) / r.height * 89;   // a sietch or palace picked in the window: the Dune Map goes there and the window closes
+          let best = null, bd = 49; for (const d of densIcons) { const e = (d.px - gx) ** 2 + (d.py - gy) ** 2; if (e < bd) { bd = e; best = d.s; } }
+          if (best) { mp.sx = 20 + (best.x - B.x0) * MAPX - 160; mp.sy = 16 + (best.y - B.y0) * MAPY - 76; V.overlay = false; mp.dens = null; render(); } } });
       hot.append(zone, hlStep);
       hot.append(h('div', { title: 'Close', style: `position:absolute;z-index:8;left:${75 / 3.2}%;top:${15 / 1.52}%;width:${11 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('hand')}`, onclick: ev => { ev.stopPropagation(); V.overlay = false; mp.dens = null; render(); } }));   // the X at the window's top left closes it   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
@@ -1178,7 +1189,7 @@ async function renderMap(sc, flight = false) {
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
-    const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const im = a.ims[k % a.ims.length]; x.drawImage(im, Math.round(a.px - im.width / 2), Math.round(a.py - im.height / 2)); } }, 250); }
+    const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

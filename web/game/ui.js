@@ -1058,9 +1058,10 @@ async function renderMap(sc, flight = false) {
         const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
       for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [46, 45, 52]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
     if (!mp.dens) mp.dens = { u: B.x0 + (mp.sx + 160 - 20) / MAPX, row: B.y0 + (mp.sy + 76 - 16) / MAPY };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
-    const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-42, Math.min(42, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
+    const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-44, Math.min(44, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
-    // near a pole the real window's edge is narrower than the row table says: the arc of your capture (half widths below, index = rows from the pole = 98 - |row|) is followed there; further out the table is used
+    // near a pole the real window's edge is narrower than the row table says. The same arc (half widths below, index = rows from the pole = 98 - |row|) fits both of your captures, the north pole's and the south pole's
+    // (the window then shows rows down to 88 each way); further out the table is used
     const POLE_HALF = [0, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 29, 36, 42, 47, 51, 55, 58, 61, 64, 67, 69, 72, 75, 77, 79, 80];
     const rowN = r => { const d = 98 - Math.min(98, Math.abs(r)); return d < POLE_HALF.length ? Math.min(2 * tabW(r), 2 * POLE_HALF[d]) : 2 * tabW(r); };
     for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, rowN(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
@@ -1164,8 +1165,8 @@ async function renderMap(sc, flight = false) {
         onmousemove: ev => { const r = zone.getBoundingClientRect(), wx = Math.floor((ev.clientX - r.left) / r.width * 160), wy = Math.floor((ev.clientY - r.top) / r.height * 89), id = densGid?.[wy * 160 + wx], q = id && !mp.occ ? S.find(t => g.st[t.o + 16] === id && t.discovered && t.prospected) : null;
           if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; } });
       hot.append(zone, hlStep);   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
-      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-42, Math.min(42, mp.dens.row + dy)); render(); } }));   // moves only the density window
-      strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -42) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 42) strip('down', 75, 123, 170, 16, 0, 20); }
+      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
+      strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -44) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 44) strip('down', 75, 123, 170, 16, 0, 20); }
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;

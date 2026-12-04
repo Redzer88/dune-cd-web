@@ -1045,14 +1045,15 @@ async function renderMap(sc, flight = false) {
     // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
     const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih); densGid = gid;
-    const GREY70 = [55, 60, 66], GREY75 = [87, 85, 89], RAMP = [[23, 11, 3], [50, 35, 14], [63, 44, 18], [81, 58, 23], [95, 68, 28], [113, 83, 35], [128, 99, 41], [143, 114, 46], [160, 128, 53], [177, 149, 61], [194, 168, 69], [213, 188, 78], [224, 208, 86], [241, 215, 90], [241, 235, 99], [251, 246, 106]];   // the 16 density colours: the window's own fills (most common colour per step over ten captures) and the legend bars' centres
+    const GREY70 = [50, 54, 60], GREY75 = [79, 77, 81], RAMP = [[21, 10, 4], [45, 32, 13], [58, 40, 16], [74, 53, 21], [87, 62, 25], [103, 76, 32], [117, 90, 37], [131, 104, 42], [147, 118, 48], [163, 137, 56], [179, 154, 63], [198, 173, 72], [211, 193, 79], [224, 210, 86], [235, 228, 95], [244, 239, 101]];
+    // the colours are the lit scanlines of each screen pixel in your captures (the mean of the brighter 60% of the pixel's rows, the way the screen looks to the eye), per step over ten captures
     const lut = Array.from({ length: 256 }, () => GREY70);
     if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
     else {   // the troop occupation view (seg000:583f, callback 5728): per field the troops there by what they do - spice (jobs 0,1,3), army (4-7), ecology (8 up); the game colours by which kinds are present and which has more
-      const cnt = new Map(), CL = [[229, 191, 80], [211, 78, 42], [60, 230, 60]];   // spice gold and army red-orange as in your capture; ecology is the bright green
+      const cnt = new Map(), CL = [[212, 168, 70], [196, 70, 38], [60, 215, 60]];   // spice gold and army red-orange as in your capture; ecology is the bright green
       for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
         const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
-      for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [52, 50, 60]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
+      for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [46, 45, 52]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
     if (!mp.dens) mp.dens = { u: B.x0 + (mp.sx + 160 - 20) / MAPX, row: B.y0 + (mp.sy + 76 - 16) / MAPY };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
     const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-42, Math.min(42, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);

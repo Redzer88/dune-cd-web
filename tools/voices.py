@@ -52,20 +52,29 @@ def main(raw, out):
             lip[name] = {'l': shapes or [], 'p': pauses(pcm, rate), 'q': pauses(pcm, rate, quiet=7.0, minsteps=4)}   # p = clear silences, q = looser ones (used only when p has too few)   # every voice is listed; the ones without lip data have an empty list
             n += 1
     # the sound effects (audio_start_voc al=n plays the resource SNn, resources 0xE4-0xED: SN1-4, SN6, SNA are HSQ, SN5, SN7-9 plain VOC files; both hold a
-    # Creative Voice File): SFX<n>.wav (n = 1-9, 10 for SNA). Used so far: 2 the page turn (seg000:b02f), 6 the ornithopter's take-off (47f4),
-    # 7 its landing (4902), 8 the flight (4924)
-    base = os.path.dirname(raw.rstrip('/'))
+    # Creative Voice File): SFX<n>.wav (n = 1-9, 10 for SNA) is all the sound blocks joined; sfx.json keeps each file's script, because the game plays it
+    # as written: SN6 (take-off) = a loop of 0.3 s of silence, a loop of the whirl, then the ending; the sound driver's function 5
+    # (call_pcm_audio_vtable_func_5, seg000:ac30) breaks the loop being played at the end of its current pass. Blocks are SFX<n>_<i>.wav.
+    # Used so far: 2 the page turn (b02f), 6 the ornithopter's take-off (47f4), 7 its landing (4902), 8 the flight (4924)
+    base = os.path.dirname(raw.rstrip('/')); script = {}
     for k, nm in enumerate(['SN1', 'SN2', 'SN3', 'SN4', 'SN5', 'SN6', 'SN7', 'SN8', 'SN9', 'SNA'], 1):
         sp = next((c for c in (os.path.join(base, 'unpacked', nm + '.unp'), os.path.join(raw, nm + '.VOC'), os.path.join(base, 'raw', nm + '.VOC')) if os.path.exists(c)), None)
         if not sp: continue
         b = open(sp, 'rb').read()
         if b[:19] != b'Creative Voice File': continue
-        q = struct.unpack_from('<H', b, 20)[0]; pcm = b''; rate = 11000
+        q = struct.unpack_from('<H', b, 20)[0]; pcm = b''; items = []; stack = [items]; i = 0
         while q < len(b) and b[q] != 0:
             t = b[q]; ln = b[q + 1] | b[q + 2] << 8 | b[q + 3] << 16; body = b[q + 4:q + 4 + ln]
-            if t == 1: rate = round(1e6 / (256 - body[0])); pcm += body[2:]
+            if t == 1:
+                rate = round(1e6 / (256 - body[0])); pcm += body[2:]; f = 'SFX%d_%d' % (k, i); i += 1
+                open(os.path.join(vd, f + '.wav'), 'wb').write(wav(body[2:], rate)); stack[-1].append({'k': 'data', 'f': f})
+            elif t == 3: stack[-1].append({'k': 'sil', 's': struct.unpack_from('<H', body)[0] + 1, 'r': round(1e6 / (256 - body[2]))})
+            elif t == 6: rep = {'k': 'rep', 'n': struct.unpack_from('<H', body)[0] + 1, 'body': []}; stack[-1].append(rep); stack.append(rep['body'])
+            elif t == 7 and len(stack) > 1: stack.pop()
             q += 4 + ln
         if pcm: open(os.path.join(vd, 'SFX%d.wav' % k), 'wb').write(wav(pcm, rate))
+        script[k] = items
+    json.dump(script, open(os.path.join(vd, 'sfx.json'), 'w'), separators=(',', ':'))
     json.dump(lip, open(os.path.join(vd, 'lip.json'), 'w'), separators=(',', ':'))
     print(f'voices: {n} files, {sum(1 for v in lip.values() if v["l"])} with lip data -> {vd}')
 

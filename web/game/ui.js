@@ -523,12 +523,12 @@ async function drawParked(octx, s, takeoff, parked = null) {
   const others = parked ?? (takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1);   // ours takes the one leaving out of the stock before the take-off, so the rest are the others (the game decrements after the flight, 4789)
   for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
 }
-// take-off (seg000:47ce): the counter steps 1 -> 0x21, one step each 0x14 ticks (200 Hz: 0.1 s); landing (48e5) runs it back from 0x1F. All the frames
+// take-off (seg000:47ce): the counter steps 0 -> 0x20 (the loop at 47fb draws, waits 0x14 ticks = 0.1 s at 200 Hz, then adds 1 until 0x21), the sound (audio_start_voc at 47f6) starting just before the first; landing (48e5) runs it back from 0x1F. All the frames
 // are built (and colour-converted) before the first is shown, then played on one steady clock, so a slow frame cannot stall the others
 const TKCACHE = new Map();
 function prepTakeOff(s, others, landing = false) {
   const key = [s.area >= 0x20, others, skyPhase(), landing].join();
-  if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x1f }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i + 1);
+  if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x20 }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i);   // 47ef: the counter starts at 0 and each step is drawn at the counter's value before it moves on, so the take-off shows 0..0x20 (the first, the parked ornithopter, for 100 ms after the sound starts) and the landing 0x1F..0 (4902)
     for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
   return TKCACHE.get(key);
 }
@@ -536,11 +536,26 @@ function prepTakeOff(s, others, landing = false) {
 // click, but a context unlocked by the first click or key plays from anywhere. Buffers are loaded on first use and kept.
 let actx = null; const sfxBufs = new Map();
 function audioUnlock() { try { actx ??= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
-for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { audioUnlock(); for (const n of ['SFX6', 'PZ2BCI']) sfxBuffer(n); }, { capture: true });
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { audioUnlock(); for (const n of ['SFX6_0', 'SFX6_1', 'PZ2BCI']) sfxBuffer(n); }, { capture: true });
 function sfxBuffer(name) { if (!sfxBufs.has(name)) sfxBufs.set(name, (async () => { audioUnlock(); if (!actx) return null; const ab = await (await fetch(fresh(`assets/voice/${name}.wav`))).arrayBuffer(); return await new Promise((ok, no) => actx.decodeAudioData(ab, ok, no)); })().catch(() => null)); return sfxBufs.get(name); }
 async function playFile(name) { try { audioUnlock(); const buf = await sfxBuffer(name); if (!buf || !actx) return; const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); stopVoiceFile(); curSrc = src; src.start(); await new Promise(r => { src.onended = r; setTimeout(r, buf.duration * 1000 + 200); }); } catch {} }   // resolves when it has finished
 let curSrc = null; function stopVoiceFile() { try { curSrc?.stop(); } catch {} curSrc = null; }   // seg000:ab45 stops the voice playing before it starts the next
-const playSfx = n => playFile(`SFX${n}`);   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
+// The game plays a sound as its file is written (see tools/voices.py): a script of silences, blocks and loops; the sound driver's function 5
+// (call_pcm_audio_vtable_func_5, ac30) ends the loop being played at the end of its current pass. breaks = the times (s after the sound starts) of
+// those calls: the take-off (47ce) calls it at counter 0x0D (13 steps = 1.3 s: the wings are fully out) and at 0x1A (2.6 s); the landing (48e5) at 0x0D
+// (counter runs down from 0x1F: 1.8 s). For SN6: 0.3 s silences until the first call, so the whirl starts at 1.5 s; one pass of it, then the ending.
+const sfxScripts = fetch(fresh('assets/voice/sfx.json')).then(r => r.json()).catch(() => ({}));
+async function playScript(n, breaks = []) {
+  try { audioUnlock(); const sc = (await sfxScripts)[n]; if (!sc || !actx) return playFile(`SFX${n}`);
+    const fs = []; (function walk(l) { for (const it of l) { if (it.f) fs.push(it.f); if (it.body) walk(it.body); } })(sc);
+    const bufs = {}; for (const f of fs) bufs[f] = await sfxBuffer(f);
+    const t0 = actx.currentTime + 0.02, gain = mixVol(0), br = breaks.slice(); let T = 0;
+    const play = (f, at) => { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[f]; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + at); };
+    const dur = it => it.k === 'sil' ? it.s / it.r : bufs[it.f]?.duration ?? 0;
+    for (const it of sc) { if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
+  } catch {}
+}
+const playSfx = (n, breaks) => playScript(n, breaks ?? (n === 6 ? [1.3, 2.6] : n === 7 ? [1.8] : []));   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
   frames ??= await prepTakeOff(s, g.sietch(s.k).inv.ornithopters, landing); playSfx(landing ? 7 : 6);
   const t0 = performance.now();

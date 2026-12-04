@@ -1045,7 +1045,10 @@ async function renderMap(sc, flight = false) {
     // centred on the map view's centre (xword [197c], row [197e], clamped to +-43); a row shorter than 160 is centred; the colour of each field comes from seg000:57e5:
     // not prospected 0x75 (lighter grey), prospected 0x50 + density/16 (the legend ramp), fields of undiscovered places 0x70 (dark grey)
     const WX = 75, WY = 15, ix = 80, iy = 22, iw = 160, ih = 89, img = x.createImageData(iw, ih), M2 = await map2Tex(), gid = new Uint8Array(iw * ih); densGid = gid;
-    const GREY70 = [50, 54, 60], GREY75 = [79, 77, 81], RAMP = [[21, 10, 4], [45, 32, 13], [58, 40, 16], [74, 53, 21], [87, 62, 25], [103, 76, 32], [117, 90, 37], [131, 104, 42], [147, 118, 48], [163, 137, 56], [179, 154, 63], [198, 173, 72], [211, 193, 79], [224, 210, 86], [235, 228, 95], [244, 239, 101]];
+    const GREY70 = [50, 54, 60], GREY75 = [79, 77, 81], RAMP0 = [[21, 10, 4], [45, 32, 13], [58, 40, 16], [74, 53, 21], [87, 62, 25], [103, 76, 32], [117, 90, 37], [131, 104, 42], [147, 118, 48], [163, 137, 56], [179, 154, 63], [198, 173, 72], [211, 193, 79], [224, 210, 86], [235, 228, 95], [244, 239, 101]];
+    const PAL50 = [[32, 12, 0], [60, 36, 0], [72, 44, 0], [89, 56, 0], [101, 64, 0], [117, 76, 0], [129, 89, 0], [141, 101, 0], [157, 113, 0], [170, 129, 0], [182, 145, 0], [198, 161, 0], [210, 178, 0], [226, 194, 0], [238, 214, 0], [255, 234, 0]];   // the game's own palette entries 0x50-0x5f
+    // the shader lifts the blue and washes the yellows; on a real screen the eye sees them richer, so each step keeps its measured brightness but moves halfway to the game's own hue (green) and loses about half the blue lift
+    const RAMP = RAMP0.map((c, k) => [c[0], Math.round((c[1] + PAL50[k][1] * c[0] / Math.max(1, PAL50[k][0])) / 2), Math.round(c[2] * .5)]);
     // the colours are the lit scanlines of each screen pixel in your captures (the mean of the brighter 60% of the pixel's rows, the way the screen looks to the eye), per step over ten captures
     const lut = Array.from({ length: 256 }, () => GREY70);
     if (!mp.occ) { for (const s of S) if (s.discovered) lut[g.st[s.o + 16]] = s.prospected ? RAMP[Math.min(15, s.density >> 4)] : GREY75; }
@@ -1158,7 +1161,10 @@ async function renderMap(sc, flight = false) {
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-42, Math.min(42, mp.dens.row + dy)); render(); } }));   // moves only the density window
       strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -42) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 42) strip('down', 75, 123, 170, 16, 0, 20); }
     }
-  sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
+  // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
+  const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
+  sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 50%,rgba(0,0,0,.18) 50%,rgba(0,0,0,.18) 100%);background-size:100% calc(100% / 89)` }));
+  sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

@@ -51,12 +51,13 @@ let CD_ORDER = CD_STD.slice();
 function cdList() { CD_ORDER = CD_STD.slice(); if (V.mix?.shuffle) for (let k = 0; k < 18; k++) { const i = Math.floor(Math.random() * 9), j = Math.floor(Math.random() * 9); [CD_ORDER[i], CD_ORDER[j]] = [CD_ORDER[j], CD_ORDER[i]]; } cdIdx = 0; }
 let musicAudio = null, musicName = null, musicOverride = null, cdIdx = 0;
 /** "Game relative" music: seg000:aa96 turns the game state into a screen number 0-13 and the table at DS:375C maps it to a tune (low 6 bits; resource numbers 1 SEKENCE, 2 WATER, 3 WORMSUIT,
- *  4 WORMINTR, 5 WARSONG, 6 MORNING, 7 SIETCHM, 8 BAGDAD, 9 ARRAKIS). Decoded: book/special screens (c6, 4774) -> WATER; a flight ([ea] > 0) -> WORMINTR; outdoors -> WORMINTR (WARSONG while a battle
- *  runs, [11c9] & 3; the previewer has no battles); inside a place by its area (the high byte of the room word, [5]): area < 7 SIETCHM, 7-0x1F BAGDAD (but MORNING from story phase 0x48 when [6] bit 0 is clear),
+ *  4 WORMINTR, 5 WARSONG, 6 MORNING, 7 SIETCHM, 8 BAGDAD, 9 ARRAKIS). Decoded: book/special screens (c6, 4774) -> WATER; [ea] > 0 -> WORMINTR; outdoors and the cockpit (screen 5) -> WORMINTR;
+ *  an ornithopter flight (screen 6: [11C9] & 3 = 1, from the destination pick, 4703 -> 4709 -> 4715, until the landing scene, 2e20) -> WARSONG; inside a place by its area (the high byte of the room word, [5]): area < 7 SIETCHM, 7-0x1F BAGDAD (but MORNING from story phase 0x48 when [6] bit 0 is clear),
  *  0x20 (the palace) ARRAKIS (MORNING in room 3), above 0x20 (villages, fortresses) WORMSUIT. null = nothing decided here (the music goes on). */
 function tuneFor() {
   if (musicOverride) return musicOverride;
   if (V.kind === 'book' || V.kind === 'globe' || V.kind === 'map') return 'WATER';
+  if (V.orniFlight) return 'WARSONG';
   if (V.kind === 'flight' || V.kind === 'flying') return 'WORMINTR';
   if (V.kind === 'outside') return 'WORMINTR';
   if (V.kind === 'cave') {
@@ -502,7 +503,7 @@ function flyTo(s, desert = null) {
   g.say(desert ? `flew out into the desert` : `${V.mode === 'worm' ? 'rode a worm' : 'flew'} to ${s.name} (${hrs} hours)`);
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked); this
   // happens on every ornithopter flight, whether the head is up or already down
-  if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
+  if ((origUI || desert) && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; V.orniFlight = true; render();
     const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
     const fly = async () => { const f = await frames; const took = move(); takeOff(from, () => { if (desert) startDirectional(from, desert, null, took); else startFlight(from, s, null, took); V.orniTot = orniTotal(); }, false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
@@ -661,7 +662,7 @@ function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval
   if (kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
 function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
-  if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
+  V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
 // The footage, drawn as the game draws it: the clips hold palette indices and take their colours from the sky palette of the hour (seg000:380c sets

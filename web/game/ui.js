@@ -153,7 +153,7 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 async function start(name) {
   V.saveName = name;
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); wire(g); V.conv = null; T.tidyVendors(g);
@@ -1171,7 +1171,7 @@ async function mapFrame(x) { let [x0, y0, x1, y1] = [4, 4, 316, 148]; for (const
 function freeOrni(s) { let n = g.st[s.o + 0x15], id = g.st[s.o + 9], guard = 0; while (id && guard++ < 70) { const o = 0x8aa + 27 * (id - 1); if (g.st[o + 0x19] & 0x40) n = Math.max(0, n - 1); id = g.st[o + 1]; } return n; }
 // seg000:878c (the Dune Map's TAKE AN ORNITHOPTER) and 5fb0 (GO THERE FLYING AN ORNI): greyed out in the open desert ([8] = 0xFF); at a palace, village or
 // fort ([8] >= 0x20) only in rooms 1-2 (outside and the first room); at a sietch in any room; and only with a free ornithopter ([46FF] > 0)
-function canFlyFromMap() { const f = V.mapFrom, s = here(); if (!f || f.desert || f.kind === 'flight') return false; if (s.area >= 0x20 && (f.room ?? 1) >= 3) return false; return freeOrni(s) > 0; }
+function canFlyFromMap() { const f = V.mapFrom ?? { kind: 'outside', desert: !!V.desert, room: 1 }, s = here(); if (f.desert || f.kind === 'flight') return false; if (s.area >= 0x20 && (f.room ?? 1) >= 3) return false; return freeOrni(s) > 0; }
 function blinkLayer(ev) { const set = () => { ev.style.visibility = performance.now() % 3000 < 1500 ? 'visible' : 'hidden'; }; set(); const iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); set(); }, 50); }   // one clock for all: the map is redrawn often, and a fresh start each time kept it lit
 const PERS_LOW = Object.fromEntries(PANELDATA.pers.slice(0, 16).map((c, i) => [i, c.map(v => Math.round(v * .87))]));
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
@@ -1359,7 +1359,7 @@ async function renderMap(sc, flight = false) {
     boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
     if (flight && V.mode === 'worm') cmds.push([COMMAND1[89], () => flyTo(s)]);   // (the cockpit has only Cancel: a place picked in its window takes off at once)
-    else if (!flight && s.k !== here().k) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
+    else if (!flight && s.k !== here().k && !(here().area >= 0x20 && (V.mapFrom?.room ?? 1) >= 3) && !(V.mapFrom?.desert)) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // 5fb0: not offered from room 3 on at a palace, village or fort, nor in the desert (5ff9 offers another line there); greyed without a free ornithopter   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);

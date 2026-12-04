@@ -48,3 +48,8 @@ Calls `1cda`, `1d66`, `1e43`, `rand`, then `c02e` + `bf26` (the results figures:
 3. `739e` attacks and `71ef` training (army strength, battles: sietch `+0a` bit 2, the back-and-forth figure).
 4. `7693` / `7711` / `767d` ecology (map flags 0x10, vegetation).
 5. `1c46` daily update and `1d9f` world events (Harkonnen moves, the Emperor).
+
+## Status in the web game (keep this list current)
+Ported from the code: the results figures (`c02e`, `bf26`), the figure loops (`6770`-`68ae`), the density window (`5406`-`5575`, `57e5`, `b714`, `b7d2`).
+Stand-ins that are NOT the game's code yet (web/game/core.js, marked MODEL): mining output and density depletion, prospecting, ecology / vegetation, travel time, troop movement along a straight line.
+Not done at all: `8308` movement, `6fe5` mining, `70cc` prospecting, `71ef` training, `72b0` espionage, `739e` attacks, `7693` / `7711` / `767d` ecology, `6d19` troop break-up, `6d7b` after-job step, `1c46` daily update (its `1cda`, `1d66`, `1e43`), `1d9f` world events, the hour handlers `1dd4` / `1dd7` / `1dda` / `1dfe`, `633b` vegetation drawing, `6314` player marker, `62f2` followed-troop marker.

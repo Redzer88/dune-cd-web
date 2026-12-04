@@ -1163,7 +1163,7 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 50%,rgba(0,0,0,.18) 50%,rgba(0,0,0,.18) 100%);background-size:100% calc(100% / 89)` }));
+  sc.append(cv); if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
   sc.append(hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

@@ -1053,7 +1053,8 @@ async function renderMap(sc, flight = false) {
       for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || g.st[o] === 0) continue; const nib = b & 15; if (nib === 2) continue;
         const ptr = (b & 3) === 3 ? g.st[o + 12] | g.st[o + 13] << 8 : g.st[o + 4] | g.st[o + 5] << 8, q = g.sietchByPtr(ptr); if (!q) continue; const a = cnt.get(q.k) ?? [0, 0, 0]; a[nib >> 2 === 0 ? 0 : nib >> 2 === 1 ? 1 : 2]++; cnt.set(q.k, a); }
       for (const s of S) if (s.discovered) { const a = cnt.get(s.k), id = g.st[s.o + 16]; if (!a) { lut[id] = [52, 50, 60]; continue; } const t = a[0] + a[1] + a[2]; lut[id] = [0, 1, 2].map(k => Math.round((a[0] * CL[0][k] + a[1] * CL[1][k] + a[2] * CL[2][k]) / t)); } }
-    const cu = B.x0 + (mp.sx + 160 - 20) / MAPX, crow = Math.max(-42, Math.min(42, Math.round(B.y0 + (mp.sy + 76 - 16) / MAPY))), cxw = Math.round(cu * 256) & 0xffff;
+    if (!mp.dens) mp.dens = { u: B.x0 + (mp.sx + 160 - 20) / MAPX, row: B.y0 + (mp.sy + 76 - 16) / MAPY };   // the window's own centre (the arrows move this, not the Dune Map); it starts on the map's view
+    const cu = ((mp.dens.u % 256) + 256) % 256, crow = Math.max(-42, Math.min(42, Math.round(mp.dens.row))), cxw = Math.round(cu * 256) & 0xffff;
     const tabW = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(r)) * 8);
     for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const w = tabW(r), n = 2 * w, base = 25340 + (r >= 0 ? tabO(r) : -tabO(r));
       const c0 = Math.floor(cxw * n / 65536) - 80;
@@ -1130,7 +1131,7 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => go('outside')]);
-    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.intro = false; render(); }], [COMMAND1[166], () => { V.mp = null; go('flight'); }],
+    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], [COMMAND1[97], () => { mp.mode = 'contact'; mp.intro = false; render(); }], [COMMAND1[99], () => { V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }], [COMMAND1[166], () => { V.mp = null; go('flight'); }],
       [COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]);
   }
   { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
@@ -1147,8 +1148,8 @@ async function renderMap(sc, flight = false) {
     if (mp.sy > 0) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -48);
     if (mp.sy < WORLD.h - 152) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 48);
     } else {   // with the density window up the arrows sit just outside its frame and reach 16 pixels out (and not at the Dune Map's own border)
-      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } }));
-      if (mp.sx > 0) strip('left', 59, 15, 16, 108, -64, 0); if (mp.sx < WORLD.w - 320) strip('right', 245, 15, 16, 108, 64, 0); if (mp.sy > 0) strip('up', 75, 0, 170, 15, 0, -48); if (mp.sy < WORLD.h - 152) strip('down', 75, 123, 170, 16, 0, 48); }
+      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-42, Math.min(42, mp.dens.row + dy)); render(); } }));   // moves only the density window
+      strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -42) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 42) strip('down', 75, 123, 170, 16, 0, 20); }
     }
   sc.append(cv, hot); info = t && mp.mode !== 'idle' ? infoTroop(t) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);

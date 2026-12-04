@@ -1136,7 +1136,9 @@ async function renderMap(sc, flight = false) {
   { const st = (dx, dy) => () => { mp.sx += dx; mp.sy += dy; render(); };   // the compass scrolls the map
     if (mp.sy > 0) cmds.push(['Forward', st(0, -48)]); if (mp.sx < WORLD.w - 320) cmds.push(['Right', st(64, 0)]); if (mp.sy < WORLD.h - 152) cmds.push(['Back', st(0, 48)]); if (mp.sx > 0) cmds.push(['Left', st(-64, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
-    hot.style.cursor = gameCursor('hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor('hand'); });
+    const dens = V.overlay && !flight && mp.mode !== 'move';   // with the density window up the map underneath is inert: the plain arrow cursor there, the hand only on the window's label
+    hot.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); });
+    if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mp.sx += dx; mp.sy += dy; render(); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
     if (mp.sx > 0) mk('left', 'left:0;top:0;width:2.6%;height:100%', -64, 0);

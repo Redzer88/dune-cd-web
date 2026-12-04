@@ -500,7 +500,7 @@ function flyTo(s) {
   // as in the real game the head-and-shoulders figure drops (seg000:47db), then the parked ornithopter takes off (47ce: the others stay parked); this
   // happens on every ornithopter flight, whether the head is up or already down
   if (origUI && orni) { V.kind = 'outside'; V.k = from.k; V.view = 0; V.desert = false; V.msg = ''; render();
-    const frames = prepTakeOff(from, Math.max(0, g.st[from.o + 21] - 1));   // built while the head drops
+    const frames = prepTakeOff(from, Math.max(0, freeOrni(from) - 1));   // built while the head drops
     const fly = async () => { const f = await frames; move(); takeOff(from, () => { gotoSietch(s.k, hrs); render(); }, false, f); };
     if ((V.bust ?? 10) > 0) animateBust(0, fly); else fly(); }
   else { if (orni) playSfx(6); move(); gotoSietch(s.k, hrs); render(); }
@@ -519,9 +519,12 @@ async function drawParked(octx, s, takeoff, parked = null) {
   octx.clearRect(0, 0, 320, 152);
   let [x, y] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39];
   if (takeoff != null) { const n = Math.max(0, takeoff - 14); await drawOrni(octx, x - 5 * n, y - ((n * n) >> 1), takeoff); }
-  else if (s.inv.ornithopters > 0) await drawOrni(octx, x, y, 0);
-  const others = parked ?? (takeoff != null ? s.inv.ornithopters : s.inv.ornithopters - 1);   // ours takes the one leaving out of the stock before the take-off, so the rest are the others (the game decrements after the flight, 4789)
-  for (let k = 0; k < Math.min(others, 3); k++) { x += 70; y += 10; await drawOrni(octx, x, y, 0); }
+  // the game draws [46FF] of them (3a24, 4863): the place's FREE ornithopters (7f27: its stock less those its troops use), not its stock, and draws
+  // every one of them (no limit: further ones go off the picture)
+  const free = freeOrni(s);
+  if (takeoff == null && free > 0) await drawOrni(octx, x, y, 0);
+  const others = parked ?? (takeoff != null ? free : free - 1);   // ours takes the one leaving out of the stock before the take-off, so the rest are the others
+  for (let k = 0; k < others; k++) { x += 70; y += 10; if (x - 81 >= 320) break; await drawOrni(octx, x, y, 0); }
 }
 // take-off (seg000:47ce): the counter steps 0 -> 0x20 (the loop at 47fb draws, waits 0x14 ticks = 0.1 s at 200 Hz, then adds 1 until 0x21), the sound (audio_start_voc at 47f6) starting just before the first; landing (48e5) runs it back from 0x1F. All the frames
 // are built (and colour-converted) before the first is shown, then played on one steady clock, so a slow frame cannot stall the others
@@ -557,7 +560,7 @@ async function playScript(n, breaks = []) {
 }
 const playSfx = (n, breaks) => playScript(n, breaks ?? (n === 6 ? [1.3, 2.6] : n === 7 ? [1.8] : []));   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
-  frames ??= await prepTakeOff(s, g.sietch(s.k).inv.ornithopters, landing); playSfx(landing ? 7 : 6);
+  frames ??= await prepTakeOff(s, freeOrni(g.sietch(s.k)), landing); playSfx(landing ? 7 : 6);
   const t0 = performance.now();
   for (let i = 0; i < frames.length; i++) { const wait = t0 + i * 100 - performance.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); V.takeoff = frames[i].c;
     const live = document.querySelector('#scene canvas.orni');   // the one on screen now (the clock may have drawn the scene again; with the CRT look on, p3Swap replaces the scene's canvases)
@@ -594,7 +597,7 @@ async function render() {
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere
       // else in the picture a click goes in (ui_click_room_up), outside only and not at a village (9263), lighting nothing
-      if (!V.conv) { const [ox, oy] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39], hasOrni = s.inv.ornithopters > 0;
+      if (!V.conv) { const [ox, oy] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39], hasOrni = freeOrni(s) > 0;
         const onOrni = (gx, gy) => hasOrni && gx >= ox + 13 && gx <= ox + 90 && gy >= oy + 8 && gy < oy + 68;
         const zone = h('div', { style: 'position:absolute;inset:0;z-index:1' }), gxy = ev => { const r = zone.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
         zone.addEventListener('mousemove', ev => { const [gx, gy] = gxy(ev); panelHighlight(onOrni(gx, gy) ? COMMAND1[166] : null); });

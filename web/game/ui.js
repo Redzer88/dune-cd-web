@@ -554,6 +554,16 @@ async function render() {
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null);
       V.orniCanvas = orn; sc.append(orn);
+      // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
+      // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere
+      // else in the picture a click goes in (ui_click_room_up), outside only and not at a village (9263), lighting nothing
+      if (!V.conv) { const [ox, oy] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39], hasOrni = s.inv.ornithopters > 0;
+        const onOrni = (gx, gy) => hasOrni && gx >= ox + 13 && gx <= ox + 90 && gy >= oy + 8 && gy < oy + 68;
+        const zone = h('div', { style: 'position:absolute;inset:0;z-index:1' }), gxy = ev => { const r = zone.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
+        zone.addEventListener('mousemove', ev => { const [gx, gy] = gxy(ev); panelHighlight(onOrni(gx, gy) ? COMMAND1[166] : null); });
+        zone.addEventListener('mouseleave', () => panelHighlight(null));
+        zone.addEventListener('click', ev => { const [gx, gy] = gxy(ev); if (onOrni(gx, gy)) { if (freeOrni(here()) > 0) go('flight'); return; } if (!village(s) && canEnter(s)) enter(s); });
+        sc.append(zone); }
     }
     if (cuW) sc.append(await headCanvas(cuW));
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
@@ -819,7 +829,7 @@ if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e 
   const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else { V.mp.sx += d[0]; V.mp.sy += d[1]; } render(); }); }
 function go(kind) { V.plan = false; if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0, room: V.kind === 'cave' ? V.rec ?? 2 : 1 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
-let bustTimer = null, panelRepaint = null;
+let bustTimer = null, panelRepaint = null, panelHighlight = () => {};
 function animateBust(to, done, ms = 110) {
   clearInterval(bustTimer); const step = to > (V.bust ?? 10) ? 1 : -1;
   if ((V.bust ?? 10) === to) return done?.();
@@ -890,6 +900,7 @@ function origPanel(cmds0) {
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
+  panelHighlight = label => { if (!cv.isConnected) return; const i = shown.findIndex(c => c[0] === label), ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // the scene lights a row as the game does (d50f)
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
   cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
   cv.addEventListener('mouseleave', () => { sel = null; paint(); });
@@ -1275,8 +1286,8 @@ async function renderMap(sc, flight = false) {
     const hgt = 30, px0 = Math.round(X(s.x)) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(Y(s.y)) - (hgt >> 1)));
     boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
-    if (flight) cmds.push([V.mode === 'worm' ? COMMAND1[89] : COMMAND1[88], () => flyTo(s)]);
-    else if (s.k !== here().k) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
+    if (flight && V.mode === 'worm') cmds.push([COMMAND1[89], () => flyTo(s)]);   // (the cockpit has only Cancel: a place picked in its window takes off at once)
+    else if (!flight && s.k !== here().k) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);

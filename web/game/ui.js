@@ -971,7 +971,7 @@ async function dIcon(x, k, cx, cy, recruited) {
   const pal = k === 58 ? (recruited ? DENS_COL.archBrown : DENS_COL.archPink) : k === 59 ? DENS_COL.palace : k === 60 ? { ...DENS_COL.palace, ...DENS_COL.archPink } : DENS_COL.fort, ox = cx - (w >> 1), oy = cy - (h >> 1);
   for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v) continue; const c = pal[v] || [150, 150, 150]; x.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; x.fillRect(ox + i % w, oy + (i / w | 0), 1, 1); }
 }
-let MAP2TEX = null, densGid = null;
+let MAP2TEX = null, densGid = null, introTimer = 0;
 async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
@@ -1091,7 +1091,8 @@ async function renderMap(sc, flight = false) {
   }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
   // ---- the boxes ----
-  if (mp.mode === 'idle' && mp.intro && !flight) { boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
+  if (mp.mode === 'idle' && mp.intro && !flight) { clearTimeout(introTimer); introTimer = setTimeout(() => { if (V.kind === 'map' && V.mp === mp && mp.intro) { mp.intro = false; render(); } }, 5000);   // the blue Dune Map box is up for about five seconds, then it goes
+    boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
   if (flight && mp.mode === 'idle') { boxAt(x, 10, 6, 181, 17, BLUEBOX, BLUEEDGE); tallText(x, COMMAND1[86], 14, 9, 'rgb(8,8,40)'); }
   // the troop leader's portrait: the same Fremen as the one standing in his sietch (seg000:9123: kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3; head = id div 3 mod 15 or 17, so the face stays with the troop wherever it moves), drawn from the sheet's own frame lists and scaled into the box

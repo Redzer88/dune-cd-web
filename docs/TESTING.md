@@ -70,6 +70,9 @@ Items built from the code (or measured once) that still want a capture of the re
   CS:3500; the driver runs 0x100 above its file offsets): colours 0x80-0xBF turn round (0bdc) and a 116-row band of sideways shifts (+-5, table
   CS:3487) rolls down rows 0-148. The panel takes VIS's palette (light blue) and the command list is empty; a troop leader speaks with his
   troop's FRM face (2c23: troop 3 for message 0x0E, else the first troop at the place). vision_real_vs_ours.png.
+- Lead-up (DNVGA mosaics, checked by running the driver in unicorn: 2fc1 / 2ff9 / 3031 = 2x2 / 4x4 / 8x8 blocks, 36 ticks each, offsets CS:2FB7 /
+  2FD7 / 300F): 0x28 then 0x26 while waiting, then transition 6 (2c92, CS:2F53): the view to 2x2, 4x4, 8x8, the vision back through 8x8, 4x4, 2x2.
+  Fixed: our mosaic stretched every picture of the scene (a standing figure) to the whole view - the 'enlarged Fremen'.
 - Still differs: the map inset's frame and the compass window keep their own colours (the game draws them in VIS's blues), and the inset's
   map (the real one is closer, with the sietch icons and the troop's figure; the driver's placing is not decoded).
 

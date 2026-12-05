@@ -785,11 +785,15 @@ function noticeSpeakerHere(n) {
 // effect number): 0x28 -> 2f9f = four mosaic steps of 2x2 blocks, 0x26 -> 2f87 = 2x2, 4x4, 4x4, 2x2. A step (2fc1 / 2ff9 -> 30c5 / 308c) redraws the
 // 152-row picture as blocks, each filled with the pixel at an offset in the block (lists CS:2FB7 / 2FD7, taken in turn, so the blocks shimmer), until
 // 36 timer ticks have passed (3087: 180 ms). How many redraws fit in a step depends on the machine: ours, one every 45 ms.
-const MOSAIC_OFFS = { 2: [0, 321, 1, 320], 4: [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640] };
+const MOSAIC_OFFS = { 2: [0, 321, 1, 320], 4: [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640], 8: [963, 1600, 1285, 644, 960, 1604, 640, 1283, 645, 1603, 964, 1605, 1284, 643, 965, 1282] };   // CS:2FB7, 2FD7, 300F (DNVGA runs 0x100 above its file)
 async function mosaicEffect(sizes) {
   const sc = document.getElementById('scene'); if (!sc) return;
   const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d');
-  for (const n of sc.querySelectorAll(':scope canvas.pic, :scope > img, :scope canvas.p3c')) { try { sx.drawImage(n, 0, 0, 320, 152); } catch {} }
+  // the screen as it is: every picture at its own place and size in the 320x152 view (figures, the head, zoomed backdrops), not stretched to it
+  const R = sc.getBoundingClientRect(), kx = 320 / R.width, ky = 152 / R.height; sx.imageSmoothingEnabled = false;
+  for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
+    const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue; const flip = /scaleX\(-1\)/.test(n.style.transform || '');
+    try { sx.save(); if (flip) { sx.translate((r.right - R.left) * kx, 0); sx.scale(-1, 1); sx.drawImage(n, 0, (r.top - R.top) * ky, r.width * kx, r.height * ky); } else sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); sx.restore(); } catch {} }
   const px = sx.getImageData(0, 0, 320, 152), cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d'), out = cx.createImageData(320, 152);
   sc.append(cv); let k = 0;
   for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
@@ -845,7 +849,13 @@ setInterval(() => {
   let w = { id, name: PEOPLE[id] ?? 'A Fremen' };
   if (n.who >= 14 && n.place) { const tid = n.code === 0x0e ? 3 : st[n.place + 9]; if (tid) { const o = 0x8aa + 27 * (tid - 1), num = st[o], kind = num % 3;
     w = { id: 15, name: 'A Fremen', troopO: o, headSheet: 'FRM' + (kind + 1), face: Math.floor(num / 3) % (kind ? 17 : 15) }; } }
-  V.notice = { w, text, bg, inset, vision: !noticeSpeakerHere(n) }; persist(); render();   // after the wait (2bd2): over VIS
+  const vision = !noticeSpeakerHere(n);
+  if (!vision) { V.notice = { w, text, bg, inset, vision }; persist(); render(); return; }
+  // 2c92: transition 6 into the vision (DNVGA CS:2F53): the view in 2x2, 4x4 then 8x8 blocks (36 ticks each), the new picture and palette (0b0c),
+  // then the vision coming in through 8x8, 4x4 and 2x2 blocks - the scene 'swelling' just as it starts
+  V.fx = true;
+  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision }; persist(); return render(); })
+    .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
 // Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map

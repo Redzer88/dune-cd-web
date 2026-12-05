@@ -5,7 +5,8 @@ Items built from the code (or measured once) that still want a capture of the re
 ## Deaths and game over
 - DEAD2.HNM (Paul brought back after RESTART GAME): 20 pictures a second from the HNM table (10 ticks); not yet seen in a recording.
 - Shot on arrival: the gap between the place's video ending and the first flash (ours: none).
-- Speech bubbles for a companion's words when the Mixer's text is set to bubbles (DS:2224..2234, draw_speech_bubble 8f28 not ported; ours uses the top band).
+- Speech balloons (Mixer on Balloons): built from 8d8a / 8b66 / 8f28 (boxes DS:2224-2234, ICONES 0x1C tile, justified lines centred up and down,
+  side margins 37 from the capture); matches source_assets/compare/balloon_real_vs_ours.png. MODEL: the box's edge (driver [3919]).
 - Voices and lip movement for the death words and the companion's warning (9efd), and " WHAT ? " replaying them.
 - The flash on screens not drawn from a palette (rooms, outside views): ours is a white veil.
 

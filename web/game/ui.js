@@ -406,7 +406,7 @@ async function headCanvas(w) {
   const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
-  const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
   const fixedSeq = sheet === 'SMUG' || w.face != null;
   // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
   // so a troop leader only ever uses his own four mouths
@@ -2023,12 +2023,12 @@ function boxAt(x, X, Y, W, H, fill, edge) { BOXES.push([X, Y, W, H]); x.fillStyl
 // line spreads what is left over its gaps (8e9e: 6 + rest / (words - 1), the remainder one pixel more on the first gaps); the last line and one ended by
 // a line break keep gaps of 6. Rows 10 apart, colour 0x0F, then every empty pixel beside a letter (left, right, above, below) gets 0xF0 (9046); the
 // block is copied so it ends at row 146 (9025: y = 0x92 - its height).
-function gameLines(s) {
+function gameLines(s, width = 288) {
   const out = [];
-  for (const para of s.split('\n')) { let words = [], rest = 288;
+  for (const para of s.split('\n')) { let words = [], rest = width;
     for (const wd of para.split(' ').filter(Boolean)) { const c = tallWidth(wd) + 6;
-      if (rest - c >= 0 || rest - c + 6 >= 0 || !words.length) { words.push(wd); rest -= c; if (rest < 0) { out.push({ words, rest: 0 }); words = []; rest = 288; } }
-      else { out.push({ words, rest: rest + 6 }); words = [wd]; rest = 288 - c; } }
+      if (rest - c >= 0 || rest - c + 6 >= 0 || !words.length) { words.push(wd); rest -= c; if (rest < 0) { out.push({ words, rest: 0 }); words = []; rest = width; } }
+      else { out.push({ words, rest: rest + 6 }); words = [wd]; rest = width - c; } }
     if (words.length) out.push({ words, rest: null }); }
   return out;
 }
@@ -2045,7 +2045,25 @@ function subtitleCanvas(text) {
 // a close-up's words: the game shows only the line (no speaker's name, no quotes) - with the Mixer on Balloons (not ported: draw_speech_bubble 8f28) as
 // subtitles too; with no subtitles, nothing
 function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); else t = t.replace(/^[^:"\n]{1,40}: (?=")/, ''); return t.replace(/^"(.*)"$/s, '$1'); }
-function closeUpWords(sc, msg, w) { if (!msg || (V.mix?.sub ?? 0) === 2) return; sc.append(subtitleCanvas(spokenText(msg, w))); }
+// The Mixer on Balloons ([28E7] = 1, 8d8a / draw_speech_bubble 8f28): the first of the boxes DS:2224 (80,14) 192x72, DS:222C (80,16) 200x86,
+// DS:2234 (80,8) 208x97 the lines fit in (10 rows each), with an even chance of the next one (8dcd); the box tiled with ICONES 0x1C (the sand
+// paper, colours 250 / 251 of the room's palette); the lines justified to the box less the side margins ([4784] / [4786]: left by earlier screens -
+// 37 each: the capture's first line, 117 wide, fits on one line and starts 37-38 in), centred up and down (8b66), in colour 0xF0. MODEL: the edge the driver draws round it ([3919]).
+const BALLOON_BOXES = [[80, 14, 192, 72], [80, 16, 200, 86], [80, 8, 208, 97]], BALLOON_M = 37;
+let balloonTile = null;
+async function balloonCanvas(text) {
+  if (!balloonTile) balloonTile = new Uint8Array(await fetch(fresh('assets/panel/ICONES_028.bin')).then(r => r.arrayBuffer()));
+  const pal = panelPal(), c250 = pal[250 - 239] ?? [200, 120, 60], c251 = pal[251 - 239] ?? [180, 100, 50];
+  const lay = w => gameLines(text, w - 2 * BALLOON_M); let k = BALLOON_BOXES.findIndex(b => lay(b[2]).length * 10 < b[3]); if (k < 0) k = 2; else if (k < 2 && Math.random() < 0.5) k++;
+  const [bx, by, bw, bh] = BALLOON_BOXES[k], ls = lay(bw), cv = h('canvas', { class: 'pic balloon', width: 320, height: 152, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d'), im = x.createImageData(bw, bh);
+  for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) { const v = balloonTile[(yy % 29) * 33 + (xx % 33)], c = v === 250 ? c250 : c251, j = 4 * (yy * bw + xx); im.data[j] = c[0]; im.data[j + 1] = c[1]; im.data[j + 2] = c[2]; im.data[j + 3] = 255; }
+  x.putImageData(im, bx, by); x.strokeStyle = 'rgba(40,20,10,.7)'; x.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+  const y0 = by + Math.floor((bh - 10 * ls.length) / 2) + 1, ink = pal[0xf0 - 239] ? `rgb(${pal[0xf0 - 239].join(',')})` : 'rgb(16,8,4)';
+  ls.forEach((l, i) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = bx + BALLOON_M;
+    l.words.forEach((wd, j) => { tallText(x, wd, px, y0 + 10 * i, ink); px += tallWidth(wd) + base + (j < extra ? 1 : 0); }); });
+  return cv;
+}
+function closeUpWords(sc, msg, w) { const sub = V.mix?.sub ?? 0; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)

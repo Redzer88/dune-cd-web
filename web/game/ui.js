@@ -2020,7 +2020,7 @@ function drawSphere(x, gl) {
 // DNVGA's 2x2 block copy (entry 0x5A -> mode 0, file 0x3481): every 2 x 2 cell filled with one of its own pixels, the four in turn (offsets 0, 321, 1, 320
 // at CS:2FB7) for 10 ticks of 5 ms. Then the map screen (5a3d)
 async function globeZoom(px, py, view) {
-  clearInterval(globeTimer); const cv = V.globeCv;
+  clearInterval(globeTimer); V.panelHover = null; const cv = V.globeCv;
   if (cv?.isConnected) { const x = cv.getContext('2d'), src = x.getImageData(0, 0, 320, 152).data, r = [px, py, px + 2, py + 1], OFF = [[0, 0], [1, 1], [1, 0], [0, 1]];
     for (let step = 0; step < 8; step++) {
       r[0] = Math.max(96, r[0] - 4); r[1] = Math.max(15, r[1] - 2); r[2] = Math.min(234, r[2] + 4); r[3] = Math.min(134, r[3] + 2);
@@ -2059,7 +2059,10 @@ async function renderGlobe(sc) {
   // over the planet the pointing hand; in a band just outside its edge an arrow pointing that way, and a click there tilts or turns the globe like the panel's arrows
   const zone = ev => { const r = cv.getBoundingClientRect(), dx = ((ev.clientX - r.left) / r.width * 320 - 160) / 64, dy = ((ev.clientY - r.top) / r.height * 152 - 79.5) / 54.5, d = Math.hypot(dx, dy);
     return d <= 1 ? 'hand' : d > 1.45 ? 'arrow' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); };
-  cv.addEventListener('mousemove', ev => { cv.style.cursor = gameCursor(zone(ev)); });
+  const setHover = on => { const v = on ? [COMMAND1[0xb5]] : null; if (!!V.panelHover !== !!v) { V.panelHover = v; panelRepaint?.(); } };
+  V.panelHover = null;
+  cv.addEventListener('mousemove', ev => { const z = zone(ev); cv.style.cursor = gameCursor(z); setHover(z === 'hand'); });
+  cv.addEventListener('mouseleave', () => setHover(false));
   cv.addEventListener('click', ev => { const z = zone(ev); if (z === 'hand' || z === 'arrow') return; ev.stopImmediatePropagation();
     if (z === 'up') gl.tilt = Math.max(-98, gl.tilt - 8); else if (z === 'down') gl.tilt = Math.min(98, gl.tilt + 8); else if (z === 'left') gl.rot = (gl.rot + 398 - 32) % 398; else gl.rot = (gl.rot + 32) % 398;
     drawSphere(x, gl); });
@@ -2070,11 +2073,9 @@ async function renderGlobe(sc) {
   if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1.45 ** 2) { gl.results = false; render(); } });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
-  let cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }],
+  // DS:2048 (b941): EXIT GLOBE (bc81: the zoom to the Dune Map on Paul), SEE RESULTS / STANDARD VISION ([DD02] set: b961), LOAD GAME, SAVE GAME, EXIT GAME
+  let cmds = [[COMMAND1[182], () => { if ((V.globeBack ?? 'map') === 'map') globeZoom(0xa0, 0x4f, null); else back(); }], [COMMAND1[gl.results ? 0xb1 : 0xb0], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }],
     [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
-  const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; clearInterval(globeTimer);   // the map on the point at the planet's centre
-    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, view: { xw: globePick[k + 1] & 0xffff, row: globePick[k] } }; persist(); render(); };
-  if (gl.results) return show(sc, [[COMMAND1[181], seeMap]], h('div', {}, h('h4', {}, 'Results'), h('div', {}, 'Blue: land the Harkonnens hold; red: yours. Click outside the planet to go back to the globe.')));
   if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });   // b28c / b29e: SAVE GAME / LOAD GAME's lists
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
 }
@@ -2257,11 +2258,12 @@ function origPanel(cmds0) {
   let sel = null, rects = [];
   // while a line is being spoken the first row reads '   >>>>  TALK TO ME  <<<<' (COMMAND1 0x8F) and goes back to " TALK TO ME " when it ends
   const talkRow = shown.findIndex(c => /: Talk to me$/i.test(c[0])), speaking = () => !!voice && !voice.audio.paused && !voice.audio.ended || Date.now() < (V.talkUntil || 0);
-  const liveRows = () => talkRow >= 0 && speaking() ? rows.map((r, k) => k === talkRow ? COMMAND1[0x8f] : r) : rows;
+  const hover = () => V.kind === 'globe' && V.panelHover ? V.panelHover : null;   // bc1f: over the planet the menu is DS:2062 (SEE MAP OF THIS AREA, highlighted, no action)
+  const liveRows = () => hover() ?? (talkRow >= 0 && speaking() ? rows.map((r, k) => k === talkRow ? COMMAND1[0x8f] : r) : rows);
   if (talkRow >= 0 && speaking()) { const t = setInterval(() => { if (!cv.isConnected) return clearInterval(t); if (!speaking()) { clearInterval(t); paint(); } }, 150); }
   V.panelRunName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name), c = i < 0 ? null : shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); return true; } return false; };   // the row the pointer lights from the picture, run by a click
   V.panelSelName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name); const ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // d5dd: the row highlighted from outside the panel
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: hover() ? [] : shown.map(c => !!c[2]), sel: hover() ? 0 : sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
@@ -2282,6 +2284,7 @@ function origPanel(cmds0) {
     if (V.pendingReact) { const c = V.pendingReact; V.pendingReact = 0; V.msg = ''; if (reactAtSpot(c, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); return; } }
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
+    if (i >= 0 && hover()) return;
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }
     if (V.kind === 'map' && x >= 18 && x < 70 && y >= 5 && y < 44) { V.globeBack = V.kind; V.menuPage = 0; go('globe'); return; }   // the planet in the map's left piece opens the big Globe screen
     if (V.kind === 'globe') { const gl = V.gl, r = (x0, y0, x1, y1) => x >= x0 && x < x1 && y >= y0 - 152 && y < y1 - 152;   // the Globe panel's elements (DS:1dc6, screen rows; panel row = screen row - 152)

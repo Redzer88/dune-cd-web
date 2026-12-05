@@ -571,11 +571,35 @@ function noticeSpeakerHere(n) {
   const here_ = V.kind === 'cave' ? peopleHere(here(), areaOf(here())?.rooms[V.rec - 1], V.rec) : companions().map(id => ({ id }));
   return here_.some(w => w.id < 16 && g.st[0xfd8 + 16 * w.id + 14] === n.who) || companions().some(id => g.st[0xfd8 + 16 * id + 14] === n.who);
 }
+// The two waits are DNVGA transitions with the same picture (transition c108 with bp 0f66 = no redraw; driver entry 25e7, effect table CS:25A9 by the
+// effect number): 0x28 -> 2f9f = four mosaic steps of 2x2 blocks, 0x26 -> 2f87 = 2x2, 4x4, 4x4, 2x2. A step (2fc1 / 2ff9 -> 30c5 / 308c) redraws the
+// 152-row picture as blocks, each filled with the pixel at an offset in the block (lists CS:2FB7 / 2FD7, taken in turn, so the blocks shimmer), until
+// 36 timer ticks have passed (3087: 180 ms). How many redraws fit in a step depends on the machine: ours, one every 45 ms.
+const MOSAIC_OFFS = { 2: [0, 321, 1, 320], 4: [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640] };
+async function mosaicEffect(sizes) {
+  const sc = document.getElementById('scene'); if (!sc) return;
+  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d');
+  for (const n of sc.querySelectorAll(':scope canvas.pic, :scope > img, :scope canvas.p3c')) { try { sx.drawImage(n, 0, 0, 320, 152); } catch {} }
+  const px = sx.getImageData(0, 0, 320, 152), cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d'), out = cx.createImageData(320, 152);
+  sc.append(cv); let k = 0;
+  for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
+    while (performance.now() - t0 < 180) { const off = offs[k++ % offs.length], ox = off % 320, oy = Math.floor(off / 320);
+      for (let y = 0; y < 152; y += b) for (let x = 0; x < 320; x += b) { const sy0 = Math.min(151, y + oy), sx0 = Math.min(319, x + ox), i = (sy0 * 320 + sx0) * 4;
+        for (let yy = y; yy < Math.min(152, y + b); yy++) for (let xx = x; xx < x + b; xx++) { const j = (yy * 320 + xx) * 4; out.data[j] = px.data[i]; out.data[j + 1] = px.data[i + 1]; out.data[j + 2] = px.data[i + 2]; out.data[j + 3] = 255; } }
+      cx.putImageData(out, 0, 0); await new Promise(r => setTimeout(r, 45)); } }
+  cv.remove();
+}
 setInterval(() => {
-  if (!g || V.notice || g.st[0x2a] <= 0x14 || !g.nextNotice || V.conv || V.script || g.extra.script || V.fly || V.orniFlight || V.blocked || g.extra.over) return;
+  if (!g || V.notice || V.fx || g.st[0x2a] <= 0x14 || !g.nextNotice || V.conv || V.script || g.extra.script || V.fly || V.orniFlight || V.blocked || g.extra.over) return;
   if (V.kind !== 'outside' && V.kind !== 'cave') return;
   const idle = Date.now() - (V.drawnAt ?? Date.now()), n = g.nextNotice;
-  if (idle < 250 || (idle < 2250 && !noticeSpeakerHere(n))) return;
+  if (idle < 250) return;
+  if (idle < 2250 && !noticeSpeakerHere(n)) {   // 2b77-2b8d: 50-150 ticks effect 0x28, 250-350 effect 0x26, then the close-up from 450
+    if (V.fxFor !== V.drawnAt) V.fxFor = V.drawnAt, V.fxDone = {};
+    const fx = idle < 750 ? 0x28 : idle >= 1250 && idle < 1750 ? 0x26 : 0;
+    if (fx && !V.fxDone[fx]) { V.fxDone[fx] = true; V.fx = true; mosaicEffect(fx === 0x28 ? [2, 2, 2, 2] : [2, 4, 4, 2]).then(() => { V.fx = false; }); }
+    return;
+  }
   const st = g.st; if (n.place && n.place - 0x100 >>> 0 < 0x7aa) g.place(n.place);   // 2bf1: 331e
   const bg = snapScene(), text = noticeText(); if (!text) { render(); return; }
   const id = n.who < 14 ? [...Array(14).keys()].find(k => st[0xfd8 + 16 * k + 14] === n.who) ?? n.who : 100;

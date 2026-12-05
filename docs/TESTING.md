@@ -55,5 +55,6 @@ Items built from the code (or measured once) that still want a capture of the re
 ## Notices said in close-up when idle (built)
 - Code: the idle loop 2b2a from phase 0x15: speaker at Paul's spot ([12]) -> said after 50 ticks (0.25 s); otherwise after 450 ticks (2.25 s), the
   notice's place brought up to date (331e) and the speaker in close-up (2bd2 / 96d8, script 132 by the code).
-- Not ported: the two driver transitions while waiting (0x28 at 50-150 ticks, 0x26 at 250-350; DNVGA effects), and the speaker's voice for
-  the notice lines. To compare on a capture: the wait, the effects, the close-up.
+- The two waits are DNVGA mosaic shimmers (driver entry 25e7, effect table CS:25A9): 0x28 = four 180 ms steps of 2x2 blocks, 0x26 = 2x2, 4x4,
+  4x4, 2x2; each step redraws the picture as blocks filled from an offset in the block (lists CS:2FB7 / 2FD7, in turn). Ours redraws every 45 ms
+  within a step (the real rate depends on the machine). Not ported: the speaker's voice for the notice lines. To compare on a capture.

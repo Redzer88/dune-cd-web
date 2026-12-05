@@ -2413,11 +2413,11 @@ async function groundCanvas() {
 }
 // The ground's colours: the map screen's twelve (yellow to dark purple, ONMAP entries 20-31) blended between height levels, but cut into quarter-level steps so the bands have crisp edges
 const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]], L = new Uint8Array(256 * 3);
-  for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = (T[a][c] + (T[a + 1][c] - T[a][c]) * q) * [.88, .8, .74][c]; } return L; })();   // (as it looks on the DOSBox screen: the scanlines and the shader take the palette down by about this much, measured on the planet and the compass box)
+  for (let k = 0; k < 256; k++) { const f = k / 255 * 11, a = Math.min(10, Math.floor(f)), q = f - a; for (let c = 0; c < 3; c++) L[k * 3 + c] = (T[a][c] + (T[a + 1][c] - T[a][c]) * q) ; } return L; })();   // (as it looks on the DOSBox screen: the scanlines and the shader take the palette down by about this much, measured on the planet and the compass box)
 // The Dune Map's ground from the driver's own routine (zmap.js): palette entries 16-31, of which 20-31 are ONMAP's twelve map colours, taken down as the
 // DOSBox screen shows them (the same factors the earlier stand-in used)
 const ZCOL = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
-  return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20].map((v, c) => Math.round(v * [.88, .8, .74][c])) : [0, 0, 0]); })();
+  return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20] : [0, 0, 0]); })();
 // the map window of a vision keeps the map's own yellows (your capture): the palette entries 20-31 as the map screen sets them, without our tone fit
 const ZRAW = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]]; return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20] : [0, 0, 0]); })();
 function drawZoomed(x, row, xw, sx = 0, sy = 0, w = 320, hgt = 152, dx = 0, dy = 0, cols = ZCOL) {

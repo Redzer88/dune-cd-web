@@ -812,7 +812,7 @@ async function mosaicEffect(sizes) {
 // and up again); the row the band has just left is put back from the clean picture ([34FE] - 5, 5 words wider).
 const VISDATA = { px: null, pal: null };
 const visPalette = async () => { if (!VISDATA.pal) VISDATA.pal = await fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null); return VISDATA.pal; };
-async function visionCanvas(over = null, live = null) {   // live: the speaker's head canvas, drawn into the clean picture every step (it waves too)   // over: a 320x152 canvas drawn into the clean picture (the map window: a306 copies it to fb2), so it ripples too
+async function visionCanvas(over = null, live = null, top = null) {   // top: drawn over the speaker, also rippling (the subtitle: the user's capture)   // live: the speaker's head canvas, drawn into the clean picture every step (it waves too)   // over: a 320x152 canvas drawn into the clean picture (the map window: a306 copies it to fb2), so it ripples too
   if (!VISDATA.px) { const [b, p] = await Promise.all([fetch(fresh('assets/sky/VIS.bin')).then(r => r.ok ? r.arrayBuffer() : null), fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null)]); if (!b || !p) return null; VISDATA.px = new Uint8Array(b); VISDATA.pal = p; }
   const W = 320, H = 152, back = Uint32Array.from(VISDATA.px), scr = Uint32Array.from(back), cv = h('canvas', { class: 'pic', width: W, height: H }), cx = cv.getContext('2d'), im = cx.createImageData(W, H);
   const WAVE = [1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,3,3,3,3,3,3,2,2,2,2,2,1,1,1,1,0,0,0,-1,-1,-1,-2,-2,-2,-2,-3,-3,-3,-3,-3,-4,-4,-4,-4,-4,-4,-5,-5,-5,-5,-5,-5,-5,-5,-5,-4,-4,-4,-4,-4,-4,-3,-3,-3,-3,-3,-3,-2,-2,-2,-2,-2,-2,-2,-1,-1,-1,-1,-1,-1,-1,-1];
@@ -820,10 +820,13 @@ async function visionCanvas(over = null, live = null) {   // live: the speaker's
   const X1 = 8, Y1 = 0, X2 = 312, Y2 = 148, n = X2 - X1; let rot = 0, phase = 0, prev = 5;
   const put = (from, to, len) => { for (let k = 0; k < len; k++) { const a = to + k, b = from + k; if (a >= 0 && a < W * H && b >= 0 && b < W * H) scr[a] = back[b]; } };
   const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const v = scr[i], c = v > 0xffff ? [v >> 16 & 255, v >> 8 & 255, v & 255] : P[0x80 + (v - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
+  const td = top ? top.getContext('2d').getImageData(0, 0, W, H).data : null;
+  if (td && !live) for (let i = 0; i < W * H; i++) if (td[4 * i + 3] > 128) back[i] = scr[i] = 0x1000000 | td[4 * i] << 16 | td[4 * i + 1] << 8 | td[4 * i + 2];
   const base = Uint32Array.from(back), lx = live?.getContext('2d');
   const step = () => {
     // the speaker one row lower than our close-up frames put him (measured on the user's recording: skin, robe down to row 151, on the panel)
-    if (lx) { back.set(base); const ld = lx.getImageData(0, 0, W, H).data; for (let i = 0; i < W * (H - 1); i++) if (ld[4 * i + 3] > 128) back[i + W] = 0x1000000 | ld[4 * i] << 16 | ld[4 * i + 1] << 8 | ld[4 * i + 2]; }
+    if (lx) { back.set(base); const ld = lx.getImageData(0, 0, W, H).data; for (let i = 0; i < W * (H - 1); i++) if (ld[4 * i + 3] > 128) back[i + W] = 0x1000000 | ld[4 * i] << 16 | ld[4 * i + 1] << 8 | ld[4 * i + 2];
+      if (td) for (let i = 0; i < W * H; i++) if (td[4 * i + 3] > 128) back[i] = 0x1000000 | td[4 * i] << 16 | td[4 * i + 1] << 8 | td[4 * i + 2]; }
     rot = rot + 1 & 63;
     let y = Y1 + phase; phase++; let left = Y2 - y; if (left <= 0) { phase = 0; y = Y1; left = Y2 - Y1; }
     // the rows outside the band show the picture as it is now (the speaker's mouth moves): in the game the head is drawn on the screen every frame
@@ -866,7 +869,7 @@ setInterval(() => {
   // 96d8 says the line in the transition's redraw (2c9a) but without its voice: a line is voiced only while [EA] <= 0 (a0c9), and [EA] holds the
   // message code; the voice is started once, by 2c4a (9ef1, [47DC] = 1), when the transition is over
   const first = noticeLast?.voice, then = noticeLast?.then;
-  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: first, then, voiced: true }; persist(); return render(); })
+  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: first, then, voiced: true }; V.bustBefore = V.bust ?? 10; V.bust = 0; persist(); return render(); })   // 2c9a: [E8] = 0 (Paul's bust down)
     .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2]))
     .then(() => { if (V.notice?.vision) { playNoticeVoice(V.notice.voice, V.notice.then); clearTimeout(V.visionTimer); V.visionTimer = setTimeout(() => V.visionClose?.(), 15000); } })   // 2c63: 3000 ticks of 5 ms (the cloud's colour cycle on the recording gives 4.6-5.1 ms; at 4.8 the place name after a report was cut, which the original does not)
     .finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
@@ -1342,19 +1345,21 @@ async function render() {
     let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
     // with the Mixer on Balloons the map window is not drawn (a2a0: [28E7] = 1) and the balloon goes into the rippling picture under the speaker
     const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), x: balloonX(w) }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
-    const vis = V.notice.vision ? await visionCanvas(over, head) : null;
+    const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;
+    const vis = V.notice.vision ? await visionCanvas(over, head, subs) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
     else { for (const n of V.notice.bg) if (!(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // the room behind, without its people (as the game's close-ups)
       if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
-    if (vis && (V.mix?.sub ?? 0) === 1) {}   // (the balloon is in the vision's picture)
+    if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)
     else if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
     // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: 15 s) or a click, then closes
     // through transition 6 back to the view (189a)
+    // (2c7f: [E8] = 0x0A, Paul's bust up again when the vision closes)
     const close = () => { if (!V.notice || V.notice.closing) return; V.notice.closing = true; clearTimeout(V.visionTimer); V.fx = true;
-      mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
+      mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); V.bust = 10; return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
     if (V.notice.vision) { sc.onclick = close; V.visionClose = close; return show(sc, [], null); }   // (the 3000-tick wait starts with the voice: below)   // a vision leaves the command list empty (the real recording)
     return show(sc, [[COMMAND1[160], done]], null);
   }
@@ -1392,6 +1397,10 @@ async function render() {
     }
     if (cuW) sc.append(await headCanvas(cuW));
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
+    // 9fec -> 1803: with the Mixer on Subtitles ([28E7] = 0) a line said in close-up brings Paul's bust down step by step ([E8] to 0, 181e);
+    // it comes up again when the talk is over (ui_head_animate_up)
+    if (cuW && (V.mix?.sub ?? 0) === 0 && (V.bust ?? 10) > 0 && !V.bustDownTalk) { V.bustDownTalk = true; animateBust(0); }
+    else if (!cuW && V.bustDownTalk) { V.bustDownTalk = false; animateBust(10); }
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg && !cuW ? [h('div', { class: 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
@@ -1733,7 +1742,9 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
   if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
-  if (V.notice?.vision) return PANELDATA.sheets.VIS;   // VIS sets the whole palette: the panel turns light blue while a vision is up
+  // a vision: VIS defines colours 240-254 (and 0, 128-191), so the panel turns light blue; the colours it leaves (239, 255: the compass window)
+  // keep the scene's
+  if (V.notice?.vision) { const vis = PANELDATA.sheets.VIS, n = V.notice; V.notice = null; const base = panelPal(); V.notice = n; return base.map((c, i) => i >= 1 && i <= 15 ? vis[i] : c); }
   if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;

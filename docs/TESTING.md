@@ -91,6 +91,9 @@ Items built from the code (or measured once) that still want a capture of the re
 - The figures behind a leader's lines (31f6: job, hours / days on it, output, skills and their names, motivation, kit, men, the place's summary
   331e) checked in the emulator for every troop of every save: tools/emu_troops.sh, 335 runs, all equal. It found the nearest-place directions
   one point off: 5133 halves the differences only when the rows are 128 or more apart (83 FB 80 = cmp bx,-80h), as the flight code already had.
+- Expected from the code, to confirm in DOSBox: a travelling prospector troop can say "Prospection will be completed very soon." after a few
+  ASK FOR MORE INFORMATION (condition 569 checks only job 1 and progress [46] > 84; the progress word +0E is kept on departure, 84a6 / 6ebf).
+  On DUNE37S3 the sixth ask gives it, after "My troop of prospectors is currently going to ...".
 - Still differs: the zoomed room behind a chief's close-up shows another part of the chamber (the zoom's centre is ours).
 - A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
 - Still to compare: a refused rally (low charisma).

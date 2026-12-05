@@ -1501,8 +1501,9 @@ function spotPlaces(f) {
     g.setw(0x11f3, 0x48 + (s.area < 0x20 ? 0 : s.area < 0x21 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1)); st[0x23] = 3;
     g.reveal(o, m => g.say(m));
     const comp = [...Array(16).keys()].find(n => g.w(0x10) & 1 << n), line = lineFor(st, 16, 4);
-    if (line) { V.msg = `${PEOPLE[comp] ?? ''}: "${fmtText(line.text, st, placeNames(), { fields: true })}"`; V.talkUntil = Date.now() + 4000; const nv = noticeVoice(comp, line); if (nv) playNoticeVoice(nv); }
-    persist(); render(); }
+    const nv = line ? noticeVoice(comp, line) : null;
+    if (line) { V.msg = `${PEOPLE[comp] ?? ''}: "${fmtText(line.text, st, placeNames(), { fields: true })}"`; V.talkUntil = Date.now() + 5000; }
+    persist(); render().then(() => { if (nv && V.kind === 'flying') playNoticeVoice(nv); }); }   // the voice after the redraw (a redraw stops a voice that is not a conversation's)
 }
 async function startFlight(from, s, pos = null, orni, worm) {
   await groundCanvas(); const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s);
@@ -1679,6 +1680,8 @@ async function renderFlying(sc) {
   const change = [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }];
   const cmds = !f.dir ? [[COMMAND1[168], () => endFlight(true), !!f.overZone], change]
     : [[COMMAND1[171], () => startFlight(null, g.sietch(f.home), flyPos(f))], ...(g.phase >= 0x32 ? [[COMMAND1[169], () => startFlight(null, nearestPlace(flyPos(f)), flyPos(f))]] : []), change];
+  // a companion's line (a place spotted, 4171-4177): in the caption bar while it is said
+  if (V.msg && Date.now() < (V.talkUntil ?? 0)) { const cap = h('div', { class: 'cap' }, V.msg); sc.append(cap); setTimeout(() => cap.remove(), V.talkUntil - Date.now()); }
   show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `${f.worm ? 'Riding a worm' : 'Flying'} to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
 }
 function land(s, hrs) {
@@ -1710,7 +1713,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null)) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0))) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text

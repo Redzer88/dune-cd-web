@@ -407,7 +407,7 @@ function outsideArrow(bp) {
   if (V.blocked) return;
   const s = here(), d = ['', 'up', 'right', 'down', 'left'][bp], ex = V.desert ? null : areaOf(s)?.rooms[0]?.neighbours[d] ?? 0;
   if (!V.desert && !(ex & 0x80)) { if (ex && canEnter(s)) enter(s); return; }
-  const r = g.walk(bp, ex);
+  const r = g.paulWalk(bp, ex);
   if (r?.place) { const k = g.sietches.find(q => q.o === r.place)?.k ?? V.k; V.desert = false; V.k = k; V.view = 0; V.msg = ''; if (shotOnArrival(g.sietch(k))) V.pendingShot = true; persist(); render().then(shotAfterLanding); return; }
   V.desert = true; V.view = 0; V.msg = ''; persist();
   const sun = g.exposure(); if (sun) return sunPause(sun);

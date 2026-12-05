@@ -759,7 +759,7 @@ export class Game {
    * at DS:1454 + 2 x direction (b5cf: up and down by 1/256 of a row, right and left by 1 of x); landing exactly on a place's spot (4002: its map
    * cell, 409a, and x) is arriving there (401f); otherwise Paul stands in the open there (4057: his companions with him, [4] / [6], [0B] / [0D]).
    * Returns { room } for a room move, { place: si } on arriving, { open: true } in the desert, or null. NOT PORTED: the saves (create_save_cl). */
-  walk(bp, exitByte = null, news) {
+  paulWalk(bp, exitByte = null, news) {
     const st = this.st; st[0x26] = 0; let dx = this.w(4), bx = this.w(6), dir = bp;
     if ((bx & 255) === 0x80) {
       const dl = exitByte; if (!dl) return null;

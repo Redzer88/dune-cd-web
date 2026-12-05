@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes } from './core.js';
+import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -108,8 +108,8 @@ const village = s => s.k !== 0 && s.area >= 0x21 && s.area <= 0x27;   // the smu
 const salOf = s => s.k === 0 ? palaceRooms : held(s) ? hark : siet, areaOf = s => s.k === 0 ? palaceTable() : ROOMS[s.area], firstRec = s => 2;   // from outside (record 1) the way in is record 2: the palace's equipment room, a sietch's first chamber
 // Palace rooms by record (dl), as named in docs/STATE.md and checked against the playthrough captures (record 1 = outside).
 const PALACE_NAMES = { 1: 'outside', 2: 'equipment room', 3: 'greenhouse', 4: 'pillared hall', 5: 'balcony', 6: 'armoury', 7: 'corridor', 8: 'communications room', 9: 'bedchamber', 10: 'throne room', 11: 'empty room', 12: 'hidden passage' };
-// Outside pictures, from the game (seg000:380c, table DS:1972 by area class): the view index ([6] high byte, turned with the
-// left/right arrows) picks base + i. Sietch DS0-DS4, palace DP1 DP0 DP2 DP3, villages VILn then DV1-DV4, Harkonnen-held DF1-DF4,
+// Outside pictures, from the game (seg000:380c, table DS:1972 by area class): picture i is the place seen from i steps back
+// ([7], the row's fraction; see outdoorPic). Sietch DS0-DS4, palace DP1 DP0 DP2 DP3, villages VILn then DV1-DV4, Harkonnen-held DF1-DF4,
 // the Harkonnen capital (0x30+) DH0-DH3.
 // Out in the open desert the game picks the landscape from the party's map position (seg000:3878): hash = ((y with its bytes swapped) xor x) + 1.
 // DN20-DN38 (hash mod 19, picture numbers 66-84) is the plain desert; with vegetation at the place (status bit 0; the game also looks at the 4 map
@@ -125,6 +125,20 @@ async function pngCanvas(name) {   // a 320x152 picture with its own palette; bl
   const im = new Image(); im.src = fresh(`assets/img/${name}.png`); const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
   try { await im.decode(); const x = cv.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, 320, 152); for (let i = 0; i < d.data.length; i += 4) if (!(d.data[i] | d.data[i + 1] | d.data[i + 2])) d.data[i + 3] = 0; x.putImageData(d, 0, 0); } catch {}
   return cv;
+}
+/** seg000:380c: the outdoor picture by Paul's position. At the place ([6] low byte 0x80): its picture 0 (table DS:1972 by kind, 5e4f).
+ * In the open at the last place's x ([1150] + 2) with the row's fraction n ([7], each step back + 1) under the kind's count: picture n, the place
+ * further away (a village's picture 0 is VIL by its first name byte, 383f). Anywhere else (384a): hash = (([6] with its bytes swapped) xor [4]) + 1;
+ * by the last place's vegetation (+0A bit 0) or land 0x10 in the 4 map cells from the one before Paul's, VG01-VG10 (hash mod 10), else
+ * DN20-DN38 (hash mod 19). Returns { pic, n, hash }. */
+function outdoorPic() {
+  const st = g.st, si = g.w(0x1150), s = g.sietches.find(q => q.o === si) ?? here(), vs = views(s);
+  if (st[6] === 0x80) return { pic: vs[0], n: 0, s };
+  const dx = g.w(4), n = st[7];
+  if (dx === g.w(si + 2) && n < vs.length) return { pic: vs[n], n, s };
+  let veg = st[si + 10] & 1; if (!veg) { const [i] = mapIndex(dx, st[6] << 24 >> 24); for (let k = -1; k < 3; k++) if (g.mapFlag(i + k) === 0x10) veg = 1; }
+  const hash = ((st[6] << 8 | st[7]) ^ dx) + 1 & 0xffff;
+  return { pic: veg ? 'VG' + String(hash % 10 + 1).padStart(2, '0') : 'DN' + (20 + hash % 19), n: -1, s, hash };
 }
 function views(s) {
   if (s.k === 0) return ['DP1', 'DP0', 'DP2', 'DP3'];
@@ -929,8 +943,8 @@ async function render() {
   if (!V.conv && g.nextNotice) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
-    const desert = !!V.desert, vs = desert ? [desertPic(s)] : views(s), vi = desert ? 0 : ((V.view ?? 0) % vs.length + vs.length) % vs.length, pic = vs[vi], at = !desert && vi === 0;   // out in the open desert near the place: only the dunes
-    if (pic.startsWith('VG')) { sc.append(await skyCanvas(desertBase(s)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
+    const desert = !!V.desert, op = outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
+    if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
     const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)

@@ -33,8 +33,10 @@ Items built from the code (or measured once) that still want a capture of the re
 - Reported by the user: outside the palace and sietches the arrows went the wrong way (left acted like back). Fixed from the code
   (seg000:3f27, the click zones DS:1C90-1CBA, the place's first room record, the step table DS:1454; emulator-checked): up enters, an exit
   with bit 0x80 steps out into the desert that way (sietches: right, back, left; the palace: back only), in the open each arrow is a step and
-  stepping back onto the place's spot arrives there. To confirm on a capture: the arrows lit at a sietch and at the palace, and what the
-  desert view shows after a step (ours keeps the place's desert picture).
+  stepping back onto the place's spot arrives there. The view now follows the position (380c): straight back the place gets smaller
+  (sietch DS1-DS4, palace DP0 DP2 DP3, villages DV1-DV4, forts DF2-DF4, the capital DH1-DH3), elsewhere desert pictures by position.
+  To confirm on a capture: the arrows lit at a sietch and at the palace (the palace's record has no left / right exit, so the game does
+  nothing there), and the pictures step by step.
 
 ## Worm rides
 - The worm drawn over DFL2 (VER.BIN frames, one per picture): position and motion against a recording of a real ride.

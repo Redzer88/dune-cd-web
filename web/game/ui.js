@@ -2812,6 +2812,8 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'move' && t) {
     await troopTop(wrapText(V.order?.max === 3 ? COMMAND1[84] : COMMAND1[83], 150), false);
+    // 8110-811b: the prompt is said in the leader's voice: the command's number + 0x10A (person 15's files: PO15E, PO15F), once as the screen opens
+    if (V.order && !V.order.said) { V.order.said = true; const nm = V.order.max === 3 ? 'PO15FI' : 'PO15EI'; if (nm in LIPS) setTimeout(() => playNoticeVoice(nm), 0); }
     // the prospectors' three (80ac: DS:2136): ADD A DESTINATION (80c7: nothing), GIVE NEW DESTINATIONS (80d9: the picks cleared), Done (8214: the route
     // is what was picked), Cancel
     if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, true], [COMMAND1[0x5b], () => { V.order.picked = []; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);

@@ -10,18 +10,19 @@ export const lineStarting = (script, start) => (dialogue[script] ?? []).find(r =
 
 /** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),
  *  {FE} a page break, {91}{xx}/{92}{xx} a byte/word variable, {80}{00}{nn} a name part (1-12 first names, 13+ last names),
- *  {81}-{82} the place being talked about, {8B} Usul (Paul's Fremen name); {8C} the equipment named by [1203]; the other context fields ({83}-{8A}) are left out until decoded. */
+ *  {81}-{82} the place being talked about, {8B} Usul (Paul's Fremen name); {83}-{8A} and {8C} the COMMAND1 words at [11F1]..[11FF] and [1203] (with ctx.fields; otherwise {83} is ctx.item). */
 const FIRSTN = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 const LASTN = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
 export function fmtText(t, st, place = ['', ''], ctx = {}) {
   const hx = x => parseInt(x, 16);
   return (t ?? '')
     .replace(/\{80\}\{([0-9A-F]{2})\}\{([0-9A-F]{2})\}/g, (_, a, b) => { const n = hx(a) || hx(b); return n <= 12 ? FIRSTN[n] : LASTN[n - 12] ?? ''; })
-    .replace(/\{91\}\{([0-9A-F]{2})\}/g, (_, a) => st ? st[hx(a)] : '')
-    .replace(/\{92\}\{([0-9A-F]{2})\}/g, (_, a) => st ? (st[hx(a)] | st[hx(a) + 1] << 8) : '')
+    .replace(/\{91\}(?:\{([0-9A-F]{2})\}|(.))/g, (_, a, c) => st ? st[a ? hx(a) : c.charCodeAt(0)] : '')   // the address byte may be a printable character ("{91}<" = [3C])
+    .replace(/\{92\}(?:\{([0-9A-F]{2})\}|(.))/g, (_, a, c) => { if (!st) return ''; const k = a ? hx(a) : c.charCodeAt(0); return st[k] | st[k + 1] << 8; })
     .replace(/\{8C\}/g, () => st ? COMMAND1[(st[0x1203] | st[0x1204] << 8) - 1] ?? '' : '')   // the kind of equipment a troop looks for (seg000:7786: [1203] = 0xE8 + kind)
+    .replace(/\{8([3-9A])\}/g, (m, k) => { if (!st || !ctx.fields) return m === '{83}' ? ctx.item ?? '' : ''; const id = st[0x11ed + 2 * (hx(k) - 1)] | st[0x11ee + 2 * (hx(k) - 1)] << 8; let t = COMMAND1[id - 1] ?? '';
+      if (k === '5' && id === 0x73 && ctx.days != null) t = t.replace(/\d+(?!.*\d)/, String(ctx.days)); return t.trim(); })   // {83}-{8A}: the words at [11F1]..[11FF] (COMMAND1 numbers; {85} "for N days" gets N, seg000:32fe-3307)
     .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1]).replace(/\{8B\}/g, 'Usul')
-    .replace(/\{83\}/g, ctx.item ?? '')   // the equipment on offer
     .replace(/\{FE\}/g, ' ').replace(/\{[0-9A-F]{2}\}/g, '')
     .replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
 }
@@ -40,6 +41,14 @@ export function evalCond(raw, st) {
 }
 
 /** Topic c (0-7) of person n: the first line in script 8n+c whose condition holds, or null. */
+/** seg000:9f9e: the first line of person n's list c from position `from` whose condition holds (a line already said, flag 0x80, that is said
+ *  once (0x20, not 0x40) is passed over: [47C2] = 0x20); the line said gets 0x80 (a097); returns { line, next } or null at the end of the list. */
+export function lineFrom(st, dlg, n, c, from = 0) {
+  const L = dialogue[8 * n + c] ?? [];
+  for (let i = from; i < L.length; i++) { const r = L[i], f = flagsOf(dlg, r) ?? 0; if ((f & 0x80) && !(f & 0x40) && (f & 0x20)) continue;
+    if ((r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) { if (dlg) dlg[r.off] |= 0x80; return { line: r, next: i + 1 }; } }   // a097: a line said gets bit 0x80
+  return null;
+}
 export const lineFor = (st, n, c) => (dialogue[8 * n + c] ?? []).find(r => (r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) ?? null;
 
 export function setPhase(st, ph, news) {

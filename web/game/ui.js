@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap } from './zmap.js';
@@ -1505,7 +1505,7 @@ async function renderMap(sc, flight = false) {
     const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await addFig(troopFrames(q, dir), px, py, q);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
-  const animFigs = !flight && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact'); if (!animFigs) for (const f of figs) x.drawImage(f.ims[f.cur], f.x, f.y);   // under the boxes drawn next
+  const animFigs = !flight;
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
   if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
@@ -1581,9 +1581,9 @@ async function renderMap(sc, flight = false) {
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
   if (mp.mode === 'troop' && t) {
-    if (mp.more) await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], true);
-    else await troopTop(wrapText(`My troop is settled in ${t.at.name}. We've been doing ${jobText(t)}.`, 150), false);
-    cmds.push([COMMAND1[76], () => { mp.more = true; render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
+    if (mp.infoText == null) troopInfo(t, mp);
+    { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
+    cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
   } else if (mp.mode === 'occ' && t) {
     // CHANGE TROOP OCCUPATION (seg000:69b3) picks its menu by the troop's work: a new troop (job 2) the three specialities (DS:215A); a spy only
     // ATTACK (219A); otherwise by the job's group (693b): spice (216E), army (2182), ecology (21A6), each GO & SEARCH FOR EQUIPMENT first (greyed
@@ -1684,14 +1684,17 @@ async function renderMap(sc, flight = false) {
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
-  // the figures step together every 4th run of the map's 15-tick task (6b34: 300 ms); in the plain map modes they move on a layer of their own
+  // the map's task runs every 15 ticks (6b34, 75 ms): every 4th run all the figures step (6b4b); on the others only the troop in contact does
+  // ([4752]), so it moves four times as fast. They move on a layer of their own, which leaves the boxes clear (a box is always in front).
   const drawFigs = c => { for (const f of figs) c.drawImage(f.ims[f.cur], f.x, f.y); };
-  const stepFigs = () => { for (const f of figs) { if (f.next < 0) continue; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; } };
+  const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; };
   clearInterval(mapAnimTimer);
   if (animFigs) {
     const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
-    const paint = () => { lx.clearRect(0, 0, 320, 152); drawFigs(lx); }; paint();
-    mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); stepFigs(); paint(); }, 300); }
+    const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null;
+    const paint = () => { lx.clearRect(0, 0, 320, 152); drawFigs(lx); for (const [bx, by, bw, bh] of BOXES) lx.clearRect(bx, by, bw, bh); }; paint();
+    let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
+      if (!(run & 3)) figs.forEach(stepFig); else if (sel != null) figs.filter(f => f.troop?.i === sel).forEach(stepFig); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }
@@ -1700,11 +1703,20 @@ function clickSietch(s, flight) {
   if (V.order) { const o = V.order; if (!o.picked.includes(s.k)) o.picked.push(s.k); V.tip = `Destination: ${s.name}`; if (o.picked.length >= o.max) return doneOrder(); return render(); }
   V.tip = `${s.name}: ${s.prospected ? 'spice density ' + s.density : 'unprospected'}`; render();
 }
+// The troop box's words (seg000:7c02 -> 9719 -> 9f9e): the troop's summary (31f6) and its place's name (2e98) are set, then the next line of the
+// troop leader's list (person 0x0F, list 2) from where the last one stopped ([47BA]) whose condition holds; at the end of the list nothing new is
+// said and the next ask starts again from the top. Contacting a troop starts from the top; ASK FOR MORE INFORMATION (7bed) goes on.
+function troopInfo(t, mp) {
+  const st = g.st, o = t.o, d = g.w(o + 4); g.troopSummary(o); if (d >= 0x100) g.talkPlace(d); if (!inReach(t.at)) st[0x4c] = 0xff;   // 7c0e-7c17
+  const r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
+  if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }
+  mp.infoPos = r.next; mp.infoText = fmtText(r.line.text, st, t.at ? t.at.name.split('-') : ['', ''], { fields: true, days: g.jobDays }); persist();
+}
 function clickTroop(t) {
   const mp = V.mp ??= { mode: 'idle' };
   if (V.order) return;
   if (!inReach(t.at)) { V.tip = 'TOO FAR TO BE CONTACTED (Paul\'s powers too low)'; V.sel = null; return render(); }
-  V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.intro = false; render();
+  V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.infoPos = 0; mp.infoText = null; g.st[0x4c] = 0; mp.intro = false; render();   // a new contact: the last one ended (7b65: [4C] = 0)
 }
 function doneOrder() {
   const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }

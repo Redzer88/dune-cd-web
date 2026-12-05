@@ -340,6 +340,32 @@ export class Game {
     if (d < 0x100 || d >= 0x100 + 28 * 70) return; const st = this.st, e = st[o + 0x19];
     for (let b = 0; b < 8; b++) if (e & (0x80 >> b)) { const a = d + 0x14 + b; if (k > 0) st[a] = st[a] + 1 & 255; else if (st[a]) st[a]--; }
   }
+  /** seg000:31f6: the summary of troop o the troop's lines read: [2C] its place, [2E] its number, [30] its job byte, [2F] the job, [11F3] the job's
+   *  name (COMMAND1 0x18 + job); 32c7: [42] hours on the job ([2] - +0A), [41] in days, [11F5] how long (0x74 when it cannot work, else 0x70 under
+   *  3 hours, 0x71 under 16, 0x72 under 32, 0x73 "for N days" with N = hours / 16: returned as this.jobDays); 329d: [48] a miner's output this hour
+   *  (708a; +10 bits 2-3 cleared for any other job) and [4A] what it has made an hour; [32]/[34] +10/+12, [31] and [11FF] +12's low nibble, [36]
+   *  the motivation it works with (6efd), [38]-[3A] its skills and [11F7]-[11FB] their names (3310: 0xD1 + skill / 16), [44]/[46] +0C/+0E and
+   *  [11F1] the kind it carries home (0xE8 + +0E), [37] the skill of its job's group, [3B]/[3C] equipment and men, [40] days since it started;
+   *  then 331e for its place. */
+  troopSummary(o) {
+    const st = this.st, d = this.w(o + 4), nib = st[o + 3] & 15;
+    this.setw(0x2c, d); st[0x2e] = st[o]; st[0x30] = st[o + 3]; st[0x2f] = nib; this.setw(0x11f3, nib + 0x18);
+    const hrs = (this.time - this.w(o + 0xa)) & 0xffff; this.setw(0x42, hrs); st[0x41] = (hrs >> 4) & 255;
+    this.setw(0x11f5, (st[o + 3] & 0x10) ? 0x74 : hrs < 3 ? 0x70 : hrs < 0x10 ? 0x71 : hrs < 0x20 ? 0x72 : 0x73); this.jobDays = hrs >> 4;
+    let out = 0;
+    if (st[o + 3] !== 0) this.setw(o + 0x10, this.w(o + 0x10) & 0xfff3);
+    else { const cx = this.w(0x42); let q = 0; if (cx) { const n = this.w(o + 0xe); q = Math.floor(n / cx); if (cx < 2 * (n % cx)) q++; } this.setw(0x4a, q); out = this.mineOutput(o, d); }
+    this.setw(0x48, out);
+    this.setw(0x32, this.w(o + 0x10)); this.setw(0x34, this.w(o + 0x12)); st[0x31] = st[o + 0x12] & 15; this.setw(0x11ff, st[o + 0x12] & 15);
+    st[0x36] = this.effMotivation(o);
+    for (let k = 0; k < 3; k++) { st[0x38 + k] = st[o + 0x16 + k]; this.setw(0x11f7 + 2 * k, (st[o + 0x16 + k] >> 4) + 0xd1); }
+    this.setw(0x44, this.w(o + 0xc)); this.setw(0x46, this.w(o + 0xe)); this.setw(0x11f1, st[o + 0xe] + 0xe8);
+    st[0x37] = st[o + 0x16 + (nib >> 2)]; st[0x3b] = st[o + 0x19]; st[0x3c] = st[o + 0x1a];
+    st[0x40] = ((this.time >> 4) - st[o + 0x14]) & 255;
+    if (d >= 0x100 && d < 0x100 + 28 * 70) this.place(d);
+  }
+  /** seg000:2e98: the place a line talks about: [11ED] its first name (COMMAND1 byte), [11EF] its second (byte + 0x0C). */
+  talkPlace(d) { this.setw(0x11ed, this.st[d]); this.setw(0x11ef, this.st[d + 1] + 0x0c); }
   /** seg000:7f27: the free equipment at sietch d ([46FE..4704]): its stock (+14..+1A: harvesters, ornithopters, krys knives, laser guns, weirding
    *  modules, atomics, bulbs) less one of each kind every troop housed there (its list from +9, 6906) carries (+19 bits 0x80..0x02), not below 0. */
   freeKit(d) {

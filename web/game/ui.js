@@ -683,6 +683,7 @@ function drawSlots(sc, sheet, layout, slots) {
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; if (w.id < 23) V.figPos[w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8)
+    if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
     const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
@@ -694,6 +695,7 @@ function drawSlots(sc, sheet, layout, slots) {
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
   if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; }
+  if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
@@ -850,8 +852,12 @@ setInterval(() => {
   // 2c23-2c43: a troop's leader (0x0E / 0x0F) speaks with the face of a troop there: troop 3 for message 0x0E, else the first one listed at the place
   // ([di+9]); his look from the troop number (9123)
   let w = { id, name: PEOPLE[id] ?? 'A Fremen' };
-  if (n.who >= 14 && n.place) { const tid = n.code === 0x0e ? 3 : st[n.place + 9]; if (tid) { const o = 0x8aa + 27 * (tid - 1), num = st[o], kind = num % 3;
-    w = { id: 15, name: 'A Fremen', troopO: o, headSheet: 'FRM' + (kind + 1), face: Math.floor(num / 3) % (kind ? 17 : 15) }; } }
+  const look = o => { const num = st[o], kind = num % 3; return { id: 15, name: 'A Fremen', troopO: o, headSheet: 'FRM' + (kind + 1), face: Math.floor(num / 3) % (kind ? 17 : 15) }; };
+  if (n.who >= 14 && n.place) { const tid = n.code === 0x0e ? 3 : st[n.place + 9]; if (tid) w = look(0x8aa + 27 * (tid - 1)); }
+  // said at once at Paul's place (2afa -> 96d8 -> 9123): 0x0F speaks with the face of the chief at [476C] in his room's list ([4758]), 0x0E with the
+  // troop not rallied there ([4756]); (2c23's choice above is the vision's)
+  if (n.who >= 14 && noticeSpeakerHere(n) && V.kind === 'cave') { const L = troopLeaders(here(), V.rec), ra = L.filter(q => q.leader === 'ra'), un = L.find(q => q.leader === 'un');
+    const q = n.who === 0x0e ? un : ra.find(q => q.slot - 15 === (V.chiefIdx ?? 0)) ?? ra[0]; if (q) w = look(q.troopO); }
   const vision = !noticeSpeakerHere(n);
   if (!vision) { V.notice = { w, text, bg, inset, vision, voice: noticeLast?.voice, then: noticeLast?.then }; persist(); render(); return; }
   // 2c92: transition 6 into the vision (DNVGA CS:2F53): the view in 2x2, 4x4 then 8x8 blocks (36 ticks each), the new picture and palette (0b0c),
@@ -1336,8 +1342,8 @@ async function render() {
     let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
     const vis = V.notice.vision ? await visionCanvas(V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null, head) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
-    else { for (const n of V.notice.bg) sc.append(n);
-      if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
+    else { for (const n of V.notice.bg) if (!(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // the room behind, without its people (as the game's close-ups)
+      if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis) sc.append(await mapInset(V.notice.inset));
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }

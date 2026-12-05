@@ -113,6 +113,13 @@ export class Game {
   /** seg000:7b6a: Paul stops talking to a troop's leader: 1ebe (in phases 0x60-0x63 a troop Chani released, +12 0x800, moves the story to phase 0x64),
    * +10 keeps only bits 0x3F0, +12 loses 0x1A00, the start day (+14) is today. */
   endTalk(i) { const o = 0x8aa + 27 * i; if ((this.w(o + 0x12) & 0x800) && (this.st[0x2a] - 0x60 & 255) < 4) this.setPhase(0x64); this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
+  /** seg000:9584 (the state part of OVERPOWER THE PRISONER): once per person ([EE], bit by picture pic) the captive troop o's motivation and the
+   *  captain's resistance [ED] drop by 41; below zero (signed byte) he is held: o+3 and the captain's record +0F (10A7) get bit 0x10. */
+  overpowerTry(pic, o) {
+    const st = this.st, bit = (1 << pic) & 0xffff; if (this.w(0xee) & bit) return;
+    this.setw(0xee, this.w(0xee) | bit); st[o + 0x15] = st[o + 0x15] - 0x29 & 255; st[0xed] = st[0xed] - 0x29 & 255;
+    if (st[0xed] & 0x80) { st[o + 3] |= 0x10; st[0x10a7] |= 0x10; }
+  }
   /** An order to go: one place; troop 3 (record 08E0) takes up to three, kept as the game keeps them at [11D3] (seg000:8217-822d). */
   moveTroop(i, dests) {
     const t = this.troop(i); const list = (Array.isArray(dests) ? dests : [dests]).filter(Boolean); if (!list.length || !t.rallied) return false;

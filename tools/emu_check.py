@@ -35,6 +35,7 @@ def load(exe):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('routine'); ap.add_argument('--arg', default=None)
     ap.add_argument('--exe', default=os.path.expanduser('~/Downloads/dune_iso/files/DNCDPRG.EXE')); ap.add_argument('--stub', default=''); ap.add_argument('--regs', default='', help='dx=HEX,bx=HEX,... set before the run')
+    ap.add_argument('--mem', default='', help='addr=word,... (hex) DS words set before the run')
     ap.add_argument('--watch', default='', help='IPs (hex, comma) at which to print the registers')
     a = ap.parse_args()
     mem = load(a.exe)
@@ -58,6 +59,8 @@ def main():
     mem[SCRATCH * 16:SCRATCH * 16 + 0x10000] = b'00000 ' * 10922 + b'0000'
     struct.pack_into('<H', mem, SSEG * 16 + STACK, SENT)
 
+    for kv in [x for x in a.mem.split(',') if x]:
+        k, v = kv.split('='); w(int(k, 16), int(v, 16))
     if a.arg and a.routine == '7b6a': w(0x46ef, int(a.arg, 16)); mem[LOAD * 16 + 0x7b8c] = 0xc3   # leaving a talk: the troop on screen [46EF]; the rest (lips, screen) is not run
     uc = Uc(UC_ARCH_X86, UC_MODE_16); uc.mem_map(0, 1 << 20); uc.mem_write(0, bytes(mem))
     for r, v in [(UC_X86_REG_CS, LOAD), (UC_X86_REG_DS, DSEG), (UC_X86_REG_ES, DSEG), (UC_X86_REG_SS, SSEG), (UC_X86_REG_SP, STACK)]: uc.reg_write(r, v)
@@ -65,6 +68,7 @@ def main():
     for kv in [x for x in a.regs.split(',') if x]:
         k, v = kv.split('='); uc.reg_write({'ax': UC_X86_REG_AX, 'bx': UC_X86_REG_BX, 'cx': UC_X86_REG_CX, 'dx': UC_X86_REG_DX, 'si': UC_X86_REG_SI, 'di': UC_X86_REG_DI}[k], int(v, 16))
     if a.arg and a.routine == '3f27': uc.reg_write(UC_X86_REG_BP, int(a.arg, 16))   # the arrows: bp 1-4
+    elif a.arg and a.routine == '9584': pass   # (its inputs are DS words, --mem)
     elif a.arg and a.routine != '121f': uc.reg_write(UC_X86_REG_SI if a.routine in ('66ce', '401f', '31f6') else UC_X86_REG_DI, int(a.arg, 16))   # rally takes the troop in si
     stop = {}
     def on_intr(uc, n, _): stop['why'] = f'interrupt {n:#x} at {uc.reg_read(UC_X86_REG_CS):04x}:{uc.reg_read(UC_X86_REG_IP):04x}'; uc.emu_stop()

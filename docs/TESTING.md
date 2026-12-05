@@ -93,7 +93,7 @@ Items built from the code (or measured once) that still want a capture of the re
 ## Troop leaders in the places (built from 3127 / 316e / 90bd / 9123)
 - Who stands where: room 2 (room 3 for a troop out of the fight at a fort; room 1 while the place is under attack); the troop not rallied ('Fremen',
   WORK FOR ME / RALLY ME after chapter 0x2C), rallied ones ('Fremen Chief', '2nd Fremen Chief'... 'Prospector Chief', GIVE ORDERS TO TROOP), the
-  Harkonnen captain held at a fort (OVERPOWER THE PRISONER: not ported). Faces FRM1-3 by troop number mod 3, the face by number / 3.
+  Harkonnen captain held at a fort. Faces FRM1-3 by troop number mod 3, the face by number / 3.
 - Confirmed in DOSBox (Ergsun-Tsymyn, day 29-30, source_assets/compare/busy_sietch_real_vs_ours.png): four, then five rallied troops stand where ours
   puts them; the list reads Fremen Chief, 2nd ... 5th Fremen Chief, then STILGAR (30a1: people not with Paul first, his companions after them).
   The 3rd chief's close-up (troop 14: FRM3, face 4, chief_talk_real.png) matches, and his face stays the same while he talks (994f: [47D0] set
@@ -120,4 +120,8 @@ Items built from the code (or measured once) that still want a capture of the re
   still to watch: the density map colouring each field as it is done, and miners then working it.
 - Still differs: the zoomed room behind a chief's close-up shows another part of the chamber (the zoom's centre is ours).
 - A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
+- OVERPOWER THE PRISONER (90c4 / 9584 / 31c9): offered by anyone else in the room while the captain is not held; each person once lowers the troop's
+  motivation and the captain's resistance [ED] (its motivation) by 41; below zero he is held. State checked in the emulator (4 staged cases, all
+  equal); tried at Carthag-Tabr: the chief (80 -> 39, 'I can't overpower him alone...'), then Stilgar (held, 'We were enough to handcuff him...').
+  Still to see in the real game; and what questioning the held captain gives (his own lines) is not checked.
 - Still to compare: a refused rally (low charisma).

@@ -649,6 +649,10 @@ function troopLeaders(s, recIdx) {
   }
   const look = o => { const n = st[o], kind = n % 3, q = Math.floor(n / 3) % (kind ? 17 : 15); return { sprite: PERS[28 + 2 * kind], sprite2: PERS[29 + 2 * kind], headSheet: 'FRM' + (kind + 1), face: q }; };
   if (hark) out.push({ id: 12, slot: 12, name: COMMAND1[0x83], troopO: hark, leader: 'hark', sprite: PERS[24], sprite2: PERS[25], headSheet: 'HARK' });
+  // 31c9-31ea, once each time the room's people are placed: the captain's record (1098) +0F bit 0x10 = the troop's +3 bit 0x10, [EE] (who has tried to
+  // overpower him) = 0, [ED] (his resistance) = the troop's motivation, or 0xFF once it is held (bit 0x10)
+  const key = `${d}:${recIdx}`; if (hark && V.harkSetup !== key) { V.harkSetup = key; st[0x10a7] = (st[0x10a7] & 0xef) | (st[hark + 3] & 0x10); st[0xee] = 0; st[0xef] = 0; st[0xed] = st[hark + 3] & 0x10 ? 0xff : st[hark + 0x15]; }
+  if (!hark && V.harkSetup?.startsWith(d + ':' + recIdx)) V.harkSetup = null;
   if (un) out.push({ id: 14, slot: 14, name: COMMAND1[0x85], troopO: un, leader: 'un', ...look(un) });
   ra.forEach((o, j) => { if (o) out.push({ id: 15, slot: 15 + j, name: j + 1 === pros && st[0x2a] >= 5 ? COMMAND1[0x8e] : COMMAND1[0x86 + j], troopO: o, leader: 'ra', ...look(o) }); });
   return out;
@@ -750,15 +754,29 @@ function what(w) {
   V.msg = `${w.name}: ${fmtText(pages[0], g.st, placeNames(), ctx())}`;
   V.conv.pageNo = 0; startVoice(w, r); V.talkUntil = Date.now() + 60 * V.msg.length; persist(); render();
 }
+// 9584 OVERPOWER THE PRISONER: once per person ([EE], a bit by the speaker's picture) the captive troop's motivation and the captain's resistance [ED]
+// drop by 41; below zero (signed) he is held: the troop's +3 and his record's +0F get bit 0x10. Then the speaker says the line of list 0x85 (the
+// notices' fifth: 'We were enough to handcuff him...' when [ED] > 128, else 'I can't overpower him alone...'), with the notice voice ([47DC])
+function overpower(w, captive) {
+  const st = g.st, pic = w.troopO ? 0x0f : st[0xfd8 + 16 * w.id + 14], o = captive.troopO;
+  g.overpowerTry(pic, o);
+  const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
+  persist(); render();
+}
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
-  // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03); the Harkonnen captain held at a fort OVERPOWER THE PRISONER (9584, not ported)
+  // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03)
+  // 90c4-90d7: with the captain in the room ([12] bit 0x1000) and not yet held ([10A7] bit 0x10), anyone else's second line is OVERPOWER THE PRISONER (9584)
+  const captive = V.kind === 'cave' && w.leader !== 'hark' && !(g.st[0x10a7] & 0x10) ? troopLeaders(here(), V.rec).find(q => q.leader === 'hark') : null;
+  if (captive) { const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }];
+    return [[`${w.name}: Talk to me`, () => talk(w)], [COMMAND1[0x9b], () => overpower(w, captive)], wh, stop]; }
   if (w.leader) {
     const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }], talkL = [`${w.name}: Talk to me`, () => talk(w)];
     if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
     if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { V.conv = null; V.talkTo = null; troopMenu((w.troopO - 0x8aa) / 27); }], wh, stop];
-    return [talkL, [COMMAND1[0x9b], () => {}, true], wh, stop];
+    const comp = g.st[0xfd8 + 16 * 12 + 15] & 0x40;   // the captain himself (90f7): the ordinary second line
+    return [talkL, [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)], wh, stop];
   }
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)

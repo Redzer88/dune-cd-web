@@ -1476,7 +1476,7 @@ async function renderMap(sc, flight = false) {
   const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
-  const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
+  const sprite = async (k, px, py) => { const im = await onmap(k); x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); x.restore(); };   // inside the map's window (4,4)-(316,148)
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
   // its place's screen position plus the offset of its slot (+2) from the table at DS:1672 (the two rows swapped while the place is under
@@ -1698,7 +1698,8 @@ async function renderMap(sc, flight = false) {
       const ims = await Promise.all(frames.map(f => onmap(f[0]))), cx = tf.x + (tf.ims[0].width >> 1), cy = tf.y + (tf.ims[0].height >> 1);
       ring = { frames, ims, x: cx - (ims[0].width >> 1), y: cy - (ims[0].height >> 1), cur: 0, next: Math.floor(Math.random() * frames.length) }; }
     const all = ring ? [...figs, ring] : figs;
-    const paint = () => { lx.clearRect(0, 0, 320, 152); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); for (const [bx, by, bw, bh] of BOXES) lx.clearRect(bx, by, bw, bh); }; paint();
+    // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
+    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of BOXES) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));

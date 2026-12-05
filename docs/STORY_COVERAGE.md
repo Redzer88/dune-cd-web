@@ -7,18 +7,18 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 
 | action | routine | what it does | ours |
 |---|---|---|---|
-| 1 / 2 / 7 | a1d0 / a1d6 / a1dc | `[47A5]` = FF / 0 / 80 (the conversation's state: whether the menu offers orders, etc.) | missing |
+| 1 / 2 / 7 | a1d0 / a1d6 / a1dc | `[47A5]` = FF / 0 / 80: the answer; Come with me (95f7) and Stay here (9543) take effect only if it is still FF after the reply (a1c4 / a1e2) | built (core lineAction / answeredYes; replaces the wording guess) |
 | 3 | a1f7 | starts an event script chosen by phase (<0x14: cs:12F8, <0x18: 134F, <0x30: 1370, else 12DB) via 1771 | built |
 | 4 / 5 | a244 / a248 | comms room: `[476D]` = 0 / 1, `[9F]` = 0, menu DS:1FFE | missing |
 | 6 | a1e8 | ends the conversation run | built |
-| 8 | a1ed | by speaker: the smuggler (0x0D) starts chapter 15 (phase 0x3C); 0x0C reveals the sietch at `[11CE]` | smuggler built; 0x0C missing |
-| 9 | a125 | by speaker (3 -> 24ee) | missing |
+| 8 | a125 | by speaker: Jessica (1) widens Paul's reach [1176] (a186, emulator-checked); Duncan (3) 2239; Stilgar (5) a screen callback; 0x0C makes the sietch at `[11CE]` known; the smuggler (0x0D) 2388 | built except Stilgar's screen |
+| 9 | a157 | Duncan (3) 24ee (the bill), Stilgar (5) 2d2c, the smuggler (0x0D) 2419 | Duncan's built; Stilgar's and the smuggler's not read |
 | 10 | a25b | picks a picture for the line ([47E1] / [47E4] from the table at 197C) | missing |
 | 11 | a219 | sub-step: `[2A]` + 1, `[FF]` = 0, b17a; at phase 1, 100b (Duncan arrives) | built (b17a not read) |
 | 12 | a235 | next chapter: `([2A] & FC) + 4` through set_game_phase | built |
 | 13 | a28e | opens the sietch screen for `[47E6]` | missing |
 | 14 | a1ed? / inc `[C2]` | `[C2]` + 1 | built |
-| 15 | a172 | not read | missing |
+| 15 | a172 | Jessica (1) [F5] + 1; Duncan (3) 24a3: before 0x10 his record +0F bit 4, after it the Emperor's answer | built (the answer is sent with the load in the page) |
 
 ## 2. Direct phase changes in the code
 
@@ -76,4 +76,4 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 ## Order of work
 1. ~~The chapter handlers~~ done.
 2. ~~Direct triggers~~ done except 0xC8 (the ending).
-3. ~~Event scripts and line action 3~~ done. The missing line actions: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.
+3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. Left: 4 / 5 (the comms room menu), 9 for Stilgar and the smuggler, 10 (a line's picture), 13 (the sietch screen); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

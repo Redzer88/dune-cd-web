@@ -273,7 +273,7 @@ function castSlots() {
 function scriptSay(n) {
   const st = g.st; prep(st, n); const pick = lineFrom(st, g.dlg ? g.dlg.slice() : null, n, 7, 0, 0x80)?.line; if (!pick) return false;
   const ev = []; if (noteOf(pick) && g.dlg && !(g.dlg[pick.off] & 0x80)) (g.extra.bookOrder ??= []).push(pick.off);
-  speak(st, g.dlg, pick, e => ev.push(e)); st[0x23] = n;
+  speak(st, g.dlg, pick, e => ev.push(e), a => g.lineAction(a, n)); st[0x23] = n;
   const w = { id: n, name: PEOPLE[n] ?? 'A Fremen' }; V.conv = { n, script: true, last: pick }; startVoice(w, pick);
   V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); return true;
 }
@@ -449,7 +449,7 @@ async function dead3Stages() {
 function greetOnArrival() {
   if (V.kind !== 'cave') return; const s = here(), rec = areaOf(s)?.rooms[V.rec - 1]; if (!rec) return;
   for (const w of peopleHere(s, rec, V.rec)) { if (w.id >= 16) continue; prep(g.st, w.id); const r = lineFor(g.st, w.id, 4); if (!r) continue;
-    const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(g.st, g.dlg, r, e => ev.push(e)); V.conv.last = r; startVoice(w, r);
+    const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(g.st, g.dlg, r, e => ev.push(e), a => g.lineAction(a, w.id)); V.conv.last = r; startVoice(w, r);
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx())}`; persist(); render(); return; }
 }
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
@@ -509,7 +509,6 @@ function drawSlots(sc, sheet, layout, slots) {
       sc.append(h('img', { src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
-const REFUSAL = /\bno\b|can't|have to stay|too tired|don't think|I'm staying|stay here!|work left|useless|not too far|don't tell me/i;
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id;
@@ -519,13 +518,14 @@ function talk(w, topic) {
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
   // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
+  if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : null;   // the lines that ask for an answer
-    if (topic === 5 && !REFUSAL.test(r.text || '')) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // MODEL: the game's accept/refuse rule is not decoded; lines read as refusals do not recruit
-    if (topic === 6) { leave(w.id); ev.push(w.name + ' stays here'); }
+    if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
+    if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0; startVoice(w, r);
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
@@ -535,6 +535,7 @@ function talk(w, topic) {
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
 function tradeAct(w, a, ev) {
+  g.lineAction(a, w.id);   // the state parts of the line's action (core lineAction)
   if (w.id === 13 && a === 8) { setPhase(g.st, 0x3c, e => ev.push(e)); if (!T.nextOffer(g)) ev.push('he has nothing in stock'); }   // the first smuggler visit starts chapter 15 (seg000:2388)
   if (w.id === 3 && a === 8) T.loadOldestBill(g);
   if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)

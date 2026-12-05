@@ -1087,6 +1087,32 @@ export class Game {
     this.post(this.emperor(163 + m));
   }
   emperor(n) { return { n, cf: this.st[0xcf], dem: this.w(0xbc) * 10 }; }
+  /** A spoken line's action (seg000:a055 -> table CS:A107 by the low nibble of the line's flags) for the parts that change the game's state, by the
+   * speaker [47C4] = who. 1 / 2 / 7 (a1d0 / a1d6 / a1dc): the answer [47A5] = FF / 0 / 80 (outside the saved block: extra.answer), which "Come with
+   * me" / "Stay here" and orders check after the reply (a1c4 sets FF first, a1e2 compares). 8 (a125): Jessica (1) widens Paul's reach (a186); the
+   * Fremen guide (0x0C) makes the sietch at [11CE] known (+0A bit 7, without 425b's count). 15 (a172): Jessica [F5] + 1 (her remark on Paul's tired face
+   * is said once); Duncan (3) before phase 0x10 sets his record's +0F bit 4 (24a3; from 0x10 on the Emperor's answer, which the page sends with the load).
+   * The rest (3, 6, 11, 12, 14 in story.js; Duncan's, Stilgar's and the smuggler's trade and screens in the page) is handled elsewhere. */
+  lineAction(a, who) {
+    const st = this.st;
+    if (a === 1 || a === 2 || a === 7) this.extra.answer = a === 1 ? 0xff : a === 2 ? 0 : 0x80;
+    else if (a === 8 && who === 1) this.reachUp();
+    else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
+    else if (a === 15 && who === 1) st[0xf5] = st[0xf5] + 1 & 255;
+    else if (a === 15 && who === 3 && st[0x2a] < 0x10) st[0xff7] |= 0x10;
+  }
+  /** a1c4 / a1e2: the answer is FF before the reply; the reply's action 2 or 7 changes it, and only FF is a yes. */
+  askStart() { this.extra.answer = 0xff; }
+  get answeredYes() { return (this.extra.answer ?? 0xff) === 0xff; }
+  /** seg000:a186 (Jessica's action 8): with [0A] bit 1 the reach [1176] becomes -30 (no limit) and charisma + 40; otherwise from 1 it becomes 30 with
+   * charisma + 10, and from more it grows by 20. [D5] = 0 from 100 on, else 0x80 - reach / 6. */
+  reachUp() {
+    const st = this.st; let ax;
+    if (st[0x0a] & 2) { this.charismaUp(0x28); ax = 0xffce; }
+    else { ax = this.w(0x1176); if (ax === 1) { this.charismaUp(10); ax = 10; } }
+    ax = ax + 0x14 & 0xffff; this.setw(0x1176, ax);
+    st[0xd5] = ax >= 0x64 ? 0 : 0x80 - Math.floor(ax / 6) & 255;
+  }
   gameOver() { this.extra.over = 'The Emperor has lost patience with House Atreides. The Sardaukar are coming: the game is over.'; this.say('game over: the shipments failed'); }
 
   /** seg000:1d10 (the hour-15 handler 1dfe): on a coin flip every Harkonnen troop with 10-1990 men gains 10. */

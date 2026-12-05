@@ -1035,7 +1035,9 @@ function convCmds(w) {
   if (w.leader) {
     const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }], talkL = [`${w.name}: Talk to me`, () => talk(w)];
     if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
-    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { V.conv = null; V.talkTo = null; troopMenu((w.troopO - 0x8aa) / 27); }], wh, stop];
+    // 5a03 GIVE ORDERS TO TROOP: the talk ends (8c8a), the troop is the one picked ([1954]), the Dune Map comes in (5a1a: transition 0x34) and its
+    // orders open there as for a troop clicked on the map (8685)
+    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); dissolve(() => { go('map'); clickTroop(g.troop(i)); }); }], wh, stop];
     const comp = g.st[0xfd8 + 16 * 12 + 15] & 0x40;   // the captain himself (90f7): the ordinary second line
     return [talkL, [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)], wh, stop];
   }

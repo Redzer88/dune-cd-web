@@ -948,7 +948,7 @@ export class Game {
       if (cx < this.w(0xca)) { this.setw(0xca, cx); this.setw(0xcc, s); }
     }
     const dir = bp => { const t = this.w(bp), cx = this.w(t + 4), di = this.w(t + 2);   // 5323 -> 5133
-      let bx = S(cx - by), ddx = S(di - dx); if (bx < 0x80) { bx >>= 1; ddx >>= 1; }
+      let bx = S(cx - by), ddx = S(di - dx); if (bx < -0x80 || bx >= 0x80) { bx >>= 1; ddx >>= 1; }   // 83 FB 80 = cmp bx,-80h (the listing prints 80h), then 81 FB 80 00
       bx = S((bx & 255) << 8); const ax = Math.abs(bx), c = Math.abs(ddx); let al;
       if (c >= ax) { if (c < 1) al = 0; else { al = Math.trunc(32 * bx / ddx) & 255; al = al + (ddx >= 0 ? 0x40 : 0xc0) & 255; } }
       else { al = Math.trunc(32 * ddx / bx) & 255; if (bx >= 0) al = al - 0x80 & 255; al = -al & 255; }

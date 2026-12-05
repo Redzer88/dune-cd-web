@@ -65,7 +65,7 @@ def main():
     for kv in [x for x in a.regs.split(',') if x]:
         k, v = kv.split('='); uc.reg_write({'ax': UC_X86_REG_AX, 'bx': UC_X86_REG_BX, 'cx': UC_X86_REG_CX, 'dx': UC_X86_REG_DX, 'si': UC_X86_REG_SI, 'di': UC_X86_REG_DI}[k], int(v, 16))
     if a.arg and a.routine == '3f27': uc.reg_write(UC_X86_REG_BP, int(a.arg, 16))   # the arrows: bp 1-4
-    elif a.arg and a.routine != '121f': uc.reg_write(UC_X86_REG_SI if a.routine in ('66ce', '401f') else UC_X86_REG_DI, int(a.arg, 16))   # rally takes the troop in si
+    elif a.arg and a.routine != '121f': uc.reg_write(UC_X86_REG_SI if a.routine in ('66ce', '401f', '31f6') else UC_X86_REG_DI, int(a.arg, 16))   # rally takes the troop in si
     stop = {}
     def on_intr(uc, n, _): stop['why'] = f'interrupt {n:#x} at {uc.reg_read(UC_X86_REG_CS):04x}:{uc.reg_read(UC_X86_REG_IP):04x}'; uc.emu_stop()
     def on_out(uc, addr, size, _): stop['why'] = f'left the game code at {addr:#x}'; uc.emu_stop()

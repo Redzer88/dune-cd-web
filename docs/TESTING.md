@@ -85,6 +85,12 @@ Items built from the code (or measured once) that still want a capture of the re
   word gaps 6, full lines justified, line breaks kept, white with a black edge, ending at row 146; Balloons shown the same way until the bubble is
   ported); the top row ">>>>  TALK TO ME  <<<<" while a line is spoken; a chief's own face sequence and mouths (994f, 9e12: 4 mouths a face); the
   leaders' voices numbered from person 14 (a6e6: the chief's "We've been doing..." had played "Everybody is ill here. We need help.").
+- Voice takes (8a3b / 8acc / 89d3, a8fa): a line with flag 0x10 has a recording per value of its first known word; the job picks it for "We've been
+  doing {84}" (PO049I spice mining, PO049IE Military Training, confirmed by the user in DOSBox). After a leader's line with action 13 the place's
+  name follows as its own clip (a28e / a789). To confirm by ear: a take chosen by an item, a skill or a number, and the place-name clip.
+- The figures behind a leader's lines (31f6: job, hours / days on it, output, skills and their names, motivation, kit, men, the place's summary
+  331e) checked in the emulator for every troop of every save: tools/emu_troops.sh, 335 runs, all equal. It found the nearest-place directions
+  one point off: 5133 halves the differences only when the rows are 128 or more apart (83 FB 80 = cmp bx,-80h), as the flight code already had.
 - Still differs: the zoomed room behind a chief's close-up shows another part of the chamber (the zoom's centre is ours).
 - A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
 - Still to compare: a refused rally (low charisma).

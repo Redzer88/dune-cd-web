@@ -28,7 +28,7 @@ const R = {
   '1d10': () => g.harkonnensGrow(), '63f0': () => g.mapDay(), '1d9f': () => g.releaseEvent(), '331e': () => g.place(parseInt(arg, 16)),
   '66ce': () => g.rally((parseInt(arg, 16) - 0x8aa) / 27), '7b6a': () => g.endTalk((parseInt(arg, 16) - 0x8aa) / 27),
   '121f': () => g.setPhase(parseInt(arg, 16)), '425b': () => g.reveal(parseInt(arg, 16)),
-  '401f': () => g.paulArrives(parseInt(arg, 16)),
+  '401f': () => g.paulArrives(parseInt(arg, 16)), '31f6': () => g.troopSummary(parseInt(arg, 16)),
   'a186': () => g.reachUp(), '2d2c': () => g.stilgarAttack(),
   '4057': () => { const [dx, bx] = (process.env.REGS ?? '').split(',').map(v => parseInt(v.split('=')[1], 16)); g.standAt(dx, bx); },
   '3f27': () => { const bp = parseInt(arg, 16), rt = JSON.parse(fs.readFileSync('web/assets/text/room_table.json')), A = rt.areas ?? rt, area = A[String(g.st[5])];

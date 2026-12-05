@@ -180,7 +180,7 @@ const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 const slots = () => { try { return JSON.parse(localStorage.getItem('dune.saves') || '[]'); } catch { return []; } };
 function saveSlot() { try { const data = localStorage.getItem('dune.game'); if (!data) return null; const s = here(), label = `Day ${g.day} · hour ${g.hour} · ${s?.name ?? '?'}${V.kind === 'cave' ? ' (inside)' : ''}`;
   const list = [{ id: Date.now(), label, data }, ...slots()].slice(0, 10); localStorage.setItem('dune.saves', JSON.stringify(list)); return label; } catch { return null; } }
-function loadSlot(id) { const q = slots().find(x => x.id === id); if (!q) return; try { stopFlight(); localStorage.setItem('dune.game', q.data); } catch { return; } location.reload(); }
+function loadSlot(id) { const q = slots().find(x => x.id === id); if (!q) return; try { stopFlight(); localStorage.setItem('dune.game', offGlobe(q.data)); } catch { return; } location.reload(); }
 // The game's save files (create_save_cl b389 / b30f): Log 1 and Log 2 (DUNE37S1 / S2) written by SAVE GAME, DUNE37S3 'LAST ENTERING INTO A PLACE' and
 // DUNE37S4 'LAST ENTERING NEW SIETCH' written by the game itself (3f7e / 3fa4). Ours keep them in the browser; a slot never written falls back to the
 // game's own file of that number. A Log's label gets its day and time (b2c4: day ((t + 3) >> 4) + 1, the time from COMMAND1 0x117's list)
@@ -192,17 +192,19 @@ async function slotTime(k) {
   try { const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); return sv.state[2] | sv.state[3] << 8; } catch { return null; } }
 function slotLabel(k, t) { const base = COMMAND1[0x10d + k] ??`Log ${k}`; if (t == null || k > 2) return base; const times = (COMMAND1[0x116] ?? '').match(/.{1,10}/g) ?? [];
   return base.replace(/DAY\s+\d+/, 'DAY ' + String(((t + 3) >> 4) + 1).padStart(2, ' ')).replace(/\d+\.\d+ [ap]\.m\./, (times[t & 15] ?? '').trim()); }
-function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { stopFlight(); localStorage.setItem('dune.game', d); location.reload(); return; } const name = `DUNE37S${k}.SAV`; if (M.saves.includes(name)) start(name); }
+// a load (b3b0) starts the game again where the save left Paul, never on the Globe (saves made before the fix kept 'globe' as the view)
+const offGlobe = d => { try { const q = JSON.parse(d); if (q.V?.kind === 'globe') { q.V.kind = 'outside'; return JSON.stringify(q); } } catch {} return d; };
+function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { d = offGlobe(d); stopFlight(); localStorage.setItem('dune.game', d); location.reload(); return; } const name = `DUNE37S${k}.SAV`; if (M.saves.includes(name)) start(name); }
 async function slotMenu(kind, done) {   // DS:207C (save: Log 1, Log 2) / DS:208C (load: the four), then Cancel (COMMAND1 0xA3); a slot without a save greyed
   const ks = kind === 'save' ? [1, 2] : [1, 2, 3, 4], ts = await Promise.all(ks.map(slotTime));
   return [...ks.map((k, i) => [slotLabel(k, ts[i]), () => { if (kind === 'save') { V.msg = (writeGameSlot(k) ? COMMAND1[0x112] : COMMAND1[0x113]).trim(); done(); } else loadGameSlot(k); }, kind === 'load' && ts[i] == null]),
     [COMMAND1[0xa2].trim(), done]]; }
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
+function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
 // and keeping the flight music on)
 function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
 async function start(name) {
-  stopFlight(); V.saveName = name;
+  stopFlight(); V.saveName = name; V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; clearInterval(globeTimer);
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); wire(g); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside

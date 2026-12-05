@@ -561,6 +561,26 @@ function convCmds(w) {
 const placeNames = () => here().name.split('-');
 /** The first notice waiting (core.js notice, DS:1190), as the game says it (seg000:2bd2 / 2c16 / 96d8): the line of script 0x84 picked by [EA] = its code,
  * spoken by person AH, or for 0x0F by the leader of the first troop at the place (troop 3 for 0x0E); the place fills {81}-{82}. MODEL: shown at once on the next screen, without the game's delay and call transition. */
+// seg000:2b2a, the idle loop (from phase 0x15; on the main view, no battle, cutscene or flight): with a notice waiting and 50 timer ticks (0.25 s) since
+// the view was drawn or the player acted ([DC5A]), a notice whose speaker is at Paul's spot ([12]: the people there and his companions, by picture;
+// a troop's leader only at its own place) is said at once (2ad8 -> 2afa); otherwise from 450 ticks (2.25 s) (2bd2): its place is brought up to date
+// (331e) and the speaker says it in close-up (96d8: script 132 by the code [EA]). NOT PORTED: the two driver transitions in between (0x28 at 50-150
+// ticks, 0x26 at 250-350: 2b90, effects of DNVGA not decoded).
+function noticeSpeakerHere(n) {
+  if (n.who === 0x0f) { const s = here(); return !V.desert && n.place === s.o && (V.kind === 'cave' || V.kind === 'outside'); }
+  const here_ = V.kind === 'cave' ? peopleHere(here(), areaOf(here())?.rooms[V.rec - 1], V.rec) : companions().map(id => ({ id }));
+  return here_.some(w => w.id < 16 && g.st[0xfd8 + 16 * w.id + 14] === n.who) || companions().some(id => g.st[0xfd8 + 16 * id + 14] === n.who);
+}
+setInterval(() => {
+  if (!g || V.notice || g.st[0x2a] <= 0x14 || !g.nextNotice || V.conv || V.script || g.extra.script || V.fly || V.orniFlight || V.blocked || g.extra.over) return;
+  if (V.kind !== 'outside' && V.kind !== 'cave') return;
+  const idle = Date.now() - (V.drawnAt ?? Date.now()), n = g.nextNotice;
+  if (idle < 250 || (idle < 2250 && !noticeSpeakerHere(n))) return;
+  const st = g.st; if (n.place && n.place - 0x100 >>> 0 < 0x7aa) g.place(n.place);   // 2bf1: 331e
+  const bg = snapScene(), text = noticeText(); if (!text) { render(); return; }
+  const id = n.who < 14 ? [...Array(14).keys()].find(k => st[0xfd8 + 16 * k + 14] === n.who) ?? n.who : 100;
+  V.notice = { w: { id, name: PEOPLE[id] ?? 'A Fremen' }, text, bg }; persist(); render();
+}, 100);
 function noticeText() {
   const n = g.nextNotice, st = g.st, p = g.sietchByPtr(n.place); st[0xea] = n.code;
   const line = lineFor(st, 16, 4); st[0xea] = 0xff; g.noticeDrop(); persist();
@@ -982,7 +1002,13 @@ async function render() {
   if (!V.conv) stopVoice();
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
-  if (!V.conv && g.nextNotice) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }
+  if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
+  if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
+    sc.className = 'room'; for (const n of V.notice.bg) sc.append(n); const w = V.notice.w;
+    if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; }
+    sc.append(h('div', { class: HEADS && HEADSHEET[w.id] ? 'cap cu' : 'cap' }, V.notice.text));
+    return show(sc, [[COMMAND1[160], () => { V.notice = null; V.cuOn = false; stopVoice(); render(); }]], null);
+  }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
     const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
@@ -1404,7 +1430,8 @@ function origPanel(cmds0) {
   const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
   for (const c of cmds0) { const m = V.kind === 'flying' ? null : MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
-  if (V.kind === 'outside' && !V.conv) {   // seg000:3f27: the arrows follow the place's first room record (exit 0x80+: out into the desert that way), and in the open each is a step
+  if (V.notice) for (const k of Object.keys(dirs)) delete dirs[k];
+  if (V.kind === 'outside' && !V.conv && !V.notice) {   // seg000:3f27: the arrows follow the place's first room record (exit 0x80+: out into the desert that way), and in the open each is a step
     const s0 = here(), rec1 = areaOf(s0)?.rooms[0];
     for (const [d, bp] of [['up', 1], ['right', 2], ['down', 3], ['left', 4]]) {
       if (V.desert) { dirs[d] = ['Walk', () => outsideArrow(bp)]; continue; }

@@ -51,3 +51,9 @@ Items built from the code (or measured once) that still want a capture of the re
   at the sun moments, so it comes with the fourth sun (step 68), as the recording's last, longer sun shows.
 - Still to check: DEAD3's timing (ours: about 2 s a picture, from the recording; transition 0x3c not decoded), and who speaks on arriving in a
   room (ours: the first person there with a line in script 8n + 4; the game's rule not decoded).
+
+## Notices said in close-up when idle (built)
+- Code: the idle loop 2b2a from phase 0x15: speaker at Paul's spot ([12]) -> said after 50 ticks (0.25 s); otherwise after 450 ticks (2.25 s), the
+  notice's place brought up to date (331e) and the speaker in close-up (2bd2 / 96d8, script 132 by the code).
+- Not ported: the two driver transitions while waiting (0x28 at 50-150 ticks, 0x26 at 250-350; DNVGA effects), and the speaker's voice for
+  the notice lines. To compare on a capture: the wait, the effects, the close-up.

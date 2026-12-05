@@ -968,6 +968,7 @@ function talk(w, topic) {
   if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; }
   if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
+  if (w.id === 2) g.thufirCount();   // 9f40: Thufir and the final attack's count
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
@@ -1254,7 +1255,7 @@ function shipChoice(kind) {
 const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
 /** A message by its code (26da): 292f sets [24] to the message number and 9702 speaks the first line of script 8 x sender + 4 that holds. */
 const SENDER = { 9: 'BARON HARKONNEN', 10: 'FEYD-RAUTHA' };
-const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 255, 4); return r ? fmtText(r.text, g.st, placeNames()) : ''; };
+const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 255, 4); g.st[0x24] = 0; return r ? fmtText(r.text, g.st, placeNames()) : ''; };   // 29b8: [24] back to 0 when the message is put away
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
   g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
@@ -2244,8 +2245,12 @@ function troopMenu(i) {
 function troopRemark(t, code, was) {
   const st = g.st, o = t.o;
   if (code === 0x0c) { const now = st[o + 0x19], ch = now ^ was; st[0x3d] = now & ch; st[0x3e] = was & ch; st[0x3f] = (st[0x3d] & 0x40) && g.w(o + 4) === g.w(0x1150) ? 0x40 : 0; }
-  st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return;
-  V.msg = V.tip = `Troop ${t.id} leader: "${fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', ''])}"`;   // shown under the map while the troop is selected
+  st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return null;
+  const text = fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', '']);
+  g.lineAction(line.flags_a & 15, 15);   // the line's own action (1 / 2 / 7: the answer, a1e2)
+  if (V.kind === 'map' && V.mp?.troop === t.i) { V.mp.infoText = text; V.msg = V.tip = ''; startVoice({ id: 15, troopO: t.o }, line); }   // 7bb9: said in the troop's box, with his voice
+  else V.msg = V.tip = `Troop ${t.id} leader: "${text}"`;
+  return line;
 }
 function equipment(i) {   // the plain-panel version of MODIFY EQUIPMENT (seg000:7cbb, 7e97, 7eb8): the troop's +19 bits against its place's free kit (7f27)
   const t = g.troop(i), s = t.at, o = t.o, has = b => !!(g.st[o + 0x19] & (0x80 >> b)), free = g.freeKit(s.o);
@@ -2618,7 +2623,7 @@ async function renderMap(sc, flight = false) {
   const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
   const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02
   const troopTop = async (lines, withEq) => { boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
-    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
+    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
   if (mp.mode === 'troop' && t) {
@@ -2636,7 +2641,13 @@ async function renderMap(sc, flight = false) {
     // ecology ASSEMBLY WIND-TRAP. SPECIALIZE IN ECOLOGY is greyed until [000A] bit 0x20.
     await troopTop([COMMAND1[85]], false);
     const o = t.o, nib = g.st[o + 3] & 15, grp = nib >> 2, done = () => { persist(); mp.mode = 'troop'; render(); };
-    const job = cl => { g.setJobCode(o, cl); g.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[cl] ?? cl}`); done(); };
+    // 6a89: the same job: nothing; else the new job, the leader answers (a1c4, 7bb9 with code 0x0A); a 'no' (a1e2) puts the old job and +12 back,
+    // a yes away from spice (6ab8 / 693b: the job's group) takes the harvester bit 0x80 of +19 off
+    const job = cl => { if ((g.st[o + 3] & 15) === (cl & 15)) return done(); const old3 = g.st[o + 3], old12 = g.w(o + 0x12);
+      g.setJobCode(o, cl); g.askStart(); troopRemark(t, 0x0a);
+      if (!g.answeredYes) { g.setw(o + 0x12, old12); g.setJobCode(o, old3, true); g.say(`troop ${t.id} refuses the new work`); }
+      else { if ((g.st[o + 3] & 15) >> 2) g.st[o + 0x19] &= 0x7f; g.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[cl] ?? cl}`); }
+      done(); };
     const spice = [COMMAND1[116], () => job(o === 0x8e0 ? 1 : 0)], army = [COMMAND1[117], () => job(4)], eco = [COMMAND1[118], () => job(8), !(g.st[0xa] & 0x20)];   // 6a71, 6a83, 6a87
     const search = [COMMAND1[92], () => { const was = g.st[o + 0x19], b = g.kitWanted(o); if (b != null) g.setw(0x1203, 0xe8 + b); const r = g.searchKit(t.i); if (r === 'took') troopRemark(t, 0x0c, was); else if (r !== 'trip') troopRemark(t, r === 'none' ? 0x0e : 0x0f); done(); }, g.phase < 0x10];   // 776d / 7734 / 775c
     if (nib === 2) cmds.push(spice, army, eco);
@@ -2776,6 +2787,7 @@ function troopInfo(t, mp) {
   const r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
   if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }
   mp.infoPos = r.next; mp.infoText = fmtText(r.line.text, st, t.at ? t.at.name.split('-') : ['', ''], { fields: true, days: g.jobDays }); persist();
+  startVoice({ id: 15, troopO: o }, r.line);   // the leader says it (CD voices: person 15's file of the phrase)
 }
 // seg000:5cb4 -> 872c: a click on a troop's figure on the map, also while another troop's box is up (not while one of its submenus is: [46F5],
 // 7cbb): the same troop says its next line (7c02); another one ends the contact (8685 -> 7b58) and opens its own, the panel flipping to it

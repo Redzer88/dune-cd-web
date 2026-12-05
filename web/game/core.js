@@ -1120,6 +1120,11 @@ export class Game {
   }
   /** a1c4 / a1e2: the answer is FF before the reply; the reply's action 2 or 7 changes it, and only FF is a yes. */
   askStart() { this.extra.answer = 0xff; }
+  /** seg000:9f40 -> 1243: before Thufir (person 2) speaks with [C2] = 4: the men of the military troops (job 4) carrying kit bit 4 at the three
+   *  places from DS:0138 (661d -> 1269: +1A added); 1000 or more moves [C2] to 5 */
+  thufirCount() { const st = this.st; if (st[0xc2] !== 4) return; let men = 0;
+    for (let di = 0x138, n = 0; n < 3; n++, di += 28) for (const o of this.rallied(di)) if (st[o + 3] === 4 && (st[o + 0x19] & 4)) men += st[o + 0x1a];
+    if (men >= 1000) st[0xc2]++; }
   get answeredYes() { return (this.extra.answer ?? 0xff) === 0xff; }
   /** seg000:a186 (Jessica's action 8): with [0A] bit 1 the reach [1176] becomes -30 (no limit) and charisma + 40; otherwise from 1 it becomes 30 with
    * charisma + 10, and from more it grows by 20. [D5] = 0 from 100 on, else 0x80 - reach / 6. */

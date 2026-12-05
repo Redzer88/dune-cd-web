@@ -1987,6 +1987,28 @@ function drawSphere(x, gl) {
   x.putImageData(im, 96, 25);
   if (best && !gl.results && globeArrow?.naturalWidth) x.drawImage(globeArrow, best[0], best[1] - globeArrow.height);   // draw_globe_cursor_at_dx_bx: ICONES sprite 0x36, its bottom-left corner on the place, drawn only on the side facing you
 }
+// The Globe to the Dune Map (bc81 the yellow rectangle: the globe turned home (ba9e), the view on Paul (5b5d), from the planet's centre (0xA0, 0x4F); bc64 a click on
+// the planet: the view on the point clicked, from there). bc99: a box of 2 x 1 at the point grows 8 times, 4 pixels across and 2 down on each side, kept in
+// (96, 15)-(234, 134) (DS:2440); each time its outline in colour 7 (draw_rect_outline; FRESK's palette leaves 0-15 at the VGA defaults: light grey) and, inside it,
+// DNVGA's 2x2 block copy (entry 0x5A -> mode 0, file 0x3481): every 2 x 2 cell filled with one of its own pixels, the four in turn (offsets 0, 321, 1, 320
+// at CS:2FB7) for 10 ticks of 5 ms. Then the map screen (5a3d)
+async function globeZoom(px, py, view) {
+  clearInterval(globeTimer); const cv = V.globeCv;
+  if (cv?.isConnected) { const x = cv.getContext('2d'), src = x.getImageData(0, 0, 320, 152).data, r = [px, py, px + 2, py + 1], OFF = [[0, 0], [1, 1], [1, 0], [0, 1]];
+    for (let step = 0; step < 8; step++) {
+      r[0] = Math.max(96, r[0] - 4); r[1] = Math.max(15, r[1] - 2); r[2] = Math.min(234, r[2] + 4); r[3] = Math.min(134, r[3] + 2);
+      x.fillStyle = 'rgb(170,170,170)'; const [x0, y0, x1, y1] = [r[0], r[1], r[2] - 1, r[3] - 1];
+      x.fillRect(x0, y0, x1 - x0 + 1, 1); x.fillRect(x0, y1, x1 - x0 + 1, 1); x.fillRect(x0, y0, 1, y1 - y0 + 1); x.fillRect(x1, y0, 1, y1 - y0 + 1);
+      const ix = x0 + 1, iy = y0 + 1, bw = (x1 - ix) >> 1, bh = (y1 - iy) >> 1;
+      if (bw > 0 && bh > 0) { const t0 = performance.now(); let n = 0;
+        do { const [ox, oy] = OFF[n++ & 3], im = x.getImageData(ix, iy, bw * 2, bh * 2), d = im.data;
+          for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const so = ((iy + 2 * j + oy) * 320 + ix + 2 * i + ox) * 4;
+            for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const o = ((2 * j + b) * bw * 2 + 2 * i + a) * 4; d[o] = src[so]; d[o + 1] = src[so + 1]; d[o + 2] = src[so + 2]; d[o + 3] = 255; } }
+          x.putImageData(im, ix, iy); await new Promise(res => setTimeout(res, 12)); } while (performance.now() - t0 < 50); } } }
+  if (V.kind !== 'globe') return;
+  if (!view) { Object.assign(V.gl, globeHome()); const m0 = here(); view = { xw: g.w(m0.o + 2), row: m0.y }; }
+  V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, view }; persist(); render();
+}
 function globeHome() {   // set_globe_tilt_and_rotation: from the player's map position
   const s = here(), xw = g.st[s.o + 2] | g.st[s.o + 3] << 8, row = s.y; let t = row & 0xffff; if (t < 0x20) t = 0x20; if (t >= 0xffe0) t = 0xffe0;
   return { rot: (0x18e * xw) >>> 16, tilt: t > 32767 ? t - 65536 : t };
@@ -2005,7 +2027,7 @@ async function renderGlobe(sc) {
   drawSphere(x, gl);
   if (gl.results) growBars(x, cv);
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
-  sc.append(cv);
+  sc.append(cv); V.globeCv = cv;
   cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
   // over the planet the pointing hand; in a band just outside its edge an arrow pointing that way, and a click there tilts or turns the globe like the panel's arrows
   const zone = ev => { const r = cv.getBoundingClientRect(), dx = ((ev.clientX - r.left) / r.width * 320 - 160) / 64, dy = ((ev.clientY - r.top) / r.height * 152 - 79.5) / 54.5, d = Math.hypot(dx, dy);
@@ -2017,15 +2039,14 @@ async function renderGlobe(sc) {
   cv.addEventListener('click', ev => {   // clicking a place on the planet opens the Dune Map there
     const r = cv.getBoundingClientRect(), gx = Math.floor((ev.clientX - r.left) / r.width * 320), gy = Math.floor((ev.clientY - r.top) / r.height * 152), k = (gy * 320 + gx) * 2;
     if (gx < 0 || gx >= 320 || gy < 0 || gy >= 152 || globePick[k] === -999) return;
-    const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
-    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); });
+    globeZoom(gx, gy, { xw: globePick[k + 1] & 0xffff, row: globePick[k] }); });   // bc64: [197C]/[197E] = the point clicked (bd25), the zoom from there
   if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1.45 ** 2) { gl.results = false; render(); } });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   let cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }],
     [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
-  const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
-    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); };
+  const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; clearInterval(globeTimer);   // the map on the point at the planet's centre
+    V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, view: { xw: globePick[k + 1] & 0xffff, row: globePick[k] } }; persist(); render(); };
   if (gl.results) return show(sc, [[COMMAND1[181], seeMap]], h('div', {}, h('h4', {}, 'Results'), h('div', {}, 'Blue: land the Harkonnens hold; red: yours. Click outside the planet to go back to the globe.')));
   if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });   // b28c / b29e: SAVE GAME / LOAD GAME's lists
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
@@ -2242,7 +2263,7 @@ function origPanel(cmds0) {
       else if (r(0x14, 0xa8, 0x25, 0xb9)) gl.rot = (gl.rot + 398 - 32) % 398;   // left (b9d3): turn 32 steps
       else if (r(0x36, 0xa8, 0x48, 0xb9)) gl.rot = (gl.rot + 32) % 398;   // right (b9cc)
       else if (r(0x24, 0xac, 0x39, 0xb6)) Object.assign(gl, globeHome());   // the eagle (ba9e): turn the globe back to the player's position
-      else if (r(0x10a, 0xab, 0x11d, 0xb8)) { Object.assign(gl, globeHome()); clearInterval(globeTimer); V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false }; persist(); render(); }   // the yellow rectangle (bc81): the Dune Map at the player's position
+      else if (r(0x10a, 0xab, 0x11d, 0xb8)) { if (!gl.results) globeZoom(0xa0, 0x4f, null); }   // the yellow rectangle (bc81): the Dune Map at the player's position
       return; }
     if (V.kind === 'map' || V.kind === 'flight') {   // the map's compass: the four orange triangles (their places as drawn in panel.js)
       for (const [d, [rx, ry, rw, rh]] of Object.entries({ up: [266, 9, 19, 10], down: [266, 31, 19, 10], left: [255, 18, 11, 15], right: [284, 18, 11, 15] })) if (dirs[d] && x >= rx && x < rx + rw && y >= ry && y < ry + rh) { V.menuPage = 0; dirs[d][1](); return; }

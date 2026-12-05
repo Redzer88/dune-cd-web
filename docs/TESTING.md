@@ -77,6 +77,11 @@ Items built from the code (or measured once) that still want a capture of the re
   puts them; the list reads Fremen Chief, 2nd ... 5th Fremen Chief, then STILGAR (30a1: people not with Paul first, his companions after them).
   The 3rd chief's close-up (troop 14: FRM3, face 4, chief_talk_real.png) matches, and his face stays the same while he talks (994f: [47D0] set
   keeps one sequence). His menu: " TALK TO ME ", GIVE ORDERS TO TROOP, " WHAT ? ", STOP TALKING (the game's capitals).
-- Not built yet: " TALK TO ME " with a chief first shows his troop's report in a sand-coloured box beside him ("960 men. Motivation 32%.
-  Efficient in army", chief_talk_line_real.png), then the row reads ">>>>  TALK TO ME  <<<<" while he speaks.
+- A chief's lines (with the Mixer's Subtitles, chief_open_burst_real.png / chief_talk_burst_real.png, day 31): opening "My troop is settled in
+  Ergsun-Tsymyn. We've been doing Military Training, for 1 day.", then each TALK TO ME the next line ("Our ability is increasing. We are now
+  Average in military matters.", "1340 men. Motivation 18%. Average in army"); ours walks the same list (from the day-29 save: no ability raise
+  yet, so that line is passed over). The sand box seen first was the same report line in Balloons mode (speech bubbles: not ported).
+- Not built: the subtitle as two lines at the bottom of the picture in the game's font (ours: our caption), and the top row reading
+  ">>>>  TALK TO ME  <<<<" (COMMAND1 0x8F) while the line is spoken.
+- A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
 - Still to compare: a refused rally (low charisma).

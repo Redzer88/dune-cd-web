@@ -2700,7 +2700,7 @@ async function renderMap(sc, flight = false) {
     await addFig(troopFrames(q, dir), px, py, q);
     if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   const animFigs = !flight;
-  if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
+  // (with the density window up the troops and places outside it can still be picked: 5c76 tests the window first, then 6946 and 5e6d)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
   if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
     // the window as the game draws it (seg000:5406-5575, b6c3 -> b714, b7d2): MAP2 (a field id per byte) copied one pixel per byte and one row per row into the 160x88 interior at (80,22),
@@ -2784,7 +2784,7 @@ async function renderMap(sc, flight = false) {
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
-    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) { if (inReach(t.at)) { troopInfo(t, mp); render(); } return; } endContact(); });   // on the box: the next thing the troop has to say (as ASK FOR MORE INFO, 7c02)
+    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
@@ -2855,7 +2855,7 @@ async function renderMap(sc, flight = false) {
             for (let k = 0, yy = y; k < cnt; k++, yy += step) x.drawImage(im, cx, yy);
             cx += im.width + 1; } } } }
     hot.addEventListener('click', ev => { if (ev.target !== hot || flight) return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;   // a click on the open map, outside the box, puts it away
-      if (cx >= bx && cx < bx + 106 && cy >= by && cy < by + hgt) return; mp.mode = 'idle'; mp.sk = null; render(); });
+      if (cx >= bx && cx < bx + 106 && cy >= by && cy < by + hgt) return; mp.mode = 'idle'; mp.sk = null; V.overlay = false; mp.dens = null; render(); });   // 5cca: the boxes and the density window (58fa)
     if (!flight && V.mapFrom?.desert && (g.st[0x0a] & 0x40) && s.k !== here().k) cmds.push([COMMAND1[89], () => wormRide(s, true)]);   // 5ff9: Paul in the open ([8] = FF) and [0A] bit 0x40 (chapter 0x50): GO THERE RIDING A WORM (50ea)
     else if (!flight && s.k !== here().k && !(here().area >= 0x20 && (V.mapFrom?.room ?? 1) >= 3) && !(V.mapFrom?.desert)) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // 5fb0: not offered from room 3 on at a palace, village or fort, nor in the desert (5ff9 offers another line there); greyed without a free ornithopter   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
@@ -2901,23 +2901,12 @@ async function renderMap(sc, flight = false) {
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
-    const densStrips = () => {
-      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } }));   // moves only the density window
-      // outside the window's frame, out to the map's edges on each side (the strips are placed with the window's offset added, hence the - ODX / - ODY)
-      const wx0 = 75 + ODX, wy0 = 15 + ODY, wx1 = wx0 + 170, wy1 = wy0 + 108;
-      strip('left', 0 - ODX, wy0 - ODY, wx0, 108, -30, 0); strip('right', wx1 - ODX, wy0 - ODY, 320 - wx1, 108, 30, 0);
-      if (mp.dens.row > -44) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.dens.row < 44) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); 
-    };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
       ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
-    } else if (!dens && mp.mode === 'move' && mp.dens) {   // the prospectors' destinations: the window's own arrows around it
-      densStrips();
+    } else if (!dens && mp.mode === 'move' && mp.dens) {   // the prospectors' destinations: no arrows on the map (the compass scrolls the window, 8831)
     } else if (!dens) {
-        mk('left', 'left:0;top:0;width:2.6%;height:100%', -1, 0);
-    mk('right', 'right:0;top:0;width:2.6%;height:100%', 1, 0);
-    if (mp.view.row > -75) mk('up', 'left:2.6%;right:2.6%;top:0;height:4.5%', 0, -1);
-    if (mp.view.row < 75) mk('down', 'left:2.6%;right:2.6%;bottom:0;height:4.5%', 0, 1);
+      // no scrolling zones on the map: the game's map arrows are the panel's compass only (DS:1CE4-1D0E -> 881f-882e)
     } else {   // with the density window up the arrows sit just outside its frame
       // over the window's map the pointer is the hand and the legend lights the step of the field under it (an outlined step, as in your capture); outside prospected fields nothing lights
       const hlStep = h('div', { style: 'position:absolute;display:none;box-sizing:border-box;border:1px solid rgb(190,205,245);pointer-events:none;z-index:8' });
@@ -2939,7 +2928,7 @@ async function renderMap(sc, flight = false) {
           const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); ol.remove(); if (nx !== x0 || ny !== y0) { g.setw(0x11c1, nx); g.setw(0x11c3, ny); persist(); render(); } };
           addEventListener('mousemove', mv); addEventListener('mouseup', up); });
         hot.append(bar); }   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
-      densStrips();}
+      }
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
@@ -2971,6 +2960,9 @@ async function renderMap(sc, flight = false) {
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
   if (gen !== renderGen) return;   // a newer drawing has started (e.g. SEE SPICE DENSITY chosen while the map was still loading): this one is dropped
+  // 5c76 -> 5cca: with only the density window up, a click on the open map outside it closes it (58fa)
+  hot.addEventListener('click', ev => { if (ev.target !== hot || flight || !V.overlay || mp.mode !== 'idle') return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;
+    if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
   if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   show(sc, cmds, info);
 }

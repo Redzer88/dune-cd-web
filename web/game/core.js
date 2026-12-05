@@ -1104,6 +1104,7 @@ export class Game {
   lineAction(a, who) {
     const st = this.st;
     if (a === 1 || a === 2 || a === 7) this.extra.answer = a === 1 ? 0xff : a === 2 ? 0 : 0x80;
+    else if (a === 3) { const p = st[0x2a]; this.eventScript(p < 0x14 ? 0x12f8 : p < 0x18 ? 0x134f : p < 0x30 ? 0x1370 : 0x12db); }   // a1f7 -> 1771: the script of the story's stage
     else if (a === 8 && who === 1) this.reachUp();
     else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
     else if (a === 9 && who === 5) this.stilgarAttack();

@@ -360,7 +360,10 @@ async function scriptStep() {
     if (op === 6) { V.conv = { n: sb(S.pc++), script: true }; V.msg = ''; continue; }   // 140b: the person shown, no line
     if (op === 8) break;                                  // 1474: a click goes on
     if (op === 2) { if (scriptSay(sb(S.pc++))) break; continue; }
-    if (op === 0x0e || op === 0x10) { if (scriptSay(0x0f)) break; continue; }   // 13a0 / 13aa: a Fremen troop's leader speaks (0x0F)
+    if (op === 0x0e || op === 0x10) {   // 13a0 / 13aa: a Fremen troop's leader speaks (0x0F); on the Dune Map 13a0 opens the spice density window ([46EB] |= 0x40)
+      if (V.kind === 'map' && V.mp) { V.overlay = op === 0x0e; V.mp.dens = null; V.mp.intro = false;   // 13aa: 58fa closes it again, the box (5,5)-(232,72) for the line
+        if (scriptSay(0x0f)) { V.mp.infoText = V.msg.replace(/^[^:]*: /, ''); V.msg = ''; break; } continue; }
+      if (scriptSay(0x0f)) break; continue; }
     if (op === 0x0a) { while (g.hour < 13) g.advanceHours(1); V.conv = null; V.msg = ''; break; }   // 1422: time passes to the evening; NOT PORTED: the picture (DS:2290)
     if (op === 0x0c) { V.conv = null; V.msg = ''; break; }   // 1442 (Chani); NOT PORTED: the picture (DS:2298)
     if (op === 0x14) { persist(); await finalPicture(); return; }   // 14c9 (then 178e: the next click goes on)
@@ -1719,7 +1722,7 @@ async function render() {
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
-    if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
+    if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (V.kind === 'map') {} else if (!(V.kind === 'cave' && V.conv)) return scriptStep(); else V.conv.script = true; } }   // on the map the line that started it stays too, with Continue...
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
@@ -2933,6 +2936,7 @@ async function renderMap(sc, flight = false) {
     let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
+  if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay, !V.conv?.last]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

@@ -200,7 +200,12 @@ function restore() {
       const IDX = { harvesters: 20, ornithopters: 21, knives: 22, guns: 23, weirding: 24, atomics: 25, bulbs: 26 };
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
-    Object.assign(V, s.V); T.tidyVendors(g); return true; } catch { return false; }
+    Object.assign(V, s.V); T.tidyVendors(g);
+    // a page reloaded during a flight: the flight is not kept, but Paul had left his place (3fd2: [8] = FF, [114E] = 0) and the ornithopter its stock -
+    // he is put down again where he took off ([1150]) with the ornithopter back, so a reload cannot lose it
+    if (!V.desert && g.st[8] === 0xff && !g.w(0x114e) && g.w(0x1150) >= 0x100) { const d = g.w(0x1150), k = g.sietches.find(q => q.o === d)?.k; if (k != null) {
+      if (g.st[d + 21] < 255) g.st[d + 21]++; g.paulArrives(d, () => {}); V.k = k; V.kind = 'outside'; V.view = 0; V.airborne = false; } }
+    return true; } catch { return false; }
 }
 
 // CRT look in Display-P3: swap each picture of the scene for a canvas with the fitted colours (same position, size and order)

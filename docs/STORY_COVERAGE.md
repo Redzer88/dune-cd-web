@@ -13,10 +13,10 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 | 6 | a1e8 | ends the conversation run | built |
 | 8 | a125 | by speaker: Jessica (1) widens Paul's reach [1176] (a186, emulator-checked); Duncan (3) 2239; Stilgar (5) the Water of Life after the line (2ccf: ACCEPT and charisma >= 100 survives, [0A] bit 1, fades 0x38 / 0x36, 3 hours; under 100 game over 3); 0x0C makes the sietch at `[11CE]` known; the smuggler (0x0D) 2388 | built |
 | 9 | a157 | Duncan (3) 24ee (the bill), Stilgar (5) 2d2c (the attack: up to 7 military troops with kit bit 2 from the three places at DS:0138 set off for DS:011C; emulator-checked), the smuggler (0x0D) 2419 (nothing: a bare ret) | built |
-| 10 | a25b | picks a picture for the line ([47E1] / [47E4] from the table at 197C) | missing |
+| 10 | a25b | the card held up for the line: the table DS:197C by phrase + 0x801 (Duncan's stock / production / shipment texts, the smuggler's price, the Emperor's demand) | built for Duncan and the smuggler (the Emperor's needs his close-up); our font and colour for the card text |
 | 11 | a219 | sub-step: `[2A]` + 1, `[FF]` = 0, b17a; at phase 1, 100b (Duncan arrives) | built (b17a not read) |
 | 12 | a235 | next chapter: `([2A] & FC) + 4` through set_game_phase | built |
-| 13 | a28e | opens the sietch screen for `[47E6]` | missing |
+| 13 | a28e | a window on the Dune Map for a line about a place other than Paul's (PALPLAN 7 at (168, 23), the zoomed map in (176, 32)-(288, 88), the marker) | built for notices; the map's placing in the window approximated |
 | 14 | a1ed? / inc `[C2]` | `[C2]` + 1 | built |
 | 15 | a172 | Jessica (1) [F5] + 1; Duncan (3) 24a3: before 0x10 his record +0F bit 4, after it the Emperor's answer | built (the answer is sent with the load in the page) |
 
@@ -76,4 +76,4 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 ## Order of work
 1. ~~The chapter handlers~~ done.
 2. ~~Direct triggers~~ done except 0xC8 (the ending).
-3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. Left: 10 (a line's picture), 13 (the sietch screen); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.
+3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. All line actions built (see the table for the approximations); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

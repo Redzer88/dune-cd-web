@@ -345,10 +345,24 @@ let headTimer = null;
 const headSeq = w => w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0;
 const headWho = () => V.conv && HEADS && HEADSHEET[V.conv.n] ? HEADSHEET[V.conv.n] : null;
 // the number on the price card, in units of 10 kg (the card's own last 0 is printed in the sprite): the smuggler's price, Duncan's bill, the spice stock he reports
+// Line action 10 (seg000:a25b): the line's phrase number + 0x801 ([4780]) looked up in the table at DS:197C (10 bytes: key, code, x, y, colours); a code
+// under 0x38 is a COMMAND1 string drawn on the card at (x, y) (9ae7: the small font), 0x38 / 0x39 a number on the card's digit sprites, the bill [20] /
+// the price [9D] (9b09). Duncan's purple card: 0x30 the stock {A0}, 0x31 / 0x32 yesterday's production up / down, 0x33-0x36 the shipments {B4}-{BA},
+// 0x37 the demand {BC}; the smuggler: his price. (The Emperor's demand card, phrases 158-162 at (13, 91), needs his close-up, which the comms room
+// does not show yet.)
+const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 91], 0x8a2: [0x37, 13, 91], 0x8a3: [0x37, 13, 91],
+  0x8c6: [0x39, 86, 113], 0x8c7: [0x39, 86, 113], 0x8c8: [0x39, 86, 113], 0x8c9: [0x39, 86, 113], 0x8ca: [0x39, 86, 113], 0x8cb: [0x39, 86, 113],
+  0x8e8: [0x30, 113, 89], 0x8ea: [0x31, 113, 86], 0x8eb: [0x32, 113, 86], 0x8f0: [0x37, 113, 89], 0x8f1: [0x33, 113, 89], 0x8f2: [0x34, 113, 89],
+  0x8f3: [0x35, 113, 89], 0x8f4: [0x36, 113, 89], 0x8f5: [0x33, 113, 89], 0x8f6: [0x34, 113, 89], 0x8f7: [0x34, 113, 89], 0x8f8: [0x35, 113, 89],
+  0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89] };
+function cardFor(w) {
+  const r = V.conv?.last; if (!r || (r.flags_a & 15) !== 10) return null; const e = CARDS[r.phrase + 0x801]; if (!e) return null;
+  if (e[0] >= 0x38) return { n: e[0] === 0x38 ? g.w(0x20) : g.st[0x9d] };
+  return { n: 0, text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
+}
 function cardNumber(w) {
-  if (w.id === 13 && V.conv?.menu === 'offer' && g.st[0x9d]) return g.st[0x9d];
-  if (w.id === 3 && V.conv?.menu === 'bill') return g.w(0x20);
-  if (w.id === 3 && /stocks of spice/i.test(V.conv?.last?.text || '')) return Math.floor(g.spice / 10);   // (shown as text on a purple card)
+  const c = cardFor(w); if (c) { V.cardText = c.text ? c : null; return c.n; }
+  if (w.id === 3 && V.conv?.menu === 'bill') return g.w(0x20);   // (the bill's ledger: not from line action 10's table; kept as before)
   return null;
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
@@ -379,13 +393,13 @@ async function headCanvas(w) {
     } else if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
     else { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = talking ? mg[Math.floor(Math.random() * mg.length)] : restMouth(sheet, H); }   // the mouth only moves while a line is spoken (until the voice audio drives it)
     sx.clearRect(0, 0, 320, 152);
-    const digits = shownN == null ? '' : String(shownN).padStart(5, ' ');
+    const digits = shownN == null || (cardFor(w) ?? V.cardText)?.text ? '' : String(shownN).padStart(5, ' ');   // a text card has no digits
     for (const id of ids) for (const [s, x, y] of H.frames[id - 2] || []) {
       if (s >= 1 && s <= 5 && (sheet === 'SMUG' || sheet === 'IDAH')) { const d = digits[s - 1]; if (cardOn && d && d !== ' ') put(sheet + (+d + 6), x, y); continue; }   // digit glyphs are sprites 6 (zero) to 15; 5 is the blank (seg000:9b2a)
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
-    if (purple && cardOn && ids.includes(37)) { sx.font = '8px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'alphabetic'; sx.fillText(`${shownN * 10} kgs`, 115, 100); }   // the game draws this number with its small font
+    if (purple && cardOn && ids.includes(37)) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; sx.font = '7px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'top'; c.text.split('\n').forEach((t, k) => sx.fillText(t.trim(), c.x, c.y + 8 * k)); } }   // 9afb: the card's text at (x, y) in the small font (MODEL: our font and colour)
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   paint(); clearInterval(headTimer);
@@ -621,11 +635,25 @@ setInterval(() => {
   const st = g.st; if (n.place && n.place - 0x100 >>> 0 < 0x7aa) g.place(n.place);   // 2bf1: 331e
   const bg = snapScene(), text = noticeText(); if (!text) { render(); return; }
   const id = n.who < 14 ? [...Array(14).keys()].find(k => st[0xfd8 + 16 * k + 14] === n.who) ?? n.who : 100;
-  V.notice = { w: { id, name: PEOPLE[id] ?? 'A Fremen' }, text, bg }; persist(); render();
+  const L = noticeLast, inset = L && (L.line.flags_a & 15) === 13 && L.place && L.place !== g.w(0x114e) ? L.place : null;   // action 13 (a28e): a place other than Paul's
+  V.notice = { w: { id, name: PEOPLE[id] ?? 'A Fremen' }, text, bg, inset }; persist(); render();
 }, 100);
+let noticeLast = null;
+// Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map
+// (DNVGA entry 29, zmap.js) centred on the place ([197C] / [197E] = its x and row, 5b55) in the rectangle (176, 32)-(288, 88) (DS:22F4), and the place's
+// marker (62fe). MODEL: the driver's placing of the map inside that smaller window is not decoded; ours shows the map's middle there, the place at its centre.
+async function mapInset(place) {
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d');
+  const fr = new Image(); fr.src = fresh('assets/img/PALPLAN_007.png'); try { await fr.decode(); x.drawImage(fr, 168, 23); } catch {}
+  const s = g.sietchByPtr(place); if (!s) return cv;
+  await groundCanvas();   // MAP and TABLAT
+  drawZoomed(x, s.y, g.w(place + 2), 160 - 56, 76 - 28, 112, 56, 176, 32);
+  await dIcon(x, sietchIcon(s), 232, 60, false);
+  return cv;
+}
 function noticeText() {
   const n = g.nextNotice, st = g.st, p = g.sietchByPtr(n.place); st[0xea] = n.code;
-  const line = lineFor(st, 16, 4); st[0xea] = 0xff; g.noticeDrop(); persist();
+  const line = lineFor(st, 16, 4); st[0xea] = 0xff; g.noticeDrop(); persist(); noticeLast = line ? { line, place: n.place } : null;
   if (!line) return null;
   let who = PEOPLE[n.who] ?? '';
   if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
@@ -1048,6 +1076,7 @@ async function render() {
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
     sc.className = 'room'; for (const n of V.notice.bg) sc.append(n); const w = V.notice.w;
     if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; }
+    if (V.notice.inset) sc.append(await mapInset(V.notice.inset));
     sc.append(h('div', { class: HEADS && HEADSHEET[w.id] ? 'cap cu' : 'cap' }, V.notice.text));
     return show(sc, [[COMMAND1[160], () => { V.notice = null; V.cuOn = false; stopVoice(); render(); }]], null);
   }

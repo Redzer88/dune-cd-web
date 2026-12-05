@@ -1488,7 +1488,7 @@ async function beginLeg(F) {
   V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni, worm: F.worm ?? old?.worm }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
-  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || V.kind === 'spotted' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps || f.dir && mapCell(f.path[f.step].xw, f.path[f.step].row) === g.w(g.sietch(f.to).o + 6)) return arrive();
     f.next = nextClip(f.clip, aheadHeight(f)); spotPlaces(f); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
@@ -1506,10 +1506,12 @@ function spotPlaces(f) {
     const right = d >= 0x60; g.setw(0x11f5, right ? 0xd0 : 0xce); st[0xe1] = right ? 1 : 0;
     g.setw(0x11f3, 0x48 + (s.area < 0x20 ? 0 : s.area < 0x21 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1)); st[0x23] = 3;
     g.reveal(o, m => g.say(m));
-    const comp = [...Array(16).keys()].find(n => g.w(0x10) & 1 << n), line = lineFor(st, 16, 4);
-    const nv = line ? noticeVoice(comp, line) : null;
-    if (line) { V.msg = `${PEOPLE[comp] ?? ''}: "${fmtText(line.text, st, placeNames(), { fields: true })}"`; V.talkUntil = Date.now() + 5000; }
-    persist(); render().then(() => { if (nv && V.kind === 'flying') playNoticeVoice(nv); }); }   // the voice after the redraw (a redraw stops a voice that is not a conversation's)
+    // 35e9 -> 3610: the one travelling with Paul ([1152], 366f) is shown in the cabin (368b: ORNYCAB, resource 0x34, the flight paused), says person 16's
+    // line in his own voice after 0x4B ticks (96d8), and the menu DS:1F92 waits: GO TOWARDS THIS PLACE (the course already turned to it, 4944) or " WHAT ? "
+    const comp = companions()[0], line = lineFor(st, 16, 4);
+    if (comp == null || !line || !HEADSHEET[comp]) { persist(); render(); return; }
+    V.spot = { k: s.k, comp, text: fmtText(line.text, st, placeNames(), { fields: true }), nv: noticeVoice(comp, line) }; V.kind = 'spotted'; V.msg = '';
+    persist(); render().then(() => setTimeout(() => { if (V.kind === 'spotted' && V.spot?.nv) playNoticeVoice(V.spot.nv); }, 375)); return; }
 }
 async function startFlight(from, s, pos = null, orni, worm) {
   await groundCanvas(); const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s);
@@ -1719,7 +1721,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0))) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
@@ -1881,6 +1883,17 @@ async function render() {
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
   else if (V.kind === 'flying') { if (!V.fly) { V.kind = 'outside'; return render(); } return await renderFlying(sc); }
+  else if (V.kind === 'spotted') {   // a place spotted from the ornithopter (35e9 -> 3551, [23] = 3): the cabin, the companion, the menu DS:1F92
+    if (!V.fly || !V.spot) { V.kind = V.fly ? 'flying' : 'outside'; return render(); }
+    sc.className = 'room'; const sp = V.spot;
+    if (V.flyBox) sc.append(V.flyBox);
+    const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+    const hc = await headCanvas({ id: sp.comp, name: PEOPLE[sp.comp] }); hc.style.zIndex = '3'; sc.append(hc);
+    closeUpWords(sc, sp.text);
+    const go = () => { const f = V.fly, to = g.sietch(sp.k); V.spot = null; stopVoice(); V.kind = 'flying'; startFlight(null, to, flyPos(f), f.orni); };   // GO TOWARDS THIS PLACE (d2e2 back to the flight)
+    show(sc, [[COMMAND1[0xac], go], [COMMAND1[0x94], () => { if (sp.nv) playNoticeVoice(sp.nv); }]], null);   // " WHAT ? " (9ed5): said again
+    return;
+  }
   else if (V.kind === 'zonewarn') {   // seg000:3637: the cockpit's background (439f) and the warning at (102,78); CHANGE DESTINATION or IGNORE WARNING (DS:1F9E)
     if (!V.fly) { V.kind = 'outside'; return render(); }
     sc.className = 'room';

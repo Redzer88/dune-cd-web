@@ -1717,8 +1717,9 @@ setInterval(() => {
   if (Date.now() - (V.drawnAt ?? Date.now()) < 5000) return;
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
+let renderGen = 0;   // each drawing's number: a slow one (the map's pictures loading) gives way to a newer one
 async function render() {
-  if (!g || V.holdRender) return; orniCheck();
+  if (!g || V.holdRender) return; renderGen++; orniCheck();
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
@@ -2657,7 +2658,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
   sc.append(tc);
 }
 async function renderMap(sc, flight = false) {
-  BOXES = [];
+  const gen = renderGen; BOXES = [];
   // the density window's place ([11C1] / [11C3], 75 / 15 at first; the player drags it by its title bar: 5978-59fb, x 5-145, y 5-29)
   if ((g.w(0x11c1) || 75) === 75 && (g.w(0x11c3) || 15) === 15) { g.setw(0x11c1, 88); g.setw(0x11c3, 26); }   // your place for it (the original screenshot: 88, 26), kept from now on
   const ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
@@ -2964,6 +2965,7 @@ async function renderMap(sc, flight = false) {
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
+  if (gen !== renderGen) return;   // a newer drawing has started (e.g. SEE SPICE DENSITY chosen while the map was still loading): this one is dropped
   if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   show(sc, cmds, info);
 }

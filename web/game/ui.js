@@ -705,17 +705,34 @@ async function openingIntro() {
   const wait = ms => new Promise(r => { if (quit || skip) return r(); const t = setTimeout(r, ms); next = () => { clearTimeout(t); r(); }; });
   const music = name => { musicOverride = name; applyMusic(); };
   const at = (el, y = 24) => { el.style.cssText += `;position:absolute;left:0;top:${y / 2}%;width:100%;height:${(y ? 152 : 200) / 2}%;image-rendering:pixelated`; return el; };
-  // MODEL: the driver's transitions (0x10, 0x30, 0x36, 0x38, 0x3A) are not decoded: a short fade through black
-  const put = async (kids, tr) => { skip = false; if (tr >= 0) { layer.style.opacity = '0'; await wait(350); } layer.replaceChildren(...kids); if (tr >= 0) { layer.style.opacity = '1'; await wait(350); } };
+  // The driver's transitions (DNVGA entry 0x51 -> the table CS:25A9 by type):
+  //  0x10 (CS:2DC3) / 0x34 (2DC0): an ordered dither - 16 steps each blacking one pixel of every 4 x 4 block in the order of CS:2FD7, then the new
+  //       palette and 16 steps copying the new picture in the same order, 3 ticks a step (2572); 0x10 over the picture's 152 rows, 0x34 all 200
+  //  0x30 (2757): the new palette and picture at once
+  //  0x36 (2628): the new picture with its palette faded in from black; 0x38 (26B0): the palette faded out, then the new one at once;
+  //  0x3A (272E): faded out, then the new faded in (palette steps; MODEL: their speed from your recording - 0x3A 0.7 s each way, 0x36 3.5 s)
+  const DITHER = [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640];
+  const veil = h('canvas', { width: 320, height: 200, style: 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:5' }); box.append(veil);
+  const vx = veil.getContext('2d'), veilOp = (to, ms) => new Promise(r => { veil.style.transition = `opacity ${ms}ms linear`; requestAnimationFrame(() => { veil.style.opacity = String(to); setTimeout(r, ms); }); });
+  const dither = async (y0, y1, out) => { for (let k = 0; k < 16; k++) { const ox = DITHER[k] % 320, oy = Math.floor(DITHER[k] / 320);
+      for (let y = y0 + oy; y < y1; y += 4) for (let x = ox; x < 320; x += 4) { if (out) vx.fillRect(x, y, 1, 1); else vx.clearRect(x, y, 1, 1); }
+      await new Promise(r => setTimeout(r, 15)); } };
+  const put = async (kids, tr) => { skip = false; vx.fillStyle = '#000'; veil.style.transition = 'none'; veil.style.opacity = '1';
+    if (tr === 0x10 || tr === 0x34) { const [y0, y1] = tr === 0x10 ? [24, 176] : [0, 200]; vx.clearRect(0, 0, 320, 200); await dither(y0, y1, true); layer.replaceChildren(...kids); await dither(y0, y1, false); return; }
+    vx.clearRect(0, 0, 320, 200);
+    if (tr === 0x36) { vx.fillRect(0, 0, 320, 200); layer.replaceChildren(...kids); await veilOp(0, 3500); vx.clearRect(0, 0, 320, 200); veil.style.opacity = '1'; return; }
+    if (tr === 0x3a || tr === 0x38) { veil.style.opacity = '0'; vx.fillRect(0, 0, 320, 200); await veilOp(1, 700); layer.replaceChildren(...kids); if (tr === 0x3a) await veilOp(0, 700); vx.clearRect(0, 0, 320, 200); veil.style.transition = 'none'; veil.style.opacity = '1'; return; }
+    layer.replaceChildren(...kids); };   // 0x30 and none: at once
   const voiceWait = async (ticks, name) => { if (name && V.mix?.voice !== false) { playNoticeVoice(name); await new Promise(r => { const a = voice?.audio; if (!a) return r(); const done = () => r(); a.addEventListener('ended', done); a.addEventListener('error', done); const t = setInterval(() => { if (quit || skip || a.ended || a.paused && a.currentTime > 0) { clearInterval(t); if (skip) stopVoice(); r(); } }, 100); }); } else await wait(ticks * 5); };
   // the clips 06f3 / 0711 load are drawn 24 rows down ([DBDA] += 0x1E0 paragraphs): their pictures are the top 152 rows of our files; IRULAN's sits 5 rows
   // higher in the game than in ours (rows 5-185 in your recording, its subtitles below at 190)
   const VY = { MTG1: 24, MTG2: 24, MTG3: 24, PLANT: 24, VER: 24, IRULAN: -5 };
-  const video = (name, { subs } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:transparent' }), 0); v.style.top = (VY[name] ?? 0) / 2 + '%';
+  const video = (name, { subs, fadeIn } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:transparent' }), 0); v.style.top = (VY[name] ?? 0) / 2 + '%';
     v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate(name + '.mp4'); });
     const kids = [v]; let tm = 0; if (subs) { const sc = at(h('canvas', { width: 320, height: 18 }), 0); sc.style.top = '95%'; sc.style.height = '9%'; kids.push(sc); const sx = sc.getContext('2d'); let shown = -1;
       tm = setInterval(async () => { if (!v.duration) return; const f = v.currentTime / v.duration * subs.frames; let k = -1; for (let i = 0; i + 1 < subs.at.length; i += 2) if (f >= subs.at[i] && f < subs.at[i + 1]) k = i >> 1; if (k === shown) return; shown = k; sx.clearRect(0, 0, 320, 18); if (k >= 0) { const im = await introImg(`IRUL1_${String(k).padStart(3, '0')}`); if (shown !== k) return; sx.drawImage(im, 0, 0); const c = subs.pal?.[118], id = sx.getImageData(0, 0, 320, 18); if (c) for (let i = 0; i < id.data.length; i += 4) { const on = id.data[i + 3] > 128 && id.data[i] + id.data[i + 1] + id.data[i + 2] > 0; id.data[i] = c[0]; id.data[i + 1] = c[1]; id.data[i + 2] = c[2]; id.data[i + 3] = on ? 255 : 0; } sx.putImageData(id, 0, 0); } }, 40); }   // the letters are colour 118, in IRULAN.HNM's palette
-    layer.replaceChildren(...kids); layer.style.opacity = '1'; let q = 0; const end = () => { clearInterval(tm); clearInterval(q); r(); }; v.onended = end; v.onerror = end; q = setInterval(() => { if (quit || skip) { clearInterval(q); v.pause(); end(); } }, 100); v.play().catch(end); });
+    layer.replaceChildren(...kids); layer.style.opacity = '1'; let q = 0; const end = () => { clearInterval(tm); clearInterval(q); r(); }; v.onended = end; v.onerror = end; q = setInterval(() => { if (quit || skip) { clearInterval(q); v.pause(); end(); } }, 100);
+    if (fadeIn) { v.autoplay = false; v.pause(); vx.fillStyle = '#000'; vx.fillRect(0, 0, 320, 200); veil.style.transition = 'none'; veil.style.opacity = '1'; veilOp(0, fadeIn).then(() => { vx.clearRect(0, 0, 320, 200); veil.style.opacity = '1'; return wait(2000); }).then(() => { if (!quit && !skip) v.play().catch(end); }); } else v.play().catch(end); });
   // IRULn_HSQ (cefc / cf4b): the subtitles of IRULAN.HNM, sprite k of IRUL1 (the language's file) at (0, 190) from frame F[2k] to F[2k + 1], the table DS:35A8
   const IRUL_AT = [119, 137, 138, 173, 186, 238, 248, 269, 270, 305, 314, 338, 348, 358, 360, 388, 389, 415, 425, 460, 470, 518, 528, 571, 576, 604, 605, 659, 660, 685, 693, 744, 746, 757, 761, 818, 827, 866, 875, 945, 950, 1000, 1012, 1042, 1044, 1075, 1085, 1119, 1120, 1142, 1147, 1169, 1172, 1214, 1226, 1259, 1266, 1285, 1294, 1315];
   // a room behind a speaker is drawn as it is (your recording: Leto before the whole throne room)
@@ -729,7 +746,7 @@ async function openingIntro() {
       if (quit) break; await video('PRESENT');                                          // 5: PRESENT.HNM
       if (quit) break; music('SILENT'); await video('IRULAN', { subs: { at: IRUL_AT, frames: 1319, pal: await fetch(fresh('assets/sky/IRULAN_pal.json')).then(r => r.json()).catch(() => null) } });   // 6: Irulan (cefc / cf1b), then MORNING (cf42)
       if (quit) break; music('MORNING'); await put([], 0x3a);                            // 7
-      await video('TITLE');                                                             // 8-10: TITLE.HNM (069e), to frame 0x56, then on to its end
+      await video('TITLE', { fadeIn: 3500 });                                           // 8-10: TITLE.HNM's first picture (069e) brought in by 0x36, 400 ticks, then to frame 0x56 and on to its end
       if (quit) break;
       { const sr = at(await sunrsScene(SUNRS_LIST)); sr.setPal(8); await put([sr], 0x3a); sr.fade(9, 30, 45).then(() => sr.fade(10, 30, 45)); await wait(6000); }   // 11: 07fd / 085d: SUNRS palette 8, then the frame task (9 ticks) fades to 9 and 10, 30 steps each
       if (quit) break; await video('MTG1'); await wait(Math.max(0, 32000 - 26800));      // 12: MTG1.HNM (06ce) for 6400 ticks

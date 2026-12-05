@@ -1435,6 +1435,10 @@ async function playScript(n, breaks = []) {
     for (const it of sc) { if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
   } catch {}
 }
+let moisSrc = null;   // the harvester's engine (SN5), looped while it is in the desert view
+async function moisSound(on) { if (!on) { try { moisSrc?.stop(); } catch {} moisSrc = null; return; } if (moisSrc) return; moisSrc = 'starting';
+  try { audioUnlock(); const buf = await sfxBuffer('SFX5_0'); if (moisSrc !== 'starting' || !buf || !actx) { if (moisSrc === 'starting') moisSrc = null; return; }
+    const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; src.loop = true; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); src.start(); moisSrc = src; } catch { moisSrc = null; } }
 const playSfx = (n, breaks) => playScript(n, breaks ?? (n === 6 ? [1.3, 2.6] : n === 7 ? [1.8] : []));   // audio_start_voc al=n plays SNn (6 take-off 47f4, 7 landing 4902, 8 flight 4924)
 async function takeOff(s, done, landing = false, frames = null) {
   frames ??= await prepTakeOff(s, landing ? Math.max(0, freeOrni(g.sietch(s.k)) - 1) : freeOrni(g.sietch(s.k)), landing); playSfx(landing ? 7 : 6);   // landing: the arriving one is already in the stock
@@ -1810,13 +1814,14 @@ async function render() {
       const H = HEADS.MOIS, d = g.w(0x1150), step = g.st[7], ox = 5 + 4 * step, oy = 0x29;
       const working = g.listed(d).filter(o => g.st[o + 3] === 0 && (g.st[o + 0x19] & 0x80)).length, live = step <= working;
       const ids = new Set(H.frames.flat().map(e => e[0] - 1)); await Promise.all([...ids].map(i => headPic('MOIS', i)));
-      const mc = h('canvas', { class: 'pic', width: 320, height: 152 }), mx = mc.getContext('2d'); mx.imageSmoothingEnabled = false;
+      const src = document.createElement('canvas'); src.width = 320; src.height = 152; const mx = src.getContext('2d'); mx.imageSmoothingEnabled = false;
+      const p3 = crt && P3_OK, mc = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic mois', width: 320, height: 152 }), md = mc.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);   // drawn like a head (headCanvas): the CRT look applied here, so the page does not swap the canvas
       const draw = list => { for (const id of list) for (const [sp, x, y] of H.frames[id - 2] || []) { const im = headPics['MOIS' + (sp - 1)]; if (im?.naturalWidth) mx.drawImage(im, ox + x, oy + y); } };
-      const drawList = list => { mx.clearRect(0, 0, 320, 152); draw(H.seqs[1][0]); draw(list); };   // 4bb9: the view with the first picture (kept in fb2 at 4d3a) back, then the next list over it
+      const drawList = list => { mx.clearRect(0, 0, 320, 152); draw(H.seqs[1][0]); draw(list); md.clearRect(0, 0, 320, 152); md.drawImage(p3 ? crtCanvas(src) : src, 0, 0); };   // 4bb9: the view with the first picture (kept in fb2 at 4d3a) back, then the next list over it
       drawList([]); sc.append(mc);
-      if (live) { const L = H.seqs[0]; let i = 0; if (V.mois !== `${d}|${step}`) playSfx(5); V.mois = `${d}|${step}`;
-        const t = setInterval(() => { if (!mc.isConnected) return clearInterval(t); drawList(L[i]); i = (i + 1) % L.length; }, 80); }
-    } else V.mois = null;
+      if (live) { const L = H.seqs[0]; let i = 0; moisSound(true);   // SN5 is one block repeated without end (its script: rep 65536): the engine runs while the harvester is in view
+        const t = setInterval(() => { if (!mc.isConnected) { if (!document.querySelector('#scene canvas.mois')) moisSound(false); return clearInterval(t); } drawList(L[i]); i = (i + 1) % L.length; }, 80); }
+    } else moisSound(false);
     if (at && !cuW) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
@@ -2857,10 +2862,16 @@ async function renderMap(sc, flight = false) {
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; const [cx0, cy0] = FACECROP[sh]; x.drawImage(p, cx0, cy0, w, hh, X0, Y0, w, hh); }   // the conversation picture at 1:1, cut to the face (FACECROP)
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
-  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2 + TBY, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
+  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2 + TBY, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + (onClick ? 3 : 1); } };   // 61d3 -> 622d: the next kind at the sprite's width + 1
   const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02
-  const troopTop = async (lines, withEq) => { x.save(); x.translate(0, TBY); boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
-    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
+  // seg000:79ee: the box [18E9] = (5, 5)-(232, 72) (y 0x50 when the troop is high: TBY), filled and outlined to (x2 - 1, y2 - 1) (7b1b -> c551); the
+  // portrait's frame [18F3] = box + (4, 3), 0x3D square (7a53-7a64), the face inside it from + (1, 1), 0x3B square (7adc-7af8); the words from
+  // box + (0x49, 3) (7a32-7a3d: [2244] / [2246]), rows 10 apart - "Equipment:" and its dashes are the line's own text; the kit at box + (0x80, 0x2D) (7e24-7e30)
+  const troopTop = async (lines, withEq) => { x.save(); x.translate(0, TBY); boxAt(x, 5, 5, 227, 67, BLUEBOX, BLUEEDGE); await face(10, 9, 59, 59); lines.forEach((ln, i) => tallText(x, ln, 5 + 0x49, 8 + i * 10, 'rgb(8,8,40)'));
+    if (withEq) { tallText(x, COMMAND1[109], 5 + 0x49, 8 + 4 * 10, 'rgb(8,8,40)'); tallText(x, '------------', 5 + 0x49, 8 + 5 * 10, 'rgb(8,8,40)');
+      if (withEq === 'edit') boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE);   /* 7c4f -> 7e1e draws the kit straight into the box; a framed strip (1936 / 1940, 7b1b) belongs to MODIFY EQUIPMENT (7d0c) - NOT PORTED: its own layout */
+      if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 5 + 0x80 + 0x0c, 5 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the kit's place + (0x0C, 5) */
+      await eqIcons(carried(t.o), withEq === 'edit' ? 134 : 5 + 0x80, withEq === 'edit' ? 50 : 5 + 0x2d, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
   const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 + ODX && b[1] === 15 + ODY) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
@@ -2871,7 +2882,7 @@ async function renderMap(sc, flight = false) {
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
-    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
+    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 5 && cx < 232 && cy >= 5 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);

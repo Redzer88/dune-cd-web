@@ -188,13 +188,12 @@ const gameSlotKey = k => 'dune.slot' + k;
 function writeGameSlot(k) { try { persist(); const d = localStorage.getItem('dune.game'); if (d) localStorage.setItem(gameSlotKey(k), d); return !!d; } catch { return false; } }
 async function slotTime(k) {
   try { const d = localStorage.getItem(gameSlotKey(k)); if (d) { const q = JSON.parse(d); return parseInt(q.st.slice(6, 8) + q.st.slice(4, 6), 16); } } catch {}
-  const name = `DUNE37S${k}.SAV`; if (!M.saves.includes(name)) return null;
-  try { const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); return sv.state[2] | sv.state[3] << 8; } catch { return null; } }
+  return null; }   // only the saves made here: the game's own files (an old DOSBox game's) stay in the top bar's Load list
 function slotLabel(k, t) { const base = COMMAND1[0x10d + k] ??`Log ${k}`; if (t == null || k > 2) return base; const times = (COMMAND1[0x116] ?? '').match(/.{1,10}/g) ?? [];
   return base.replace(/DAY\s+\d+/, 'DAY ' + String(((t + 3) >> 4) + 1).padStart(2, ' ')).replace(/\d+\.\d+ [ap]\.m\./, (times[t & 15] ?? '').trim()); }
 // a load (b3b0) starts the game again where the save left Paul, never on the Globe (saves made before the fix kept 'globe' as the view)
 const offGlobe = d => { try { const q = JSON.parse(d); if (q.V?.kind === 'globe') { q.V.kind = 'outside'; return JSON.stringify(q); } } catch {} return d; };
-function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { d = offGlobe(d); stopFlight(); localStorage.setItem('dune.game', d); location.reload(); return; } const name = `DUNE37S${k}.SAV`; if (M.saves.includes(name)) start(name); }
+function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { d = offGlobe(d); stopFlight(); try { if (V.kind === 'globe') sessionStorage.setItem('dune.toGlobe', '1'); } catch {} localStorage.setItem('dune.game', d); location.reload(); } }
 async function slotMenu(kind, done) {   // DS:207C (save: Log 1, Log 2) / DS:208C (load: the four), then Cancel (COMMAND1 0xA3); a slot without a save greyed
   // after a save (b371) the command box holds only SAVE SUCCESSFUL / SAVE ERROR for 0x12C ticks (1.5 s; a click ends it), then the menu before (d2e2)
   if (kind.note) { clearTimeout(V.noteTimer); V.noteTimer = setTimeout(done, 1500); return [[kind.note, () => { clearTimeout(V.noteTimer); done(); }]]; }
@@ -227,6 +226,8 @@ function restore() {
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g);
+    // LOAD GAME on the Globe (b404: [FB] kept across the load) ends the results if open (b40f) and sets the Globe up again (b96b, b8ea, ba9e) on the loaded game's position
+    try { if (sessionStorage.getItem('dune.toGlobe')) { sessionStorage.removeItem('dune.toGlobe'); V.globeBack = V.kind; V.kind = 'globe'; V.gl = null; } } catch {}
     // a page reloaded during a flight: the flight is not kept, but Paul had left his place (3fd2: [8] = FF, [114E] = 0) and the ornithopter its stock -
     // he is put down again where he took off ([1150]) with the ornithopter back, so a reload cannot lose it
     if (!V.desert && g.st[8] === 0xff && !g.w(0x114e) && g.w(0x1150) >= 0x100) { const d = g.w(0x1150), k = g.sietches.find(q => q.o === d)?.k; if (k != null) {
@@ -1935,10 +1936,10 @@ const FRESK_PAL = (() => { const P = []; [[36, [222, 12, 0], [242, 52, 8], [230,
   [240, [20, 36, 64], [32, 52, 72], [40, 64, 85], [52, 76, 97], [60, 89, 113], [72, 101, 125], [85, 117, 141], [101, 129, 153], [113, 145, 165], [129, 161, 178], [145, 174, 194], [161, 190, 210], [182, 206, 222], [198, 222, 238], [222, 242, 255]]]
   .forEach(([at, ...cs]) => cs.forEach((c, k) => { P[at + k] = c; })); return P; })();
 // the Globe screen's tone: fitted per channel on the real capture (cell averages, the planet left out) against our background and side panels
-const GLOBE_TONE = [[.882, .6], [.882, -1.5], [.99, -2]], globeTone = c => c.map((v, k) => Math.max(0, Math.min(255, Math.round(v * GLOBE_TONE[k][0] + GLOBE_TONE[k][1]))));
+const GLOBE_TONE = [[1, 0], [1, 0], [1, 0]], globeTone = c => c.map((v, k) => Math.max(0, Math.min(255, Math.round(v * GLOBE_TONE[k][0] + GLOBE_TONE[k][1]))));
 function toneCanvas(x) { const im = x.getImageData(0, 0, 320, 152), d = im.data; for (let i = 0; i < d.length; i += 4) { const c = globeTone([d[i], d[i + 1], d[i + 2]]); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } x.putImageData(im, 0, 0); }
 // the planet's tone: per channel, fitted on the quantiles of the real Globe screen's planet (five captured frames) against ours (ours was too gold: too little green and blue)
-const PLANET_TONE = [[1.30, -60.4], [1.124, 11.3], [1.20, 32]];
+const PLANET_TONE = [[1, 0], [1, 0], [1, 0]];
 const freskImgs = {}; async function fresk(k) { if (!freskImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/FRESK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} freskImgs[k] = im; } return freskImgs[k]; }
 let globeTimer = null, globePix = null, globePixTilt = null;
 const s8 = b => b > 127 ? b - 256 : b;
@@ -1973,7 +1974,7 @@ function drawSphere(x, gl) {
   const im = x.getImageData(96, 25, 128, 109), d = im.data, P = globePix, put = (px, py, b, mi) => { const v = b & 15, o = ((py - 25) * 128 + (px - 96)) * 4;
     let c = GLOBE_TERR[Math.max(0, Math.min(11, v - 4))];
     let held = false; if (gl.results) { const f = g.mapFlag(mi) ?? (M[mi] & 0x30); if (f) { c = FRESK_PAL[(f === 0x30 ? 48 : 32) + Math.max(4, v)]; held = true; } }
-    const r = c[0] * .88, gg = c[1] * .8, bb = c[2] * .74, T = PLANET_TONE;
+    const r = c[0], gg = c[1], bb = c[2], T = PLANET_TONE;
     if (held) { d[o] = r; d[o + 1] = gg; d[o + 2] = bb; } else { d[o] = T[0][0] * r + T[0][1]; d[o + 1] = T[1][0] * gg + T[1][1]; d[o + 2] = T[2][0] * bb + T[2][1]; } d[o + 3] = 255; };
   // the player's place (map row and column, as map_func reads them) for the blue arrow
   const s = here(), py = s.y, pw = T.getUint16(Math.min(98, Math.abs(py)) * 8 + 2), pcol = Math.round(2 * pw * ((g.st[s.o + 2] | g.st[s.o + 3] << 8) / 65536)) % (2 * pw);
@@ -2030,8 +2031,8 @@ async function renderGlobe(sc) {
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
 }
 // ---------- the results screen (SEE RESULTS on the Globe screen: seg000:be1d results_draw_text_and_icones, bed7 the figures, be57 the bars) ----------
-const fpal = (i, k = 1) => { const c = FRESK_PAL[i]; return `rgb(${Math.round(c[0] * .88 * k)},${Math.round(c[1] * .8 * k)},${Math.round(c[2] * .74 * k)})`; };
-const tfpal = i => { const c = FRESK_PAL[i]; return `rgb(${globeTone([c[0] * .88, c[1] * .8, c[2] * .74]).join(',')})`; };   // drawn after the tone pass
+const fpal = (i, k = 1) => { const c = FRESK_PAL[i]; return `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`; };
+const tfpal = i => { const c = FRESK_PAL[i]; return `rgb(${globeTone(c).join(',')})`; };   // drawn after the tone pass
 const lastDigit = t => { for (let j = t.length - 1; j >= 0; j--) if (t[j] >= '0' && t[j] <= '9') return j; return -1; };
 function put3(t, v) {   // string_replace_number_ending_at_es_si: three places ending at the template's last digit, leading zeros blank
   const j = lastDigit(t); v = Math.min(999, v); const H = Math.floor(v / 100), T = Math.floor(v / 10) % 10, U = v % 10;

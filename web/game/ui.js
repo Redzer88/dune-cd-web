@@ -340,7 +340,11 @@ function scriptEnd() {
   persist(); render();
 }
 function playSegment(k) {
-  if (!voice) return; const seg = voice.segs?.[k]; if (!seg && k > 0) return; clearInterval(voiceWatch);   // no split found: the voice just runs on
+  if (!voice) return;
+  // a8fd-a909: the page counter is the phrase word's high nibble, so page k of a line has its own file, take letter 'A' + k (Gurney's stillsuit line:
+  // PE015I then PE015IB); it plays when the page comes up
+  if (voice.pageFiles) { const nm = voice.pageFiles[k]; if (!nm) return; if (k > 0) { try { voice.audio.pause(); } catch {} const a = new Audio(fresh(`assets/voice/${nm}.wav`)); a.volume = mixVol(0); voice.audio = a; voice.lip = LIPS[nm]?.l || []; voice.name = nm; } voice.audio.currentTime = 0; voice.audio.play().catch(() => {}); return; }
+  const seg = voice.segs?.[k]; if (!seg && k > 0) return; clearInterval(voiceWatch);   // no split found: the voice just runs on
   const t0 = seg ? seg[0] * 0.04 : 0; voice.audio.currentTime = t0; voice.stop = seg && seg[1] != null ? seg[1] * 0.04 + 0.1 : null;
   voice.audio.play().catch(() => {});
   if (voice.stop != null) voiceWatch = setInterval(() => { if (!voice || voice.audio.currentTime >= voice.stop) { try { voice?.audio.pause(); } catch {} clearInterval(voiceWatch); } }, 25);
@@ -348,7 +352,9 @@ function playSegment(k) {
 function startVoice(w, r) {
   stopVoice(); if (V.mix?.voice === false) return; const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
   const audio = new Audio(fresh(`assets/voice/${name}.wav`)); audio.volume = mixVol(0); const pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
-  voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
+  const pageFiles = pages > 1 ? Array.from({ length: pages }, (_, k) => k ? name.replace(/[A-Z]?$/, m => /[IO]$/.test(name) ? m + String.fromCharCode(65 + k) : String.fromCharCode(65 + k)) : name) : null;
+  const ownPages = pageFiles && pageFiles.slice(1).every(n => n in LIPS);
+  voice = { audio, lip, name, pageFiles: ownPages ? pageFiles : null, segs: pages > 1 && !ownPages ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
   const next = w.id >= 14 && (r.flags_a & 15) === 13 ? placeClip(w.troopO ? g.w(0x2c) : g.w(0x114e), V.kind === 'cave') : null;
   if (next) { const v0 = voice; audio.addEventListener('ended', () => { if (voice !== v0) return; const a2 = new Audio(fresh(`assets/voice/${next}.wav`)); a2.volume = mixVol(0); voice = { audio: a2, lip: LIPS[next]?.l || [], name: next, segs: null }; a2.play().catch(() => {}); }); }
 }

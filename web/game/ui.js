@@ -1791,7 +1791,9 @@ function origPanel(cmds0) {
   const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
   for (const c of cmds0) { const m = V.kind === 'flying' ? null : MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
-  if (V.notice) for (const k of Object.keys(dirs)) delete dirs[k];
+  // a message up (a vision, or said at once): the compass keeps the view's arrows (the user's capture); a click on one is just a click, which ends
+  // the vision's wait (wait_interruptable)
+  if (V.notice) { for (const k of Object.keys(dirs)) delete dirs[k]; for (const k of V.lastDirKeys ?? []) dirs[k] = ['', () => V.visionClose?.()]; }
   if (V.kind === 'outside' && !V.conv && !V.notice) {   // seg000:3f27: the arrows follow the place's first room record (exit 0x80+: out into the desert that way), and in the open each is a step
     const s0 = here(), rec1 = areaOf(s0)?.rooms[0];
     for (const [d, bp] of [['up', 1], ['right', 2], ['down', 3], ['left', 4]]) {
@@ -1802,6 +1804,7 @@ function origPanel(cmds0) {
     }
   }
   if (V.plan) { for (const k of Object.keys(dirs)) delete dirs[k]; }   // the plan shows only Done
+  if (!V.notice && (V.kind === 'outside' || V.kind === 'cave')) V.lastDirKeys = Object.keys(dirs);
   let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
   if (!V.conv) {
     // the original's command list: the game's own strings, in its order: SEE DUNE MAP, TAKE AN ORNITHOPTER, Mixer Panel, then the people, then the rest
@@ -1817,7 +1820,7 @@ function origPanel(cmds0) {
       return { ...it, key: it.raw === 'Smuggler' || ci >= 0x83 && ci <= 0x8e ? 3 : 5 };
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
-    if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
+    if (V.kind === 'outside' && !V.notice) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     if (!V.plan && !V.notice?.vision && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }

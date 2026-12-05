@@ -1340,12 +1340,15 @@ async function render() {
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
     sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
     let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
-    const vis = V.notice.vision ? await visionCanvas(V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null, head) : null;
+    // with the Mixer on Balloons the map window is not drawn (a2a0: [28E7] = 1) and the balloon goes into the rippling picture under the speaker
+    const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), ml: 40, mr: 22 }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
+    const vis = V.notice.vision ? await visionCanvas(over, head) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
     else { for (const n of V.notice.bg) if (!(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // the room behind, without its people (as the game's close-ups)
       if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
-    if (V.notice.inset && !vis) sc.append(await mapInset(V.notice.inset));
-    if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
+    if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
+    if (vis && (V.mix?.sub ?? 0) === 1) {}   // (the balloon is in the vision's picture)
+    else if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
     // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: 15 s) or a click, then closes
@@ -2051,15 +2054,18 @@ function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.starts
 // 37 each: the capture's first line, 117 wide, fits on one line and starts 37-38 in), centred up and down (8b66), in colour 0xF0. MODEL: the edge the driver draws round it ([3919]).
 const BALLOON_BOXES = [[80, 14, 192, 72], [80, 16, 200, 86], [80, 8, 208, 97]], BALLOON_M = 37;
 let balloonTile = null;
-async function balloonCanvas(text) {
+// in a vision (the user's capture): VIS's colours (250 / 251 blue, 0xF0 light), the margins left there 40 and 22, no edge, and drawn into the
+// rippling picture under the speaker (visionCanvas)
+async function balloonCanvas(text, o = {}) {
   if (!balloonTile) balloonTile = new Uint8Array(await fetch(fresh('assets/panel/ICONES_028.bin')).then(r => r.arrayBuffer()));
-  const pal = panelPal(), c250 = pal[250 - 239] ?? [200, 120, 60], c251 = pal[251 - 239] ?? [180, 100, 50];
-  const lay = w => gameLines(text, w - 2 * BALLOON_M); let k = BALLOON_BOXES.findIndex(b => lay(b[2]).length * 10 < b[3]); if (k < 0) k = 2; else if (k < 2 && Math.random() < 0.5) k++;
+  const P256 = o.pal, pal = panelPal(), c250 = P256?.[250] ?? pal[250 - 239] ?? [200, 120, 60], c251 = P256?.[251] ?? pal[251 - 239] ?? [180, 100, 50];
+  const ml = o.ml ?? BALLOON_M, mr = o.mr ?? BALLOON_M;
+  const lay = w => gameLines(text, w - ml - mr); let k = BALLOON_BOXES.findIndex(b => lay(b[2]).length * 10 < b[3]); if (k < 0) k = 2; else if (k < 2 && Math.random() < 0.5) k++;
   const [bx, by, bw, bh] = BALLOON_BOXES[k], ls = lay(bw), cv = h('canvas', { class: 'pic balloon', width: 320, height: 152, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d'), im = x.createImageData(bw, bh);
   for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) { const v = balloonTile[(yy % 29) * 33 + (xx % 33)], c = v === 250 ? c250 : c251, j = 4 * (yy * bw + xx); im.data[j] = c[0]; im.data[j + 1] = c[1]; im.data[j + 2] = c[2]; im.data[j + 3] = 255; }
-  x.putImageData(im, bx, by); x.strokeStyle = 'rgba(40,20,10,.7)'; x.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-  const y0 = by + Math.floor((bh - 10 * ls.length) / 2) + 1, ink = pal[0xf0 - 239] ? `rgb(${pal[0xf0 - 239].join(',')})` : 'rgb(16,8,4)';
-  ls.forEach((l, i) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = bx + BALLOON_M;
+  x.putImageData(im, bx, by); if (!P256) { x.strokeStyle = 'rgba(40,20,10,.7)'; x.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1); }
+  const inkC = P256?.[0xf0] ?? pal[0xf0 - 239], y0 = by + Math.floor((bh - 10 * ls.length) / 2) + 1, ink = inkC ? `rgb(${inkC.join(',')})` : 'rgb(16,8,4)';
+  ls.forEach((l, i) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = bx + ml;
     l.words.forEach((wd, j) => { tallText(x, wd, px, y0 + 10 * i, ink); px += tallWidth(wd) + base + (j < extra ? 1 : 0); }); });
   return cv;
 }

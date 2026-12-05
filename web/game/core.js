@@ -792,7 +792,7 @@ export class Game {
    * a fort is marked visited (+0A 0x10), the people move (2170), Paul's companions come with him (40c3), then [4] / [6] and [0B] / [0D].
    * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */
   paulArrives(si, news = m => this.say(m)) {
-    const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si);   // 401f: [4735] = 0 this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);
+    const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);   // 401f: [4735] = 0
     const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;
     st[8] = dh; st[9] = bh; if (dh >= 0x20) st[si + 10] |= 0x10;
     this.peopleMove();

@@ -2199,17 +2199,21 @@ function flipPanel(cv, oldC, newC, pal, done) {
 // the order of the table at CS:2FD7, 16 steps, then the new palette is set (0b0c) and the same 16 steps copy the new picture in; each step waits a
 // VGA retrace, or 3 ticks without one (2572): 15 ms.
 const DITHER = [[1, 1], [3, 0], [2, 3], [0, 2], [1, 0], [3, 2], [0, 0], [2, 1], [0, 3], [3, 1], [1, 2], [3, 3], [2, 2], [0, 1], [1, 3], [2, 0]];   // (row, column) in the cell
-async function dissolve(change) {
+// DNVGA transition 0x2A (CS:2EEA): one pixel of every 8x8 cell at a time, in the spiral of the table CS:2E66 (65 entries, row/column in the cell),
+// read backwards to black (from the centre out), the new palette, then forwards for the new picture; 3 ticks (15 ms) a step
+const SPIRAL8 = [[7,0],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[7,7],[6,7],[5,7],[4,7],[3,7],[2,7],[1,7],[0,7],[0,6],[0,5],[0,4],[0,3],[0,2],[0,1],[0,0],[1,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[6,5],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[1,2],[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[5,5],[4,5],[3,5],[2,5],[2,4],[2,3],[2,2],[3,2],[4,2],[4,3],[4,4],[3,4],[3,3]];
+async function dissolve(change, spiral = false) {
   const area = () => { const a = document.getElementById('scene')?.getBoundingClientRect(), b = document.querySelector('canvas.origpanel')?.getBoundingClientRect();
     return a ? { left: a.left, top: a.top, width: a.width, height: (b ? b.bottom : a.bottom) - a.top } : null; };
   const r0 = area(); if (!r0) return change();
   const cv = h('canvas', { width: 320, height: 200, style: `position:fixed;z-index:9000;pointer-events:none;image-rendering:pixelated;left:${r0.left}px;top:${r0.top}px;width:${r0.width}px;height:${r0.height}px` });
   const x = cv.getContext('2d'), img = x.createImageData(320, 200), px = new Uint32Array(img.data.buffer), sleep = () => new Promise(r => setTimeout(r, 15));
-  const set = (k, v) => { const [dy, dx] = DITHER[k]; for (let y = dy; y < 200; y += 4) for (let xx = dx; xx < 320; xx += 4) px[y * 320 + xx] = v; x.putImageData(img, 0, 0); };
+  const T = spiral ? SPIRAL8 : DITHER, n = spiral ? 8 : 4;
+  const set = (k, v) => { const [dy, dx] = T[k]; for (let y = dy; y < 200; y += n) for (let xx = dx; xx < 320; xx += n) px[y * 320 + xx] = v; x.putImageData(img, 0, 0); };
   document.body.append(cv);
-  for (let k = 0; k < 16; k++) { set(k, 0xff000000); await sleep(); }   // to black
+  for (let i = 0; i < T.length; i++) { set(spiral ? T.length - 1 - i : i, 0xff000000); await sleep(); }   // to black
   await change(); const r1 = area(); if (r1) Object.assign(cv.style, { left: r1.left + 'px', top: r1.top + 'px', width: r1.width + 'px', height: r1.height + 'px' });
-  for (let k = 0; k < 16; k++) { set(k, 0); await sleep(); }            // the new picture in
+  for (let k = 0; k < T.length; k++) { set(k, 0); await sleep(); }            // the new picture in
   cv.remove();
 }
 function origPanel(cmds0) {
@@ -2239,7 +2243,15 @@ function origPanel(cmds0) {
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
-      if (it.raw === 'Wait one hour') return { raw: 'Wait one hour', label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
+      // 2fc6: WAIT FOR EVENING while the hour ([2] & 15) is below 0x0B, else WAIT FOR MORNING. 0f48 / 0f67: evening runs to hour 0x0C, morning to hour 0 of
+      // the next day; close to it (evening from below 2, morning below 0x0D) the sky first fades to the hour two on (0fb2: the hour's palette); the hours
+      // pass with their updates (0fd9), then the view comes back through transition 0x2A (0fa7 -> 189a)
+      if (it.raw === 'Wait one hour') { const morning = g.hour >= 0x0b; return { raw: 'Wait one hour', label: COMMAND1[morning ? 165 : 164], dis: false, key: V.desert ? 1.5 : 9, fn: async () => {
+        const h0 = g.hour; if (!morning && h0 >= 0x0c) return; let n = morning ? 16 - h0 : 0x0c - h0;
+        V.blocked = true; try {
+          if (morning ? h0 < 0x0d : h0 < 2) { g.advanceHours(2); n -= 2; persist(); await fadeToNewHour(); await new Promise(r => setTimeout(r, 4000)); }
+          await dissolve(async () => { g.advanceHours(n); persist(); await render(); }, true);
+        } finally { V.blocked = false; } } }; }
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
       const ci = COMMAND1.indexOf(it.raw);   // a troop leader's row (0x83-0x8F: captain, Fremen, chiefs, prospector chief) is one of the people too
       return { ...it, key: it.raw === 'Smuggler' || ci >= 0x83 && ci <= 0x8e ? 3 : 5 };

@@ -137,7 +137,7 @@ export class Game {
     }
     const p = 0x100 + 28 * d.k;
     if (st[o + 3] & 0x40) { st[o + 4] = p & 255; st[o + 5] = p >> 8; if ((st[o + 3] & 3) === 3) st[o + 3] &= 0xfc; return; }
-    // NOT PORTED: 6ebf (the job figures of troops there), 7f75, 8461 (redraw)
+    // NOT PORTED: 6ebf (the job figures of troops there), 8461 (redraw)
     this.listRemove(o); const from = this.w(o + 4);
     if (st[o + 3] === 6) {
       if (st[from + 10] & 2) { const [h, f] = this.fighters(from); if (h && f - 1 <= 0) this.attackLost(from); }   // 84dc: the last attacker leaving a battle loses it
@@ -552,7 +552,7 @@ export class Game {
       const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
       for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
         const k = this.blow(q, dl); kills += k; st[q + 0x1a] -= k; if (st[q + 0x1a] > 0) continue;
-        st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) st[q + 0x19] &= 0xfb; }   // NOT PORTED: 7f75 (the equipment it leaves)
+        st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) { st[q + 0x19] &= 0xfb; this.equipment(q, this.w(q + 4), -1); } }   // 7575-757e: one time in four the fallen troop's kit (but not its atomics, bit 0x04) is lost with it: 7f75 takes it off the place's stock (the other times it stays there, free)
       this.setw(o + 0xc, this.w(o + 0xc) + kills & 0xffff);
       if (!alive) this.attackWon(d);
       return;

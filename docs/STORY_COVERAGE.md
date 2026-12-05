@@ -9,10 +9,10 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 |---|---|---|---|
 | 1 / 2 / 7 | a1d0 / a1d6 / a1dc | `[47A5]` = FF / 0 / 80: the answer; Come with me (95f7) and Stay here (9543) take effect only if it is still FF after the reply (a1c4 / a1e2) | built (core lineAction / answeredYes; replaces the wording guess) |
 | 3 | a1f7 | starts an event script chosen by phase (<0x14: cs:12F8, <0x18: 134F, <0x30: 1370, else 12DB) via 1771 | built |
-| 4 / 5 | a244 / a248 | comms room: `[476D]` = 0 / 1, `[9F]` = 0, menu DS:1FFE | missing |
+| 4 / 5 | a244 / a248 | the answer menu DS:2000: ACCEPT ([9F] = 1) / REFUSE (2) / ARGUE (3; the smuggler bargains) / WHAT ?, then [1A] + 1 and the talk goes on; `[476D]` = 0 / 1 matters only for Duncan's bill | built (Duncan's and the smuggler's menus earlier; now also Stilgar's) |
 | 6 | a1e8 | ends the conversation run | built |
-| 8 | a125 | by speaker: Jessica (1) widens Paul's reach [1176] (a186, emulator-checked); Duncan (3) 2239; Stilgar (5) a screen callback; 0x0C makes the sietch at `[11CE]` known; the smuggler (0x0D) 2388 | built except Stilgar's screen |
-| 9 | a157 | Duncan (3) 24ee (the bill), Stilgar (5) 2d2c, the smuggler (0x0D) 2419 | Duncan's built; Stilgar's and the smuggler's not read |
+| 8 | a125 | by speaker: Jessica (1) widens Paul's reach [1176] (a186, emulator-checked); Duncan (3) 2239; Stilgar (5) the Water of Life after the line (2ccf: ACCEPT and charisma >= 100 survives, [0A] bit 1, fades 0x38 / 0x36, 3 hours; under 100 game over 3); 0x0C makes the sietch at `[11CE]` known; the smuggler (0x0D) 2388 | built |
+| 9 | a157 | Duncan (3) 24ee (the bill), Stilgar (5) 2d2c (the attack: up to 7 military troops with kit bit 2 from the three places at DS:0138 set off for DS:011C; emulator-checked), the smuggler (0x0D) 2419 (nothing: a bare ret) | built |
 | 10 | a25b | picks a picture for the line ([47E1] / [47E4] from the table at 197C) | missing |
 | 11 | a219 | sub-step: `[2A]` + 1, `[FF]` = 0, b17a; at phase 1, 100b (Duncan arrives) | built (b17a not read) |
 | 12 | a235 | next chapter: `([2A] & FC) + 4` through set_game_phase | built |
@@ -76,4 +76,4 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 ## Order of work
 1. ~~The chapter handlers~~ done.
 2. ~~Direct triggers~~ done except 0xC8 (the ending).
-3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. Left: 4 / 5 (the comms room menu), 9 for Stilgar and the smuggler, 10 (a line's picture), 13 (the sietch screen); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.
+3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. Left: 10 (a line's picture), 13 (the sietch screen); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

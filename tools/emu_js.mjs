@@ -29,7 +29,7 @@ const R = {
   '66ce': () => g.rally((parseInt(arg, 16) - 0x8aa) / 27), '7b6a': () => g.endTalk((parseInt(arg, 16) - 0x8aa) / 27),
   '121f': () => g.setPhase(parseInt(arg, 16)), '425b': () => g.reveal(parseInt(arg, 16)),
   '401f': () => g.paulArrives(parseInt(arg, 16)),
-  'a186': () => g.reachUp(),
+  'a186': () => g.reachUp(), '2d2c': () => g.stilgarAttack(),
   '4057': () => { const [dx, bx] = (process.env.REGS ?? '').split(',').map(v => parseInt(v.split('=')[1], 16)); g.standAt(dx, bx); },
   '3f27': () => { const bp = parseInt(arg, 16), rt = JSON.parse(fs.readFileSync('web/assets/text/room_table.json')), A = rt.areas ?? rt, area = A[String(g.st[5])];
     const rec = (area?.rooms ?? area)?.[g.st[4] - 1], ex = rec ? rec.neighbours[['', 'up', 'right', 'down', 'left'][bp]] : 0; return g.paulWalk(bp, (g.st[6] === 0x80) ? ex : null); }, '1071': () => g.chapter15(),

@@ -523,7 +523,7 @@ function talk(w, topic) {
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
-    V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : null;   // the lines that ask for an answer
+    V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : w.id !== 3 && w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
     if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
@@ -534,8 +534,23 @@ function talk(w, topic) {
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
+// seg000:2ccf (after Stilgar's action 8): [0A] bit 3; if the answer was ACCEPT ([9F] = 1): with charisma under 100 the Water of Life kills Paul (game over,
+// event 3); otherwise [0A] bit 1 (Paul's reach without limit from now on), [D5] = FF, the picture fades to black (driver effect 0x38: 26b0), 1000 ticks
+// (5 s), it fades in again from black (0x36: 2628), 3 hours pass and [23] = 0x11.
+async function waterOfLife(gen) {
+  if (V.gen !== gen) return; const st = g.st; st[0x0a] |= 8; if (st[0x9f] !== 1) return;
+  if (st[0x29] < 100) { V.conv = null; persist(); return gameOver(3); }
+  st[0x0a] |= 2; st[0xd5] = 0xff; V.blocked = true; stopVoice();
+  const sc = document.getElementById('scene'), veil = h('div', { style: 'position:absolute;inset:0;background:#000;opacity:0;z-index:9;transition:opacity 1.2s linear' });
+  sc?.append(veil); await new Promise(r => requestAnimationFrame(() => { veil.style.opacity = 1; setTimeout(r, 1200); }));
+  await new Promise(r => setTimeout(r, 5000));
+  g.advanceHours(3); st[0x23] = 0x11; V.conv = null; V.msg = ''; persist(); await render();
+  const sc2 = document.getElementById('scene'), v2 = h('div', { style: 'position:absolute;inset:0;background:#000;opacity:1;z-index:9;transition:opacity 1.2s linear' });
+  sc2?.append(v2); requestAnimationFrame(() => { v2.style.opacity = 0; setTimeout(() => v2.remove(), 1300); }); V.blocked = false;
+}
 function tradeAct(w, a, ev) {
-  g.lineAction(a, w.id);   // the state parts of the line's action (core lineAction)
+  g.lineAction(a, w.id);
+  if (w.id === 5 && a === 8) setTimeout(() => waterOfLife(V.gen), 3000);   // a13a: [227E] = 2ccf, run after the line (2cde: when the voice is done, else 600 ticks)   // the state parts of the line's action (core lineAction)
   if (w.id === 13 && a === 8) { setPhase(g.st, 0x3c, e => ev.push(e)); if (!T.nextOffer(g)) ev.push('he has nothing in stock'); }   // the first smuggler visit starts chapter 15 (seg000:2388)
   if (w.id === 3 && a === 8) T.loadOldestBill(g);
   if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)
@@ -552,6 +567,8 @@ function what(w) {
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
+  // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)
+  if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null; talk(w); }; return [[COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], [COMMAND1[0xf0], pick(3)], wh]; }
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
     ['What?', () => what(w)],

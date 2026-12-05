@@ -1098,8 +1098,17 @@ export class Game {
     if (a === 1 || a === 2 || a === 7) this.extra.answer = a === 1 ? 0xff : a === 2 ? 0 : 0x80;
     else if (a === 8 && who === 1) this.reachUp();
     else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
+    else if (a === 9 && who === 5) this.stilgarAttack();
     else if (a === 15 && who === 1) st[0xf5] = st[0xf5] + 1 & 255;
     else if (a === 15 && who === 3 && st[0x2a] < 0x10) st[0xff7] |= 0x10;
+  }
+  /** seg000:2d2c (Stilgar's action 9, after "Do you want to launch the attack now?" is accepted): [C2] + 1; the rallied military troops (job 4) with
+   * kit bit 2 at the three places from DS:0138 (1258 -> 2d62), at most 7, set off for the place at DS:011C (84a6) and take their first steps (8308). */
+  stilgarAttack() {
+    const st = this.st; st[0xc2] = st[0xc2] + 1 & 255; const list = [];
+    for (let di = 0x138, n = 0; n < 3; n++, di += 28) for (const o of this.rallied(di)) if (st[o + 3] === 4 && (st[o + 0x19] & 4)) list.push(o);
+    for (const o of list.slice(0, 7)) { const i = (o - 0x8aa) / 27; this.depart(i, { k: (0x11c - 0x100) / 28, o: 0x11c }); this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); }
+    this.say(`Stilgar: ${Math.min(7, list.length)} troops set off for the attack`);
   }
   /** a1c4 / a1e2: the answer is FF before the reply; the reply's action 2 or 7 changes it, and only FF is a yes. */
   askStart() { this.extra.answer = 0xff; }

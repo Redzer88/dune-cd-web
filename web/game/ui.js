@@ -674,7 +674,11 @@ function zoneStep(f) {
 // on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
 // then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
 function gameOver(ev) { stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
-  V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; persist(); render(); }
+  // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
+  V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic(); persist(); render(); }
+// RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
+function restartAfterDeath() { const sc = document.getElementById('scene'); const go = () => { musicOverride = null; V.gameOver = null; start('DUNE37S0.SAV'); };
+  if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go }); else go(); }
 // SKIP TO DESTINATION (seg000:4ffb): the footage stops, the steps run at once (at most 200, each with its hour count, 4b3b) until the destination's cell,
 // then you are there (5039 -> 4fc3 -> 4002): the ornithopter joins its stock, no approach video and no landing ([4732] bit 0 clear)
 function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return;
@@ -915,10 +919,11 @@ async function render() {
     return;
   }
   else if (V.kind === 'gameover') {
+    if (!V.deadPlayed) { V.deadPlayed = true; sc.className = 'room'; show(sc, [], null); playFull('assets/video/DEAD.mp4', document.getElementById('scene') ?? sc, { onEnd: () => render() }); return; }
     const ev = V.gameOver ?? 2, who = PEOPLE[[242, 255, 12, 5, 10, 255, 9, 11][ev]] ?? '', words = COMMAND1[0xba + ev - 1] ?? '';
     sc.className = 'room'; sc.append(h('div', { style: 'position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:8%;color:#e8d8a0;font-size:15px;text-align:center;white-space:pre-line' }, (who ? who + ': ' : '') + '"' + words + '"'));
-    const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; V.gameOver = null; start('DUNE37S0.SAV'); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
-      : [[COMMAND1[185], () => { V.gameOver = null; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }]];
+    const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
+      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }]];
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
   }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }

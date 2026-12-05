@@ -998,7 +998,8 @@ function talk(w, topic) {
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
       const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
       if (nw) { V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
-    else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
+    else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : ''));
+      if (out != null) V.pendingReact = 0x64 + st[0xfd8 + 16 * out + 14]; }   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0; startVoice(w, r);

@@ -427,7 +427,7 @@ function restMouth(sheet, H) {
   return rests[sheet] = +Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || mg[0];
 }
 let headTimer = null;
-const headSeq = w => w.face ?? (w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0);   // a troop leader: 9123 (troop number / 3, mod 15 or 17)
+const headSeq = w => w.seq ?? w.face ?? (w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0);   // a troop leader: 9123 (troop number / 3, mod 15 or 17)
 const headWho = () => V.conv && HEADS && (V.conv.headSheet ?? HEADSHEET[V.conv.n]) ? (V.conv.headSheet ?? HEADSHEET[V.conv.n]) : null;
 // the number on the price card, in units of 10 kg (the card's own last 0 is printed in the sprite): the smuggler's price, Duncan's bill, the spice stock he reports
 // Line action 10 (seg000:a25b): the line's phrase number + 0x801 ([4780]) looked up in the table at DS:197C (10 bytes: key, code, x, y, colours); a code
@@ -457,7 +457,7 @@ async function headCanvas(w) {
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
-  const fixedSeq = sheet === 'SMUG' || w.face != null;
+  const fixedSeq = sheet === 'SMUG' || w.face != null || w.seq != null;
   // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
   // so a troop leader only ever uses his own four mouths
   const faceMouths = w.face != null && sheet !== 'SMUG' ? H.seqs[H.seqs.length - 1].slice(4 * seq, 4 * seq + 4) : null, faceMouthIds = faceMouths?.flat();
@@ -1771,7 +1771,7 @@ async function render() {
     // else Paul's alone (0960: PAUL, person 0x2D)
     const chani = !!(g.w(0x10) & 0x80), dxp = chani ? 0x2d : 0;
     if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
-    if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul' }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
+    if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: 0 /* sequence 0: the odd ones add frame 16, the lined cheeks; NOT PORTED: what [478C] = 1 (096a) selects, and the eye highlights (PAUL sprites 27-28) */ }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
     const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; await render(); }, false);   // 0eb9: transition 4 back to the room
     let menu = [[COMMAND1[0xb9], () => { V.mirror = false; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }], [COMMAND1[0x9c], away]];

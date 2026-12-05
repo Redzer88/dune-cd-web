@@ -2773,7 +2773,7 @@ async function renderMap(sc, flight = false) {
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
-    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) return; endContact(); });
+    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) { if (inReach(t.at)) { troopInfo(t, mp); render(); } return; } endContact(); });   // on the box: the next thing the troop has to say (as ASK FOR MORE INFO, 7c02)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);

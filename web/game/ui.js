@@ -1345,6 +1345,8 @@ function flyTo(s, desert = null, reacted = false) {
   const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
   // 40d5: before the ornithopter leaves, [23] = 7 and the people at Paul's spot react (36d3: 'I'm staying here.'); companions whose +0F bit 2 is set stay
   // behind (40e6 -> 9556 / 9655)
+  // 4709-4715: [11C9] |= its upper bits (the flight's state) and the music is set (WARSONG) straight after the pick, before the reaction (474b) and the take-off
+  if (orni && (origUI || desert)) { V.orniFlight = true; applyMusic(); }
   if (orni && !reacted) { const spoke = reactAtSpot(7, from, V.kind === 'cave' ? V.rec ?? 2 : 1); for (const n of companions()) if (g.st[0xfd8 + 16 * n + 15] & 2) leave(n);
     if (spoke) { persist(); render(); const t0 = Date.now(), wait = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 1500 && (!a || a.ended || a.paused) || Date.now() - t0 > 12000) { clearInterval(wait); V.conv = null; V.talkTo = null; V.msg = ''; flyTo(s, desert, true); } }, 200); return; } }   // the line is said, then the ornithopter goes
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one; one leaves the

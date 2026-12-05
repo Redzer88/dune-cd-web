@@ -2997,7 +2997,12 @@ function clickTroop(t) {
   V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.infoPos = 0; mp.infoText = null; g.st[0x4c] = 0; mp.intro = false; render();   // a new contact: the last one ended (7b65: [4C] = 0)
 }
 function doneOrder() {
-  const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k)); if (list.length) { g.moveTroop(t.i, list); g.advanceHours(0); }
+  const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k));
+  // 8214 -> 82da: the leader answers the order first - asked about the first place ([si+4] set to it for 31f6 / 2e98): code 0x0B, or 0x10 when
+  // he is already there (not for the prospectors); a refusal (a1e2) keeps him where he is; a yes sends him off (84a6)
+  if (list.length) { const d = list[0], here0 = g.w(t.o + 4), code = t.o !== 0x8e0 && d.o === here0 ? 0x10 : 0x0b;
+    g.askStart(); g.setw(t.o + 4, d.o); troopRemark(t, code); g.setw(t.o + 4, here0);
+    if (g.answeredYes && code !== 0x10) { g.moveTroop(t.i, list); g.advanceHours(0); } else list.length = 0; }
   V.order = null; if (V.mp) { V.mp.mode = 'troop'; V.mp.troop = t.i; } V.tip = list.length ? `Troop ${t.id} is going to ${list[0].name}.` : ''; persist(); render();
 }
 function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra })], { type: 'application/json' })), download: 'dune-save.json' }); a.click(); }

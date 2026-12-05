@@ -2660,14 +2660,16 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
 async function renderMap(sc, flight = false) {
   const gen = renderGen; BOXES = [];
   // the density window's place ([11C1] / [11C3], 75 / 15 at first; the player drags it by its title bar: 5978-59fb, x 5-145, y 5-29)
-  if ((g.w(0x11c1) || 75) === 75 && (g.w(0x11c3) || 15) === 15) { g.setw(0x11c1, 88); g.setw(0x11c3, 26); }   // your place for it (the original screenshot: 88, 26), kept from now on
-  const ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
+  let ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)
   if (!mp.view) { const m0 = here(); mp.view = { xw: g.w(m0.o + 2), row: m0.y }; } mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
   const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
+  // 79ee-7a1b: with a troop's box up the box goes at the top (5,5) when the troop is in the lower half of the map (its y >= 0x4C), else at the
+  // bottom (y 0x50), and the density window right under or over it at (0x5C, 0x1E) or (0x5C, 0x0E) - not where it was dragged
+  let TBY = 0; { const tr = mp.troop != null && (mp.mode === 'troop' || mp.mode === 'move') ? g.troop(mp.troop) : null; if (tr?.at && !flight) { const [, ty] = SP(g.w(tr.at.o + 2), tr.at.y); const top = ty >= 0x4c; TBY = top ? 0 : 0x50 - 5; ODX = 0x5c - 75; ODY = (top ? 0x1e : 0x0e) - 15; } }
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
   const sprite = async (k, px, py) => { const im = await onmap(k); x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); x.restore(); };   // inside the map's window (4,4)-(316,148)
@@ -2681,7 +2683,7 @@ async function renderMap(sc, flight = false) {
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
     figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
-  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || (mp.troop != null && mp.mode !== 'move' && px >= 3 && px < 229 && py >= 2 && py < 72) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || (mp.troop != null && mp.mode !== 'move' && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
     const [px, py] = SP(g.w(s.o + 2), s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
@@ -2770,10 +2772,10 @@ async function renderMap(sc, flight = false) {
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; const [cx0, cy0] = FACECROP[sh]; x.drawImage(p, cx0, cy0, w, hh, X0, Y0, w, hh); }   // the conversation picture at 1:1, cut to the face (FACECROP)
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
-  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
+  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2 + TBY, im.width, im.height, KIT[b], () => onClick(b)); px += im.width + 3; } };
   const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02
-  const troopTop = async (lines, withEq) => { boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
-    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
+  const troopTop = async (lines, withEq) => { x.save(); x.translate(0, TBY); boxAt(x, 3, 2, 226, 70, BLUEBOX, BLUEEDGE); await face(5, 4, 60, 60); lines.forEach((ln, i) => tallText(x, ln, 70, 6 + i * 10, 'rgb(8,8,40)'));
+    if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
   const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 + ODX && b[1] === 15 + ODY) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
@@ -2784,7 +2786,7 @@ async function renderMap(sc, flight = false) {
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
-    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
+    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);

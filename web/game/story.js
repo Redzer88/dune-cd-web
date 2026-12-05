@@ -10,7 +10,7 @@ export const lineStarting = (script, start) => (dialogue[script] ?? []).find(r =
 
 /** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),
  *  {FE} a page break, {91}{xx}/{92}{xx} a byte/word variable, {80}{00}{nn} a name part (1-12 first names, 13+ last names),
- *  {81}-{82} the place being talked about, {8B} Usul (Paul's Fremen name); {83}-{8A} and {8C} the COMMAND1 words at [11F1]..[11FF] and [1203] (with ctx.fields; otherwise {83} is ctx.item). */
+ *  {81}-{82} the place being talked about, {8B} what the Fremen call Paul (the word [1201]: 'Paul Atreides', later 'Muad'Dib'); {83}-{8A} and {8C} the COMMAND1 words at [11F1]..[11FF] and [1203] (with ctx.fields; otherwise {83} is ctx.item). */
 const FIRSTN = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 const LASTN = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
 export function fmtText(t, st, place = ['', ''], ctx = {}) {
@@ -22,7 +22,8 @@ export function fmtText(t, st, place = ['', ''], ctx = {}) {
     .replace(/\{8C\}/g, () => st ? COMMAND1[(st[0x1203] | st[0x1204] << 8) - 1] ?? '' : '')   // the kind of equipment a troop looks for (seg000:7786: [1203] = 0xE8 + kind)
     .replace(/\{8([3-9A])\}/g, (m, k) => { if (!st || !ctx.fields) return m === '{83}' ? ctx.item ?? '' : ''; const id = st[0x11ed + 2 * (hx(k) - 1)] | st[0x11ee + 2 * (hx(k) - 1)] << 8; let t = COMMAND1[id - 1] ?? '';
       if (k === '5' && id === 0x73 && ctx.days != null) t = t.replace(/\d+(?!.*\d)/, String(ctx.days)); return t.trim(); })   // {83}-{8A}: the words at [11F1]..[11FF] (COMMAND1 numbers; {85} "for N days" gets N, seg000:32fe-3307)
-    .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1]).replace(/\{8B\}/g, 'Usul')
+    .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1])
+    .replace(/\{8B\}/g, () => (st ? COMMAND1[(st[0x1201] | st[0x1202] << 8) - 1] : null) ?? 'Paul Atreides')   // what the Fremen call Paul: the word [1201] (0x108 'Paul Atreides', from chapter 0x2C 0x109 'Muad\'Dib')
     .replace(/\{FE\}/g, ' ').replace(/\{[0-9A-F]{2}\}/g, '')
     .replace(/[ \t]*\n\s*/g, '\n').replace(/ {2,}/g, ' ').trim();   // a line break (0x0D) stays one: the game starts a new line there (8e30); blank lines and the spaces after it go
 }

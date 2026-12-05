@@ -581,10 +581,10 @@ const STORY = [
 async function storyPages() {
   const host = document.getElementById('scene'); if (!host) return;
   const gen = V.gen; V.blocked = true; V.story = true; musicOverride = 'WORMSUIT'; applyMusic();
-  // over the scene and the panel (320 x 200), outside #scene, which every render replaces
-  const ov = h('div', { class: 'storyov', style: 'position:absolute;background:#000;z-index:50;cursor:pointer' }), timers = [];
-  const place = () => { const r = document.getElementById('scene')?.getBoundingClientRect(); if (r) Object.assign(ov.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.width * 200 / 320 * (r.height / (r.width * 152 / 320)) + 'px' }); };
-  const layer = h('div', { style: 'position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .7s linear' }); ov.append(layer); document.body.append(ov); place(); addEventListener('resize', place);
+  // the whole window, as the game fills the monitor: the 320 x 200 screen at the DOS aspect (4:3), centred on black, outside #scene (which every render replaces)
+  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:pointer;display:flex;align-items:center;justify-content:center' }), timers = [];
+  const box = h('div', { style: 'position:relative;width:min(100vw,133.333vh);aspect-ratio:4/3' });
+  const layer = h('div', { style: 'position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .7s linear' }); box.append(layer); ov.append(box); document.body.append(ov);
   let next = null, quit = false; const wake = () => next?.();
   ov.onclick = wake; const onKey = e => { if (e.key === 'Escape') { quit = true; wake(); } else wake(); }; addEventListener('keydown', onKey);
   const wait = ms => new Promise(r => { const t = setTimeout(r, ms); next = () => { clearTimeout(t); r(); }; });
@@ -607,7 +607,7 @@ async function storyPages() {
       await fade(0);
     }
   } finally {
-    timers.forEach(clearInterval); removeEventListener('keydown', onKey); removeEventListener('resize', place); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic(); render();
+    timers.forEach(clearInterval); removeEventListener('keydown', onKey); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic(); render();
   }
 }
 async function newGame() { await start('DUNE37S0.SAV'); await storyPages(); }

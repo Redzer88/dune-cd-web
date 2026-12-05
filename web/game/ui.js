@@ -377,7 +377,10 @@ async function scriptStep() {
 function scriptEnd() {
   const S = g.extra.script; g.extra.script = null; V.script = null; V.scriptWhat = undefined; V.conv = null; V.msg = ''; stopVoice();
   if (S) { g.st[4] = S.back; if (V.kind === 'cave') { if (S.back > 1) V.rec = S.back; else V.kind = 'outside'; } }
-  persist(); render();
+  persist();
+  // 1758: in a room ([FB] >= 0) the view comes back through transition 0x2A (0fa7 -> 189a: the 8x8 spiral to black and back); on the Dune Map
+  // it goes straight back to the troop's box (780a)
+  if (V.kind === 'map') render(); else dissolve(async () => { await render(); }, true);
 }
 function playSegment(k) {
   if (!voice) return;

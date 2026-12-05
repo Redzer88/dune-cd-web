@@ -38,7 +38,9 @@ def head(d):
         blk = d[nxt + offs[i]:nxt + offs[i + 1]]
         lists = [list(p) for p in blk.split(b'\x00') if p and p != b'\xff']
         seqs.append(lists)
-    return dict(rect=rect, frames=frames, seqs=seqs, nspr=tbl // 2 - 1)
+    # the sheet's own palette (6-bit DAC values scaled to 8 bits; null where the file sets none): the card text colours index it (9afb)
+    pals = [list(pal[i]) if pal and i in pal.defined else None for i in range(256)]
+    return dict(rect=rect, frames=frames, seqs=seqs, nspr=tbl // 2 - 1, pal=pals)
 
 
 def main(raw, out):

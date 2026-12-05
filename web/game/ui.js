@@ -444,7 +444,7 @@ const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 
 function cardFor(w) {
   const r = V.conv?.last; if (!r || (r.flags_a & 15) !== 10) return null; const e = CARDS[r.phrase + 0x801]; if (!e) return null;
   if (e[0] >= 0x38) return { n: e[0] === 0x38 ? g.w(0x20) : g.st[0x9d] };
-  return { n: 0, text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
+  return { n: 0, id: e[0], text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
 }
 function cardNumber(w) {
   const c = cardFor(w); if (c) { V.cardText = c.text ? c : null; return c.n; }
@@ -491,7 +491,8 @@ async function headCanvas(w) {
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
-    if (purple && cardOn && ids.includes(37)) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; sx.font = '7px monospace'; sx.fillStyle = '#dc8a30'; sx.textBaseline = 'top'; c.text.split('\n').forEach((t, k) => sx.fillText(t.trim(), c.x, c.y + 8 * k)); } }   // 9afb: the card's text at (x, y) in the small font (MODEL: our font and colour)
+    if (purple && cardOn && ids.includes(37)) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
+      c.text.split('\n').forEach((t, k) => smallText(sx, t, c.x, c.y + 7 * k, col(cw & 255), col(cw >> 8))); } }   // 9afb: the card's text at (x, y) in the small font (d075), colours from the record's 4th word (DS:1984 table: 0x462C for 0x30-0x36, 0x3338 for 0x37): low byte the glyph, high byte the cell (DNVGA 1bf5); a new line goes back to x and 7 rows down (d1d1)
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   // (the timer stops when the head leaves the page, not before it is put there: the intro builds the next head while the screen fades)

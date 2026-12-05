@@ -35,12 +35,14 @@ const width = s => { let n = 0; for (const ch of s) n += FONT[ch.charCodeAt(0)] 
 // a blank row, five rows of letter, a blank row). The menu draws the compact one (seg000:d12f: glyph = 7 * char). Found by matching the real panel's pixels.
 // advance of a compact glyph = its widest column + 1 (the table in the file is the tall font's: its 'm' and 'w' are 8 wide)
 const GW = Array.from({ length: 128 }, (_, c) => { let cols = 0; for (let r = 0; r < 7; r++) { const b = FONT[1408 + c * 7 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) cols = Math.max(cols, k + 1); } return cols ? cols + 1 : null; });
-function text(ctx, s, x, y, col) {
+function text(ctx, s, x, y, col, bg = null) {
   ctx.fillStyle = col;
-  for (const ch of s) { const c = ch.charCodeAt(0) & 127; for (let r = 0; r < 7; r++) { const b = FONT[1408 + c * 7 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) ctx.fillRect(x + k, y + r, 1, 1); } x += GW[c] ?? (FONT[c] || 4); }
+  for (const ch of s) { const c = ch.charCodeAt(0) & 127;
+    if (bg) { ctx.fillStyle = bg; ctx.fillRect(x, y, GW[c] ?? (FONT[c] || 4), 7); ctx.fillStyle = col; }   // DNVGA 1bf5: with a background colour (bh != 0) the whole glyph cell is painted
+    for (let r = 0; r < 7; r++) { const b = FONT[1408 + c * 7 + r]; for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) ctx.fillRect(x + k, y + r, 1, 1); } x += GW[c] ?? (FONT[c] || 4); }
 }
 /** The compact font the menu and the results screen use (7 rows: a blank row, five rows of letter, a blank row). */
-export const smallText = (ctx, s, x, y, col) => text(ctx, s, x, y, col);
+export const smallText = (ctx, s, x, y, col, bg) => text(ctx, s, x, y, col, bg);
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 /** Where the four compass arrows (11x11 sprites 29-32) go, as [x, y] in panel pixels. Outdoors the dotted ring (sprite 34: its dots are at x 7-31, y 9-20 of the sprite) is drawn

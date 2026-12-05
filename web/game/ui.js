@@ -1823,7 +1823,7 @@ async function render() {
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
     cmds = [['See Dune map', () => go('map')]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
-    if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
+    if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], [COMMAND1[0x94], scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
@@ -2291,7 +2291,7 @@ function origPanel(cmds0) {
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
   { const key = V.kind + '|' + rows.join('|'), copy = c => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
-    let old = lastPanel && (lastPanel.key !== key || V.forceFlip) ? copy(lastPanel.cv) : null; lastPanel = { key, cv }; V.forceFlip = false;
+    let old = lastPanel && (lastPanel.key !== key || V.forceFlip) && !(V.script && lastPanel.script) ? copy(lastPanel.cv) : null; lastPanel = { key, cv, script: !!V.script }; V.forceFlip = false;   // a scene's menu (DS:1FAE / 1FBA) is set once (d338): no flip from one step to the next
     if (V.kind === 'map' && V.mp?.mode === 'idle' && !V.mp?.troop) mapMainSnap = copy(cv);
     if (V.flipFromMain) { V.flipFromMain = false; if (mapMainSnap) old = copy(mapMainSnap); }   // every place picked: the main menu back at once (7b36: [DCE6] = 0x80, no flip), then the flip to the place's menu
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }

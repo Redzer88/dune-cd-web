@@ -595,10 +595,25 @@ function placePeople(sc, sheet, layout, who) {
   drawSlots(sc, sheet, layout, slots);
 }
 /** The room's person slots drawn at the layout's markers (the slots are read from the last marker backwards). */
+// seg000:d50f -> 9285: on the main view, the pointer over the picture (y < 152) is tested against the people's marker positions in their order (DS:47F8,
+// 23 of them): the first whose x - pointer x (unsigned) is at least 0xE0 and y - pointer y at least 0xB0 is the one pointed at, and the command list's row
+// with that person's name (COMMAND1 0x78 + number) is highlighted (d554-d5dd; none: no row). The figure itself is not redrawn.
+function figureAt(mx, my) {
+  if (my >= 0x98) return null;
+  for (let id = 0; id < 23; id++) { const p = V.figPos?.[id]; if (!p) continue; if ((p[0] - mx & 0xffff) >= 0xe0 && (p[1] - my & 0xffff) >= 0xb0) return id; }
+  return null;
+}
+document.addEventListener('mousemove', e => {
+  const sc = document.getElementById('scene'); if (!sc || !V.panelSelName || V.conv || V.script || (V.kind !== 'cave' && V.kind !== 'outside')) return;
+  const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
+  const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
+  V.panelSelName(id != null && id < 16 ? COMMAND1[119 + id] : null);
+});
 function drawSlots(sc, sheet, layout, slots) {
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
-  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
+  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; if (w.id < 23) V.figPos[w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8)
+    const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
     for (const q of [sp, w.sprite2].filter(x => x && x.w > 10))
@@ -1146,7 +1161,7 @@ setInterval(() => {
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
 async function render() {
-  if (!g) return; orniCheck(); V.drawnAt = Date.now();
+  if (!g) return; orniCheck(); V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
@@ -1626,6 +1641,7 @@ function origPanel(cmds0) {
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
+  V.panelSelName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name); const ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // d5dd: the row highlighted from outside the panel
   const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;

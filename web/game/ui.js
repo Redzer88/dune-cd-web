@@ -805,14 +805,18 @@ async function mosaicEffect(sizes) {
 // at row 148) is copied from the clean picture shifted sideways by the bytes of the table CS:3487 (116 rows: +1 up to +5, back through 0 to -5,
 // and up again); the row the band has just left is put back from the clean picture ([34FE] - 5, 5 words wider).
 const VISDATA = { px: null, pal: null };
-async function visionCanvas() {
+const visPalette = async () => { if (!VISDATA.pal) VISDATA.pal = await fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null); return VISDATA.pal; };
+async function visionCanvas(over = null, live = null) {   // live: the speaker's head canvas, drawn into the clean picture every step (it waves too)   // over: a 320x152 canvas drawn into the clean picture (the map window: a306 copies it to fb2), so it ripples too
   if (!VISDATA.px) { const [b, p] = await Promise.all([fetch(fresh('assets/sky/VIS.bin')).then(r => r.ok ? r.arrayBuffer() : null), fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null)]); if (!b || !p) return null; VISDATA.px = new Uint8Array(b); VISDATA.pal = p; }
-  const W = 320, H = 152, back = VISDATA.px, scr = Uint8Array.from(back), cv = h('canvas', { class: 'pic', width: W, height: H }), cx = cv.getContext('2d'), im = cx.createImageData(W, H);
+  const W = 320, H = 152, back = Uint32Array.from(VISDATA.px), scr = Uint32Array.from(back), cv = h('canvas', { class: 'pic', width: W, height: H }), cx = cv.getContext('2d'), im = cx.createImageData(W, H);
   const WAVE = [1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,3,3,3,3,3,3,2,2,2,2,2,1,1,1,1,0,0,0,-1,-1,-1,-2,-2,-2,-2,-3,-3,-3,-3,-3,-4,-4,-4,-4,-4,-4,-5,-5,-5,-5,-5,-5,-5,-5,-5,-4,-4,-4,-4,-4,-4,-3,-3,-3,-3,-3,-3,-2,-2,-2,-2,-2,-2,-2,-1,-1,-1,-1,-1,-1,-1,-1];
+  if (over) { const od = over.getContext('2d').getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) if (od[4 * i + 3] > 128) back[i] = scr[i] = 0x1000000 | od[4 * i] << 16 | od[4 * i + 1] << 8 | od[4 * i + 2]; }   // (values above 0xFFFF are fixed colours)
   const X1 = 8, Y1 = 0, X2 = 312, Y2 = 148, n = X2 - X1; let rot = 0, phase = 0, prev = 5;
   const put = (from, to, len) => { for (let k = 0; k < len; k++) { const a = to + k, b = from + k; if (a >= 0 && a < W * H && b >= 0 && b < W * H) scr[a] = back[b]; } };
-  const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const c = P[(scr[i] - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
+  const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const v = scr[i], c = v > 0xffff ? [v >> 16 & 255, v >> 8 & 255, v & 255] : P[0x80 + (v - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
+  const base = Uint32Array.from(back), lx = live?.getContext('2d');
   const step = () => {
+    if (lx) { back.set(base); const ld = lx.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) if (ld[4 * i + 3] > 128) back[i] = 0x1000000 | ld[4 * i] << 16 | ld[4 * i + 1] << 8 | ld[4 * i + 2]; }
     rot = rot + 1 & 63;
     let y = Y1 + phase; phase++; let left = Y2 - y; if (left <= 0) { phase = 0; y = Y1; left = Y2 - Y1; }
     let di = y * W + X1; const r0 = prev - 5; put(r0, r0, 2 * (n / 2 + 5)); prev = di;
@@ -847,13 +851,32 @@ let noticeLast = null;
 // Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map
 // (DNVGA entry 29, zmap.js) centred on the place ([197C] / [197E] = its x and row, 5b55) in the rectangle (176, 32)-(288, 88) (DS:22F4), and the place's
 // marker (62fe). MODEL: the driver's placing of the map inside that smaller window is not decoded; ours shows the map's middle there, the place at its centre.
-async function mapInset(place) {
+async function mapInset(place, palette = null) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d');
-  const fr = new Image(); fr.src = fresh('assets/img/PALPLAN_007.png'); try { await fr.decode(); x.drawImage(fr, 168, 23); } catch {}
-  const s = g.sietchByPtr(place); if (!s) return cv;
-  await groundCanvas();   // MAP and TABLAT
-  drawZoomed(x, s.y, g.w(place + 2), 160 - 56, 76 - 28, 112, 56, 176, 32);
-  await dIcon(x, sietchIcon(s), 232, 60, false);
+  const s = g.sietchByPtr(place); await groundCanvas();
+  const VP = palette;   // the frame and the marker are palette pixels: in a vision VIS's palette (blue); otherwise their own exported pictures
+  const sp = async (url, w, hh, X, Y) => { if (!VP) { const im = new Image(); im.src = fresh(url.replace('panel/', 'img/').replace('.bin', '.png')); try { await im.decode(); } catch {} return [im, X, Y]; }
+    const b = new Uint8Array(await fetch(fresh(url)).then(r => r.arrayBuffer())), im = x.createImageData(w, hh);
+    for (let i = 0; i < w * hh; i++) { const v = b[i]; if (!v) continue; const c = VP[v] ?? [0, 0, 0]; im.data.set([c[0], c[1], c[2], 255], 4 * i); }
+    const t = h('canvas', { width: w, height: hh }); t.getContext('2d').putImageData(im, 0, 0); return [t, X, Y]; };
+  const [fr, fx, fy] = await sp('assets/panel/PALPLAN_007.bin', 130, 74, 168, 23); x.drawImage(fr, fx, fy);   // DS:22E4: PALPLAN 7 at (168, 23)
+  if (!s) return cv;
+  // a2dd -> 5b55: the map centred on the place; the view drawn as the Dune Map draws it (zoomed ground, 5dce the icons and troop figures, 62fe the
+  // place's marker: ICONES 0x36 standing on it), seen through the window (176, 32)-(288, 88) (DS:22F4) with the place at its middle
+  const full = h('canvas', { width: 320, height: 152 }), f = full.getContext('2d'); f.imageSmoothingEnabled = false;
+  const view = { xw: g.w(place + 2), row: Math.max(-75, Math.min(75, s.y)) }, wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
+  const SP = (xw, row) => [160 + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - view.row) * 4];
+  drawZoomed(f, view.row, view.xw, 0, 0, 320, 152, 0, 0, palette ? ZRAW : ZCOL);
+  const at = async (k, px, py) => { const im = await onmap(k); if (im?.naturalWidth) f.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
+  const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]], T = g.troops;
+  for (const q of g.sietches) { if (!q.discovered) continue; const [px, py] = SP(g.w(q.o + 2), q.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; await at(mapIcon(q), px, py);
+    for (let id = g.st[q.o + 9], guard = 0; id && guard++ < 70; ) { const t = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!t || (g.st[o + 3] & 0x40)) continue;
+      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[q.o + 10] & 2 ? 8 : 0)) & 15], fr0 = troopFrames(t)[0]; if (fr0) await at(fr0[0], px + ox + (fr0[1] ?? 0), py + oy + (fr0[2] ?? 0)); } }
+  for (const t of T.filter(t => t.atreides && t.rallied && t.moving && t.dest)) { const [px, py] = SP(t.pos.x, t.pos.y), fr0 = troopFrames(t)[0]; if (fr0) await at(fr0[0], px, py); }
+  // its two colours, 236 (outline) and 239 (fill), are not VIS's: the screen's own, measured on your capture (dark and light blue)
+  const mk = h('canvas', { width: 10, height: 16 }); { const b = new Uint8Array(await fetch(fresh('assets/panel/ICONES_054.bin')).then(r => r.arrayBuffer())), mx = mk.getContext('2d'), im = mx.createImageData(10, 16);
+    for (let i = 0; i < 160; i++) { const c = b[i] === 236 ? [0, 0, 144] : b[i] === 239 ? [80, 96, 240] : null; if (c) im.data.set([...c, 255], 4 * i); } mx.putImageData(im, 0, 0); } f.drawImage(mk, 160 - 5, 76 - 16);   // 62fe: standing on the place (y - its height)
+  x.drawImage(full, 104, 48, 112, 56, 176, 32, 112, 56);
   return cv;
 }
 function noticeText() {
@@ -1279,11 +1302,13 @@ async function render() {
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
-    sc.className = 'room'; const w = V.notice.w, vis = V.notice.vision ? await visionCanvas() : null;
-    if (vis) { sc.append(vis); if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = true; sc.append(await headCanvas(w)); } }   // 2c9a: VIS, then the speaker (96d8)
+    sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
+    let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
+    const vis = V.notice.vision ? await visionCanvas(V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null, head) : null;
+    if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
     else { for (const n of V.notice.bg) sc.append(n);
       if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
-    if (V.notice.inset) sc.append(await mapInset(V.notice.inset));
+    if (V.notice.inset && !vis) sc.append(await mapInset(V.notice.inset));
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
     if (V.notice.vision) { sc.onclick = done; return show(sc, [], null); }   // a vision leaves the command list empty (the real recording); a click goes on
@@ -1931,9 +1956,11 @@ const TERR_RAMP = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 24
 // DOSBox screen shows them (the same factors the earlier stand-in used)
 const ZCOL = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]];
   return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20].map((v, c) => Math.round(v * [.88, .8, .74][c])) : [0, 0, 0]); })();
-function drawZoomed(x, row, xw, sx = 0, sy = 0, w = 320, hgt = 152, dx = 0, dy = 0) {
+// the map window of a vision keeps the map's own yellows (your capture): the palette entries 20-31 as the map screen sets them, without our tone fit
+const ZRAW = (() => { const T = [[250, 230, 109], [255, 255, 153], [255, 246, 85], [255, 218, 109], [255, 182, 0], [218, 145, 40], [226, 97, 40], [182, 64, 0], [145, 72, 0], [109, 72, 60], [109, 56, 32], [72, 0, 60]]; return Array.from({ length: 256 }, (_, i) => i >= 20 && i < 32 ? T[i - 20] : [0, 0, 0]); })();
+function drawZoomed(x, row, xw, sx = 0, sy = 0, w = 320, hgt = 152, dx = 0, dy = 0, cols = ZCOL) {
   const idx = zoomedMap(MAPTEX.d, MAPTEX.t, Math.max(-75, Math.min(75, Math.round(row))), xw & 0xffff), im = x.createImageData(w, hgt), d = im.data;
-  for (let yy = 0; yy < hgt; yy++) for (let xx = 0; xx < w; xx++) { const c = ZCOL[idx[(sy + yy) * 320 + sx + xx]], o = (yy * w + xx) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+  for (let yy = 0; yy < hgt; yy++) for (let xx = 0; xx < w; xx++) { const c = cols[idx[(sy + yy) * 320 + sx + xx]], o = (yy * w + xx) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
   x.putImageData(im, dx, dy);
 }
 function drawGround(x, sx, sy, B) {

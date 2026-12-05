@@ -185,12 +185,12 @@ def build_sky(src, out):
         w, h, po, px, mask = img._sprite(d, 2 + offs[k], 2 + offs[k + 1])
         open(os.path.join(odir, "SKY_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
     # the vision background (VIS, resource 0x23, seg000:2c9a): its pixels use only colours 0x80-0xBF, which the VGA driver turns round (DNVGA
-    # effect 0x0A, 0bdc), so it is written as indices (sky/VIS.bin, 320x152) and its 64 colours (sky/VIS_pal.json, 8-bit RGB)
+    # effect 0x0A, 0bdc), so it is written as indices (sky/VIS.bin, 320x152) and its palette (sky/VIS_pal.json, 256 colours, 8-bit RGB)
     d = open(os.path.join(src, "unpacked", "VIS.unp"), "rb").read()
     pal, start = img.parse_palette(d)
     w, h, po, px, mask = img.parse_sheet(d, start)[0]
     open(os.path.join(odir, "VIS.bin"), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
-    json.dump([list(pal[i]) for i in range(0x80, 0xc0)], open(os.path.join(odir, "VIS_pal.json"), "w"))
+    json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "VIS_pal.json"), "w"))   # all 256: the map window and the panel are drawn in it too
     return "sky/sky.json"
 
 

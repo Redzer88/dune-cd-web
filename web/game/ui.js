@@ -1555,7 +1555,7 @@ function gameOver(ev, faded = false) {
   V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); clearInterval(V.flyBox?.timer); V.fly = null; V.airborne = false; V.orniTot = orniTotal(); V.orniFlight = false;   // the flight ends where it is (its picture stays under the video); an ornithopter shot down is gone
   g.setw(2, 0x16c5);   // 0dbc: the time becomes 0x16C5 (the panel shows day 365)
   // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
-  V.gameOver = ev; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic();
+  V.gameOver = ev; V.msg = ''; V.deadPlayed = false; V.deadSaid = false; musicOverride = 'WORMSUIT'; applyMusic();
   // the video plays over the screen as it is (the panel keeps its menu and day until the words come, 0de8): nothing is drawn again before its end
   const host = document.getElementById('scene');
   const toScreen = () => { V.flyBox?.remove(); V.flyBox = null; V.deadPlayed = true; V.kind = 'gameover'; persist(); render(); };
@@ -1721,7 +1721,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'gameover') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
@@ -1937,8 +1937,12 @@ async function render() {
         if (i === ls.length - 1 || ws.length < 2) return tallText(c, ln, 88, y, 'rgb(16,16,48)');
         const gap = (200 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 88; for (const w of ws) { tallText(c, w, Math.round(x), y, 'rgb(16,16,48)'); x += tallWidth(w) + gap; } }); }
     sc.append(cv);
+    // 0e1f -> 9efd: the speaker says the words; the voice is the speaker's 'FFF' file (load_voc_and_lipsync_data, a6d1: ax = 0xFFF): PMFFFI the Harkonnen,
+    // PFFFFI Stilgar, PKFFFO Feyd, PJFFFI the Baron, PLFFFI the Emperor. Once, when the words come (WHAT ? says it again)
+    const deadVoice = () => { if (head > 14) return; const L = String.fromCharCode(65 + head), nm = ['I', 'O'].map(k => `P${L}FFF${k}`).find(n => n in LIPS); if (nm) playNoticeVoice(nm); };
+    if (!V.deadSaid) { V.deadSaid = true; deadVoice(); }
     const menu = V.overLoad ? await slotMenu('load', () => { V.overLoad = false; render(); }) : V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
-      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { V.overLoad = true; render(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => render()]];   // " WHAT ? " (9ed5) says it again
+      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { V.overLoad = true; render(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => { render().then(deadVoice); }]];   // " WHAT ? " (9ed5) says it again
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
   }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }

@@ -63,9 +63,7 @@ let musicAudio = null, musicName = null, musicOverride = null, cdIdx = 0;
 function tuneFor() {
   if (musicOverride) return musicOverride;
   if (V.kind === 'book' || V.kind === 'globe' || V.kind === 'map') return 'WATER';
-  // the ornithopter's flight: WARSONG on the animated flying screen only (your call: the code switches at the pick, 4715, with a 1.5 s fade (adbe), which
-  // lands during the take-off; kept to the flying screen as you asked)
-  if (V.kind === 'flying' && V.fly && !V.fly.worm) return 'WARSONG';
+  if (V.orniFlight) return 'WARSONG';
   if (V.kind === 'flight' || V.kind === 'flying') return 'WORMINTR';
   if (V.kind === 'outside') return 'WORMINTR';
   if (V.kind === 'cave') {

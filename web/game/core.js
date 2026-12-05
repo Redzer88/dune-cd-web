@@ -803,6 +803,7 @@ export class Game {
   }
   paulArrives(si, news = m => this.say(m)) {
     const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);   // 401f: [4735] = 0
+    this.place(si);   // MODEL: [11CE] / [4E] = the place Paul is at (the listing's call site is not found; 12 of 13 saves of the original have [11CE] = [1150] and [4E] its name bytes, and the lines that read [4E] - Gurney's hints, Chani's "the place where we met", Harah's "bringing me here" - speak of where Paul is)
     const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;
     st[8] = dh; st[9] = bh; if (dh >= 0x20) st[si + 10] |= 0x10;
     this.peopleMove();

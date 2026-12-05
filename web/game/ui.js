@@ -2378,7 +2378,7 @@ function troopMenu(i) {
   const sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
   const occ = (nib, label) => [label, () => { g.setJob(i, nib); V.msg = ({ 0: 'Ahh, spice.', 4: 'Ahh! There\'s nothing like military training.', 8: s.inv.bulbs ? 'We will start vegetation.' : 'We need bulbs to start vegetation.' }[nib]) ?? 'It shall be done.'; persist(); troopMenu(i); }, t.nib === nib];
   const cmds = [occ(0, 'Specialize in spice'), occ(4, 'Specialize in army'), occ(8, 'Specialize in ecology'),
-    ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = { troop: i, max: t.nib === 1 ? 3 : 1, picked: [] }; V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
+    ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = newOrder(t); V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];
   show(sc, cmds, infoTroop(t));
 }
 // seg000:7bb9: a troop leader's remark: [23] = the topic, the line of person 0x0F (96f1: script entry 0x0F x 8 + 4) whose condition holds.
@@ -2684,7 +2684,10 @@ async function renderMap(sc, flight = false) {
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
     figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || (mp.troop != null && mp.mode !== 'move' && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
-  const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
+  const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
+    if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
+      if (s.area >= 0x20 && !(g.st[s.o + 10] & 8)) return; if (o.picked.length >= 3) o.picked = []; o.picked.push(s.k); V.tip = s.name; render(); if (o.picked.length >= 3) setTimeout(() => { if (V.order === o) doneOrder(); }, 250); return; }
+    if (!o.picked.includes(s.k)) o.picked.push(s.k); if (o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
     const [px, py] = SP(g.w(s.o + 2), s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
     // the game's icons (seen in your captures): the Carthag palace is the big pink fortress, Arrakeen's palace the big blue one, a village the small pink figure, a sietch the Harkonnens
@@ -2789,7 +2792,7 @@ async function renderMap(sc, flight = false) {
     hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
-    else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
+    else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
   } else if (mp.mode === 'occ' && t) {
     // CHANGE TROOP OCCUPATION (seg000:69b3) picks its menu by the troop's work: a new troop (job 2) the three specialities (DS:215A); a spy only
     // ATTACK (219A); otherwise by the job's group (693b): spice (216E), army (2182), ecology (21A6), each GO & SEARCH FOR EQUIPMENT first (greyed
@@ -2818,7 +2821,7 @@ async function renderMap(sc, flight = false) {
     if (V.order && !V.order.said) { V.order.said = true; const nm = V.order.max === 3 ? 'PO15FI' : 'PO15EI'; if (nm in LIPS) setTimeout(() => playNoticeVoice(nm), 0); }
     // the prospectors' three (80ac: DS:2136): ADD A DESTINATION (80c7: nothing), GIVE NEW DESTINATIONS (80d9: the picks cleared), Done (8214: the route
     // is what was picked), Cancel
-    if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, true], [COMMAND1[0x5b], () => { V.order.picked = []; V.order.said = false; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);
+    if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, !(V.order.picked.length === 1 || V.order.picked.length === 2)] /* 80ac: available with one or two places on the list */, [COMMAND1[0x5b], () => { V.order.picked = []; V.order.said = false; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);
     cmds.push([COMMAND1[162], () => { V.order = null; mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'equip' && t) {
     // MODIFY EQUIPMENT (seg000:7cbb): the troop's kit (+19 -> [4705..]) over the free kit of its place (7f27 -> [46FE..], COMMAND1 110 "Sietch:
@@ -2962,6 +2965,14 @@ async function renderMap(sc, flight = false) {
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
   if (gen !== renderGen) return;   // a newer drawing has started (e.g. SEE SPICE DENSITY chosen while the map was still loading): this one is dropped
+  // get_mouse_cursor_image_addr (dc6a): around the current window ([DC58]: the density window's map, DS:46E3 = its frame + (5,7), 160 x 89, while it
+  // is up; else the map's own (4,4)-(316,148), DS:1482) the pointer is an arrow within 50 columns left or right on its rows and 25 rows above or
+  // below on its columns; a click with an arrow is the compass's arrow (d694: DS:1B9C-1BC6 -> 881f-882e)
+  if (!flight) { const win = (V.overlay || mp.mode === 'move') && densBox ? [densBox[0] + 5, densBox[1] + 7, densBox[0] + 5 + 160, densBox[1] + 7 + 89] : [4, 4, 316, 148];
+    const band = (dir, x0, y0, x1, y1, dx, dy) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(320, x1); y1 = Math.min(152, y1); if (x1 <= x0 || y1 <= y0) return;
+      hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${x0 / 3.2}%;top:${y0 / 1.52}%;width:${(x1 - x0) / 3.2}%;height:${(y1 - y0) / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })); };
+    band('left', win[0] - 50, win[1], win[0], win[3], -1, 0); band('right', win[2], win[1], win[2] + 50, win[3], 1, 0);
+    if (mp.view.row > -75) band('up', win[0], win[1] - 25, win[2], win[1], 0, -1); if (mp.view.row < 75) band('down', win[0], win[3], win[2], win[3] + 25, 0, 1); }
   // 5c76 -> 5cca: with only the density window up, a click on the open map outside it closes it (58fa)
   hot.addEventListener('click', ev => { if (ev.target !== hot || flight || !V.overlay || mp.mode !== 'idle') return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;
     if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
@@ -2993,6 +3004,9 @@ function clickTroop(t) {
   if (mp.mode === 'troop') { V.forceFlip = true; if (mp.troop != null) g.endTalk(mp.troop); }   // 8685 -> 7b58 -> 7b6a: the old contact ends
   V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.infoPos = 0; mp.infoText = null; g.st[0x4c] = 0; mp.intro = false; render();   // a new contact: the last one ended (7b65: [4C] = 0)
 }
+// 8064 / 8082: MOVE TROOP; for the prospectors (troop 3, 0x8E0) the list starts as their current route ([11D3] copied to [4718], [4738] = how many)
+function newOrder(t) { const pros = t.o === 0x8e0, picked = pros ? [0, 1, 2].map(k => g.w(0x11d3 + 2 * k)).filter(d => d >= 0x100).map(d => (d - 0x100) / 28) : [];
+  return { troop: t.i, max: pros ? 3 : 1, pros, picked }; }
 function doneOrder() {
   const o = V.order, t = g.troop(o.troop), list = o.picked.map(k => g.sietch(k));
   // 8214 -> 82da: the leader answers the order first - asked about the first place ([si+4] set to it for 31f6 / 2e98): code 0x0B, or 0x10 when

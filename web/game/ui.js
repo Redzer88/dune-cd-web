@@ -345,8 +345,8 @@ function restMouth(sheet, H) {
   return rests[sheet] = +Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || mg[0];
 }
 let headTimer = null;
-const headSeq = w => w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0;
-const headWho = () => V.conv && HEADS && HEADSHEET[V.conv.n] ? HEADSHEET[V.conv.n] : null;
+const headSeq = w => w.face ?? (w.id === 13 ? (g.st[0x100 + 28 * V.k] >> 1) % 6 : 0);   // a troop leader: 9123 (troop number / 3, mod 15 or 17)
+const headWho = () => V.conv && HEADS && (V.conv.headSheet ?? HEADSHEET[V.conv.n]) ? (V.conv.headSheet ?? HEADSHEET[V.conv.n]) : null;
 // the number on the price card, in units of 10 kg (the card's own last 0 is printed in the sprite): the smuggler's price, Duncan's bill, the spice stock he reports
 // Line action 10 (seg000:a25b): the line's phrase number + 0x801 ([4780]) looked up in the table at DS:197C (10 bytes: key, code, x, y, colours); a code
 // under 0x38 is a COMMAND1 string drawn on the card at (x, y) (9ae7: the small font), 0x38 / 0x39 a number on the card's digit sprites, the bill [20] /
@@ -371,7 +371,7 @@ function cardNumber(w) {
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
 const CARDSEQ = (sheet, seq, purple) => sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
 async function headCanvas(w) {
-  const sheet = HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
+  const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
@@ -579,19 +579,45 @@ function peopleHere(s, rec, recIdx) {
     const out = []; const dl = recIdx;
     for (let n = 0; n < 14; n++) { const o = 0xfd8 + 16 * n; if (g.st[o + 15] & 0x40 && g.st[o + 3] !== 0xff) { g.st[o] = dl; g.st[o + 1] = 0x20; } }   // companions walk with Paul
     for (let n = 0; n < 14; n++) { const r = g.st.subarray(0xfd8 + 16 * n, 0xfd8 + 16 * n + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
-    return out;
+    return [...out, ...troopLeaders(s, recIdx)];
   }
   const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
-  if (recIdx !== firstRec(s) || held(s)) return out;   // a Harkonnen-held sietch has no Fremen chief
-  const tr = chiefTroop(s.k); return tr ? [...out, { id: 100, name: 'A Fremen', troop: tr, sprite: PERS[28 + 2 * (tr.id % 3)], sprite2: PERS[29 + 2 * (tr.id % 3)] }] : out;
+  return [...out, ...troopLeaders(s, recIdx)];   // 3127: the troops' leaders by the code's rooms
 }
 // The game's rule (seg000:3d83 and 3d12): person n takes slot (n + low nibble of [C5h]) mod markers (first free slot if taken;
 // characters are 0-15, other people 16 up), and the script's markers read the slots from the LAST one backwards.
 // Checked: pillared hall, [C5]&15 = 2 -> Jessica at marker 3 and Duncan at marker 1, as in the real capture.
+// seg000:3127 / 316e (building the people at Paul's place): each troop listed there stands in room 2 - room 3 for one out of the fight at a fort,
+// room 1 (outside) for the others while the place is under attack ([2B]); Harkonnen troops still fighting are not shown. In Paul's room: a
+// Harkonnen one (out of the fight) is the captain held there (person 12); the last troop not rallied is the 'Fremen' (person 14, [4756]); rallied
+// ones are 'Fremen Chief', '2nd Fremen Chief'... (person 15 and on, [4758], up to 8; troop 3 the 'Prospector Chief' from phase 5). Each leader's
+// figure and face come from the troop number (9123): kind = number mod 3 (PERS 28 / 30 / 32, heads FRM1-3), face = number / 3 mod 15 or 17.
+function troopLeaders(s, recIdx) {
+  const st = g.st, d = s.o, out = []; let un = null, hark = null, cnt = 0, pros = 0; const ra = [];
+  for (const o of g.listed(d)) {
+    const al = st[o + 3]; let ah = 2;
+    if (al & 0x20) { if (st[d + 8] >= 0x28) ah = 3; }
+    else { if (st[o + 0x10] & 0x80) continue; if (st[0x2b]) ah = 1; }
+    if (ah !== recIdx) continue;
+    if (st[o + 0x10] & 0x80) hark = o;
+    else if (al >= 0x80) un = o;
+    else { const k = cnt & 7; cnt = k + 1; ra[k] = o; if (o === 0x8e0) pros = k + 1; }
+  }
+  const look = o => { const n = st[o], kind = n % 3, q = Math.floor(n / 3) % (kind ? 17 : 15); return { sprite: PERS[28 + 2 * kind], sprite2: PERS[29 + 2 * kind], headSheet: 'FRM' + (kind + 1), face: q }; };
+  if (hark) out.push({ id: 12, slot: 12, name: COMMAND1[0x83], troopO: hark, leader: 'hark', sprite: PERS[24], sprite2: PERS[25], headSheet: 'HARK' });
+  if (un) out.push({ id: 14, slot: 14, name: COMMAND1[0x85], troopO: un, leader: 'un', ...look(un) });
+  ra.forEach((o, j) => { if (o) out.push({ id: 15, slot: 15 + j, name: j + 1 === pros && st[0x2a] >= 5 ? COMMAND1[0x8e] : COMMAND1[0x86 + j], troopO: o, leader: 'ra', ...look(o) }); });
+  return out;
+}
+// 95c1 (before WORK FOR ME / RALLY ME is answered): with the Harkonnens at 1000 men or more ([AC]) and (100 - charisma) / 4 above the troop's [36]
+// (31f6 -> 6efd), [23] = 2 (the refusal lines), else 0
+function rallyCheck() { const st = g.st; if (g.w(0xac) < 1000 || st[0x29] > 100) return 0; return ((100 - st[0x29]) >> 2) > st[0x36] ? 2 : 0; }
+// 961b: a yes rallies the troop (66ce); troop 3 (the prospectors) gets 24 more motivation
+function rallyLeader(w, ev) { const o = w.troopO, i = (o - 0x8aa) / 27; g.rally(i); if (o === 0x8e0) { g.st[o + 0x15] = g.st[o + 0x15] + 0x18 & 255; g.st[0x36] = g.st[0x36] + 0x18 & 255; } ev.push(`troop ${g.st[o]} joins Paul`); }
 function placePeople(sc, sheet, layout, who) {
-  who = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
+  who = who.filter(w => w.troopO || !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // (a troop leader is never one of Paul's companions)   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
-  who.forEach((w, i) => { const id = w.id < 16 ? w.id : 16 + i; let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
+  who.forEach((w, i) => { const id = w.slot ?? (w.id < 16 ? w.id : 16 + i); let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
   drawSlots(sc, sheet, layout, slots);
 }
 /** The room's person slots drawn at the layout's markers (the slots are read from the last marker backwards). */
@@ -622,20 +648,23 @@ function drawSlots(sc, sheet, layout, slots) {
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
-  const st = g.st, ev = [], dlg = g.dlg, fresh = V.conv?.n !== w.id;
-  if (fresh) { V.conv = newTalk(w.id); st[0x19] = 0; }
+  const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
+  if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; }
+  if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
   if (w.id === 3 && topic == null && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) return shipTalk();
   // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
+  if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : w.id !== 3 && w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
-    if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
+    if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev); }
+    else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0; startVoice(w, r);
@@ -677,6 +706,14 @@ function what(w) {
 }
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
+  // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
+  // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03); the Harkonnen captain held at a fort OVERPOWER THE PRISONER (9584, not ported)
+  if (w.leader) {
+    const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }], talkL = [`${w.name}: Talk to me`, () => talk(w)];
+    if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
+    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { V.conv = null; V.talkTo = null; troopMenu((w.troopO - 0x8aa) / 27); }], wh, stop];
+    return [talkL, [COMMAND1[0x9b], () => {}, true], wh, stop];
+  }
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null; talk(w); }; return [[COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], [COMMAND1[0xf0], pick(3)], wh]; }
@@ -1240,10 +1277,10 @@ async function render() {
     if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
-    const partner = V.conv && who.find(w => w.id === V.conv.n);
+    const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
-    else for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
+    else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)
     if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => roomMove(s, d, nb)]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)

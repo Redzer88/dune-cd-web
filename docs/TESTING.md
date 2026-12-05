@@ -68,3 +68,9 @@ Items built from the code (or measured once) that still want a capture of the re
 ## Pointing at people
 - Confirmed in DOSBox (source_assets/compare/hover_name_highlight_real.jpg): with the pointer below and to the right of Leto, DUKE LETO ATREIDES is
   highlighted and his figure is unchanged, as the code's test (9285) gives.
+
+## Troop leaders in the places (built from 3127 / 316e / 90bd / 9123)
+- Who stands where: room 2 (room 3 for a troop out of the fight at a fort; room 1 while the place is under attack); the troop not rallied ('Fremen',
+  WORK FOR ME / RALLY ME after chapter 0x2C), rallied ones ('Fremen Chief', '2nd Fremen Chief'... 'Prospector Chief', GIVE ORDERS TO TROOP), the
+  Harkonnen captain held at a fort (OVERPOWER THE PRISONER: not ported). Faces FRM1-3 by troop number mod 3, the face by number / 3.
+- To compare on a capture: a sietch with several rallied troops (the slots they take, the names), and a refused rally (low charisma).

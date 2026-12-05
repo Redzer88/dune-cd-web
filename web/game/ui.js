@@ -2925,7 +2925,10 @@ async function renderMap(sc, flight = false) {
           addEventListener('mousemove', mv); addEventListener('mouseup', up); });
         hot.append(bar); }   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
       const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
-      strip('left', 59, 15, 16, 108, -30, 0); strip('right', 245, 15, 16, 108, 30, 0); if (mp.dens.row > -44) strip('up', 75, 0, 170, 15, 0, -20); if (mp.dens.row < 44) strip('down', 75, 123, 170, 16, 0, 20); }
+      // outside the window's frame, out to the map's edges on each side (the strips are placed with the window's offset added, hence the - ODX / - ODY)
+      const wx0 = 75 + ODX, wy0 = 15 + ODY, wx1 = wx0 + 170, wy1 = wy0 + 108;
+      strip('left', 0 - ODX, wy0 - ODY, wx0, 108, -30, 0); strip('right', wx1 - ODX, wy0 - ODY, 320 - wx1, 108, 30, 0);
+      if (mp.dens.row > -44) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.dens.row < 44) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); }
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;

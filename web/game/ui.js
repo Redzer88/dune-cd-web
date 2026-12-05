@@ -1025,7 +1025,7 @@ function drawSlots(sc, sheet, layout, slots) {
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
-  if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; }
+  if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
   if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
   if (w.id === 2) g.thufirCount();   // 9f40: Thufir and the final attack's count
@@ -1037,6 +1037,7 @@ function talk(w, topic) {
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
+  if (topic === 5 || topic === 6) st[0x1b] = st[0x1b] + 1 & 255;   // 95ee / 953f: after the reply is picked, [1B] counts the request (Leto's "THAT'S ENOUGH!", Gurney's "as you insist")
   if (topic === 5 && w.leader === 'un') st[0x23] = 0;   // 95f2: the answer said, [23] back to 0
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
@@ -1321,6 +1322,7 @@ const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
   g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
+  g.st[0xdb] = 0; g.st[0xe9] = (m.ax ?? 0x0b) & 0x3f;   // 283a: [DB] = 0 (the new ones); 2970: [E9] = the sender on the screen (9 the Baron, 0x0A Feyd, 0x0B the Emperor) - Thufir's remarks read both
   V.pendingReact = 6;   // 29b8-29c7: the message put away (the next click), [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   if (m.ax) { V.msg = `${SENDER[m.ax & 255] ?? 'MESSAGE'}: "${mailText(m)}"`; persist(); render(); return; }
   if (m.n >= 163) g.st[0xbf] &= ~1;
@@ -1599,7 +1601,8 @@ function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false;
 // 503c: [2B] (a battle where Paul is) = 0; under attack (+0A bit 2) or Atreides troops attacking there (5098 -> 5082: job 6, still fighting) raise it; a fort
 // the Atreides took (5d36) leaves it; Harkonnens there and no attackers: Paul is shot (event 4)
 function shotOnArrival(s) { g.st[0x2b] = 0; if (g.st[s.o + 10] & 2) { g.st[0x2b] = 1; return false; } if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); if (f > 0) { g.st[0x2b] = 1; return false; } return h > 0; }
-function endPlayer(s, approached = false) { g.paulArrives(s.o); if (shotOnArrival(s)) V.pendingShot = true;   // 401f: Paul's place, the people move, his companions with him
+function endPlayer(s, approached = false) { g.st[0xc5] = Math.random() * 256 & 255;   // 4fc3: every flight's end (4fb0, the skip 502f / 503a) draws [C5] at random; lines read its low bits (Duncan's message hint, Gurney at dusk, a Fremen's four answers)
+  g.paulArrives(s.o); if (shotOnArrival(s)) V.pendingShot = true;   // 401f: Paul's place, the people move, his companions with him
   const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   V.orniFlight = false; if (approached || f?.worm) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }   // a worm: no landing video (2dfb: [4732] & 1)
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
@@ -1731,6 +1734,7 @@ setInterval(() => {
 let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
 async function render() {
   if (!g || V.holdRender) return; renderGen++; orniCheck();
+  g.st[0xfb] = V.kind === 'map' ? 0xff : 0;   // 5a3d: the Dune map sets [FB] = FF, leaving it clears it (5a10): a troop leader's list (person 0x0F) gives the map's figures box when > 127, his spoken lines when < 128
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
@@ -1854,7 +1858,8 @@ async function render() {
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
-    if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
+    if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { const last = g.mail.seen.at(-1); if (last) { g.st[0xdb] = 0xff; g.st[0xe9] = (last.ax ?? 0x0b) & 0x3f; V.pendingReact = 6; }   // 283e: [DB] = FF (the old ones), 2970 [E9] the sender; NOT PORTED: the game lists the old messages to pick one (2864-289e), ours shows the last three
+      V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
@@ -2356,7 +2361,7 @@ function origPanel(cmds0) {
     cv.addEventListener('pointerdown', e => { const [x, y] = at(e); const d = y >= 20 && y < 30 ? (x >= 258 && x < 266 ? -4 : x >= 283 && x < 291 ? 4 : 0) : 0; if (!d) return; steer(d); stop(); rep = setInterval(() => steer(d), 100); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cv.addEventListener(ev, stop); }
   cv.addEventListener('click', e => {
-    if (V.pendingReact) { const c = V.pendingReact; V.pendingReact = 0; V.msg = ''; if (reactAtSpot(c, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); return; } }
+    if (V.pendingReact) { const c = V.pendingReact; V.pendingReact = 0; V.msg = ''; if (c === 6) g.st[0xeb] = g.st[0xc9]; /* 2997 / 2993 -> 299d: the message put away, [EB] = the new ones left (Stilgar's reminder) */ if (reactAtSpot(c, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); return; } }
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0 && hover()) return;

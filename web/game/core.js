@@ -787,11 +787,19 @@ export class Game {
     const px = this.w(4), pb = this.w(6);   // 4057 / 40c3
     for (let k = 0; k < 16; k++) { const p = 0xfd8 + 16 * k; if (this.w(p + 2) === pb && this.w(p) === px && (st[p + 15] & 0x40)) { this.setw(p, dx); this.setw(p + 2, bx); } }
     this.setw(4, dx); st[0xd] = st[0xb]; st[0xb] = dx & 255; this.setw(6, bx);
+    this.harvesterInView();
     return { open: true };
   }
   /** seg000:401f-407b (landing at place si): [114E] = [1150] = si, [9A] = [98] = 0, the place becomes known (425b), [8] / [9] its area and number,
    * a fort is marked visited (+0A 0x10), the people move (2170), Paul's companions come with him (40c3), then [4] / [6] and [0B] / [0D].
    * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */
+  /** seg000:4d06 (every desert view, 37eb -> 37f1): [F6] = 1 when the last place [1150] is on Paul's cell ([4] = its +2), it has harvesters
+   * ([4733] high = its +14h, set at 4df6), Paul stands on its row ([6] = its +4) and no further out than that count ([7] <= harvesters).
+   * Gurney's and Chani's harvester lines read it. NOT PORTED: the harvester drawn in the view there (4d57, 4bdf) and its sound (SN5, 4d45). */
+  harvesterInView() {
+    const st = this.st, d = this.w(0x1150); st[0xf6] = 0; if (!d) return;
+    const n = st[d + 0x14]; if (this.w(d + 2) === this.w(4) && n && st[6] === st[d + 4] && st[7] <= n) st[0xf6] = 1;
+  }
   paulArrives(si, news = m => this.say(m)) {
     const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);   // 401f: [4735] = 0
     const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;

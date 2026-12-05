@@ -1767,9 +1767,10 @@ async function render() {
     const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
     for (const k of [0, 1]) { const im = await loadImg(`assets/img/MIRROR_00${k}.png`); if (im) x.drawImage(im, 0, 0); }
     sc.append(cv);
-    // 0f08: with Jessica along ([10] & 0x80) her face talks in the mirror and Paul's is 0x2D to the right (0f13-0f42); else Paul's alone (0960: PAUL, person 0x2D)
-    const jess = !!(g.w(0x10) & 0x80), dxp = jess ? 0x2d : 0;
-    if (jess && HEADS?.JESS) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
+    // 0f08: with Chani along (person 7: [10] & 0x80, later in the story) her face talks in the mirror and Paul's is 0x2D to the right (0f13-0f42);
+    // else Paul's alone (0960: PAUL, person 0x2D)
+    const chani = !!(g.w(0x10) & 0x80), dxp = chani ? 0x2d : 0;
+    if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
     if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul' }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
     const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; await render(); }, false);   // 0eb9: transition 4 back to the room

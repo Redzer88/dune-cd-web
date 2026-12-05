@@ -1721,7 +1721,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'gameover') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
@@ -1904,7 +1904,8 @@ async function render() {
       if (V.flyBox) sc.append(V.flyBox);   // the flight's picture, paused, seen through the cabin's windows (c2f2 draws ORNYCAB over the screen)
       const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
       const st = g.st, keep = st[0x23]; st[0x23] = 4; const line = lineFor(st, 16, 4); st[0x23] = keep;
-      const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; };
+      const nv = line ? noticeVoice(comp, line) : null;   // 96d8: said in the person's voice
+      const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; if (nv) setTimeout(() => { if (V.kind === 'zonewarn') playNoticeVoice(nv); }, 0); };
       if (!V.zoneSaid) { V.zoneSaid = true; say(); }
       const hc = await headCanvas({ id: comp, name: PEOPLE[comp] }); hc.style.zIndex = '3'; sc.append(hc);
       // the words as the Mixer's text setting has them ([28E7] = mix.sub): subtitles at the bottom of the picture (subtitleCanvas), none, or a bubble (not ported)

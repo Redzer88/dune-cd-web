@@ -1,0 +1,82 @@
+# Audit: what the game's code does that ours does not (5 December 2026)
+
+Baseline phase: every item here is a difference between our port and the listing (`DNCDPRG.lst`) or the original played in DOSBox.
+Nothing here is an improvement; all of it is "the original does this and we do not (yet)".
+
+## How this was measured, and its limits
+
+- The listing's 3,683 labels group into 1,135 routines (call targets, named labels, entries of the jump tables).
+- A routine counts as *cited* when one of our `web/game/*.js` files names an address inside it (`seg000:xxxx`, `0xXXXX`, or a bare 4-digit address that is a routine start).
+- Cited is not the same as complete, and uncited is not the same as missing. Some uncited routines are ported under another name
+  (the dialogue action handlers at A125-A25B, "attack won" at 7443). Some cited ones are only partly done (the 7847 troop menu).
+- So the percentages below say where to look, not how finished the port is.
+
+| Region | Routines | Bytes | Cited (bytes) | What lives there |
+|---|---|---|---|---|
+| 0000-0FFF | 100 | 4,107 | 87% | boot, intro, scripts |
+| 1000-4FFF | 268 | 16,433 | 88% | clock, story phases, comms room, people, flight, places |
+| 5000-8FFF | 252 | 16,361 | 82% | map, troops, orders, equipment, battle |
+| 9000-9FFF | 64 | 4,122 | 65% | conversation walk, talking heads, lip sync |
+| A000-BFFF | 170 | 8,175 | 57% | audio, settings, save/load, globe |
+| C000-CFFF | 99 | 4,065 | 30% | graphics primitives, HNM video |
+| D000-DFFF | 89 | 4,185 | 22% | UI engine, menus, mouse, game loop |
+| E000+ | 93 | 5,192 | 11% | drivers, memory, DOS file access |
+
+Overall 66% of the listing's bytes are cited. The last four rows are engine plumbing the browser replaces (blits, sound
+and memory drivers, DOS file loading, the PIT timer); low numbers there are expected. The three game-logic rows (1000-8FFF) sit at 82-88%.
+
+## Gaps marked `NOT PORTED` in the code (25)
+
+Game logic that affects play:
+- **Battle where Paul is** (6144, 7317, `[2B]` and the battle screen): core.js:539, 1052. Battles elsewhere on the map are done; this is the one that takes over the screen.
+- **Equipment a defeated troop leaves** (7F75): core.js:140, 555.
+- **The troop Paul travels with** (`[1954]`): core.js:225.
+- **Fort lists and counters**: 85CC (a full list), 011CB (when none is left), 9551 (+16): core.js:193, 631.
+- **Speaker 0x10's lines marked said** (B17A, via 96B5): core.js:741, 743.
+- **Saving from inside the game** (`create_save_cl`): core.js:770. (Our own save slots exist; the game's slot format is only read.)
+- **Map marker 5D44 / 5D50**, **troop remark on what it got** (7BB9 with `[3D]/[3E]/[3F]`): core.js:177, 608, 1052; ui.js:2990.
+
+Pictures and transitions:
+- **Transitions 2 (DNVGA 2A68) and 4 (DNVGA 3130)**, and the two driver transitions 0x28 in the intro: our dither stands in. Transitions 6 and 8 are a wait and our dissolve in the comms-room scenes.
+- **Event-script pictures DS:2290 (evening) and DS:2298 (Chani)**: ui.js:368, 369.
+- **MODIFY EQUIPMENT's own layout** (7D0C): ui.js:2939.
+- **Date panel and screen work** (1A0F, 38E1, 1C18, `map_func_qq`): core.js:725.
+- **Redraw calls** (6EBF, 8461, 846C, 5D44, `[473B]`, `[46EF]`): core.js:140, 255, 451, 661, 716. These are screen refreshes; the state changes beside them are done.
+
+## Values the dialogue tests that other routines set (checked this session)
+
+The 713 dialogue conditions read 117 state values. For each I compared the game's writers with ours. Ported this session:
+`[1B]` (come-with-me count), `[C5]` (random at each flight's end), `[F6]` (harvester beside the last sietch), `[DB]/[E9]/[EB]` (comms-room state),
+`[FB]` (on the map), `[F4]/[F5]` (open-desert exposure now wears off, 1B23), and `[4E]/[11CE]` (the place the lines speak of).
+
+Still open in this class:
+- **`[4E]` on arrival is a model.** 12 of 13 original saves have `[11CE]` = Paul's place, but the call that sets it on arrival is not in the listing.
+  Other 331E call sites are only partly ported: the hourly restore (1B86), notices (2B09/2B25 save and restore it, 2BF1/2C1D do not), 6A59 and 9361.
+- **`[60]-[66]`, `[85]`, `[B6]-[BA]`** are read by lines but I have not traced their writers; `[B6]-[BA]` are only read by globe code in ours.
+
+## Models taken from captures (not read from the code)
+
+- The compass window's red dot (6 x 5 octagon, 255,42,18 / 209,33,15): DS:1BDC is not decoded.
+- The comms room lit while a message waits: nothing in the listing draws it on entry.
+- The troop box layout and card text colours came from the code; the box's face crop for FRM1/FRM2 is from the table at DS:22B9 but unconfirmed against a capture.
+
+## Candidates I read but have not verified against ours
+
+- **7847**: which items in the troop contact menu are greyed (MODIFY EQUIPMENT, MOVE TROOP) by the troop's job, phase and kit.
+- **2318**: the smuggler's visit day (`[1E]`), his price roll (`[11F1]`).
+- **5584-563E, 5746-57B2, 6314-63C7, 6639**: map drawing of troop figures, the hover label, nearest-place direction arrows. We draw our own map; the ring and marker routines are not ported.
+- **7DD9, 7F2A, 7F90**: equipment source search is ported (`searchKit`); the check that it matches 7F90's distance rule (`dx` < 0x32, halved beyond area 0x21) is not done.
+- **88F1, 8ED3, 8FD1, 9046**: speech balloon layout and subtitle justification. Built from captures (see docs/TESTING.md) and cited, but several steps are only approximated.
+
+## Not game logic, deliberately not ported
+
+Graphics blits and clipping (C2xx-C6xx), HNM decoding (CAxx-CExx; we play converted MP4s), sound drivers and PCM streaming (A7xx-ACxx),
+the mouse and keyboard layer (DAxx-DExx), memory managers and the XMS/EMS code (EAxx-EFxx), DOS file access and the DUNE.DAT table (E6xx, F0xx-F4xx), command-line parsing, joystick.
+
+## Suggested order
+
+1. Battle where Paul is (6144, 7317): the largest piece of play still missing.
+2. Find the arrival path for `[11CE]` and the remaining 331E call sites (settles a class of dialogue gaps).
+3. Equipment leftovers (7F75) and the 7847 menu conditions.
+4. Transitions 2 and 4 (DNVGA), then 6 and 8.
+5. The two event-script pictures and MODIFY EQUIPMENT's own screen.

@@ -62,6 +62,7 @@ def main():
     uc = Uc(UC_ARCH_X86, UC_MODE_16); uc.mem_map(0, 1 << 20); uc.mem_write(0, bytes(mem))
     for r, v in [(UC_X86_REG_CS, LOAD), (UC_X86_REG_DS, DSEG), (UC_X86_REG_ES, DSEG), (UC_X86_REG_SS, SSEG), (UC_X86_REG_SP, STACK)]: uc.reg_write(r, v)
     if a.arg and a.routine == '121f': uc.reg_write(UC_X86_REG_AX, int(a.arg, 16))   # set_game_phase takes the phase in al
+    elif a.arg and a.routine == '3f27': uc.reg_write(UC_X86_REG_BP, int(a.arg, 16))   # the arrows: bp 1-4
     elif a.arg: uc.reg_write(UC_X86_REG_SI if a.routine in ('66ce', '401f') else UC_X86_REG_DI, int(a.arg, 16))   # rally takes the troop in si
     stop = {}
     def on_intr(uc, n, _): stop['why'] = f'interrupt {n:#x} at {uc.reg_read(UC_X86_REG_CS):04x}:{uc.reg_read(UC_X86_REG_IP):04x}'; uc.emu_stop()

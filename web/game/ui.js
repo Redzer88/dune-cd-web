@@ -387,6 +387,15 @@ function zoomBack(sc, origin) {
 
 // ---------- helpers ----------
 const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(s).rooms[0]).layout];
+/** The panel's arrows outside (seg000:3f27, core walk): at the place an exit into the room list enters it, an exit with bit 0x80 steps out into the
+ * desert that way; in the open each arrow is a step, and stepping back onto a place's spot arrives there (4002 -> 401f, shot on arrival 503c). */
+function outsideArrow(bp) {
+  const s = here(), d = ['', 'up', 'right', 'down', 'left'][bp], ex = V.desert ? null : areaOf(s)?.rooms[0]?.neighbours[d] ?? 0;
+  if (!V.desert && !(ex & 0x80)) { if (ex && canEnter(s)) enter(s); return; }
+  const r = g.walk(bp, ex);
+  if (r?.place) { const k = g.sietches.find(q => q.o === r.place)?.k ?? V.k; V.desert = false; V.k = k; V.view = 0; V.msg = ''; if (shotOnArrival(g.sietch(k))) V.pendingShot = true; persist(); render().then(shotAfterLanding); return; }
+  V.desert = true; V.view = 0; V.msg = ''; persist(); render();
+}
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
 // The two companion boxes (DS:1152/1153, drawn by loc_0d763 as ICONES 65 + portrait, empty frame = 64). Joining (loc_09673):
 // first free box; with both full the first one leaves, the second moves up and the newcomer takes the second. Leaving (loc_09655).
@@ -950,8 +959,8 @@ async function render() {
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
-    if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
-    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
@@ -1339,10 +1348,14 @@ function origPanel(cmds0) {
   const pal = panelPal(), night = isNight();
   const dirs = {}, plain = [];
   for (const c of cmds0) { const m = V.kind === 'flying' ? null : MOVES.find(([re]) => re.test(c[0])); if (m && !c[2] && !dirs[m[1]]) dirs[m[1]] = c; else plain.push(c); }
-  if (V.kind === 'outside' && !V.conv) {   // up and down take you out into the desert (and back); the real game's wording is not known
-    const out = () => { V.desert = !V.desert; V.view = 0; render(); };
-    if (V.desert) { dirs.up = ['Back', out]; dirs.down = ['Back', out]; }
-    else { if (!dirs.up) dirs.up = ['Out into the desert', out]; dirs.down = ['Out into the desert', out]; }
+  if (V.kind === 'outside' && !V.conv) {   // seg000:3f27: the arrows follow the place's first room record (exit 0x80+: out into the desert that way), and in the open each is a step
+    const s0 = here(), rec1 = areaOf(s0)?.rooms[0];
+    for (const [d, bp] of [['up', 1], ['right', 2], ['down', 3], ['left', 4]]) {
+      if (V.desert) { dirs[d] = ['Walk', () => outsideArrow(bp)]; continue; }
+      const ex = rec1?.neighbours[d] ?? 0;
+      if (ex & 0x80) dirs[d] = ['Out into the desert', () => outsideArrow(bp)];
+      else if (!ex) delete dirs[d];
+    }
   }
   if (V.plan) { for (const k of Object.keys(dirs)) delete dirs[k]; }   // the plan shows only Done
   let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
@@ -1371,7 +1384,7 @@ function origPanel(cmds0) {
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : V.kind === 'outside' ? (n => ({ up: !!dirs.up, down: !!dirs.down, left: n > 1, right: n > 1 }))(V.desert ? 4 : views(here()).length) : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };

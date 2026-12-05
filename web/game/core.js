@@ -752,6 +752,35 @@ export class Game {
   // ---- where Paul is: [114E] / [1150] the place record, [4] / [6] his position ([4] = 1, [5] its area, [6] = 0x80 | its number << 8), [8] / [9] the place's area and number (FF in the open) ----
   /** seg000:3fd2 (taking off): [E7] = 0, [114E] = 0, [8] = [9] = FF. */
   paulLeaves() { const st = this.st; st[0xe7] = 0; this.setw(0x114e, 0); st[8] = 0xff; st[9] = 0xff; }
+  /** seg000:3f27 (the panel's arrows: bp 1 up, 2 right, 3 down, 4 left, by the click zones DS:1C90-1CBA). At a place ([6] low byte 0x80) the exit is
+   * byte bp of the room's record (3efe: DS:13C4 by the area, 5 bytes a room): 0 none; a room (3f72: the place marked visited, [25] counts sietches,
+   * [0C] = the room; the move itself is the page's); bit 0x80 out into the desert (3fd2: [E7] = 0, [114E] = 0, [8] = [9] = FF, from the place's
+   * position, the direction 0x100 - exit). In the open (3f49: [F4] counts up to 0x14) the arrow is the direction. A step (3ff5) moves by the word
+   * at DS:1454 + 2 x direction (b5cf: up and down by 1/256 of a row, right and left by 1 of x); landing exactly on a place's spot (4002: its map
+   * cell, 409a, and x) is arriving there (401f); otherwise Paul stands in the open there (4057: his companions with him, [4] / [6], [0B] / [0D]).
+   * Returns { room } for a room move, { place: si } on arriving, { open: true } in the desert, or null. NOT PORTED: the saves (create_save_cl). */
+  walk(bp, exitByte = null, news) {
+    const st = this.st; st[0x26] = 0; let dx = this.w(4), bx = this.w(6), dir = bp;
+    if ((bx & 255) === 0x80) {
+      const dl = exitByte; if (!dl) return null;
+      if (!(dl & 0x80)) { const si = this.w(0x114e); if (!(st[si + 10] & 0x10)) { st[si + 10] |= 0x10; if (st[5] < 0x20) st[0x25] = st[0x25] + 1 & 255; st[0x26] = 0xff; } st[0xc] = dl; st[0x23] = 1; return { room: dl }; }
+      st[0xe7] = 0; dir = 0x100 - dl & 255; const si = this.w(0x114e); this.setw(0x114e, 0); dx = this.w(si + 2); bx = st[si + 4]; st[8] = 0xff; st[9] = 0xff;
+    } else if (st[0xf4] < 0x14) st[0xf4]++;
+    const ax = [0x209, 0xff00, 0x0001, 0x0100, 0x00ff][dir] ?? 0;   // DS:1454
+    let ah = ax >> 8 & 255, bl = bx & 255, bh = bx >> 8 & 255;
+    if (ah) { const sum = bh + ah; if (!(ah & 0x80)) { bh = sum & 255; if (sum > 255) { const nbl = (bl + 1) & 255; if ((nbl << 24 >> 24) < 0x62) bl = nbl; else bh = bh - ah & 255; } }
+      else { bh = sum & 255; if (sum <= 255) { const nbl = (bl - 1) & 255; if ((nbl << 24 >> 24) > -0x62) bl = nbl; else bh = bh - ah & 255; } } }
+    dx = dx + (ax << 24 >> 24) & 0xffff; bx = bh << 8 | bl;
+    if (!bh) {   // 4002: on a cell's edge: a place there?
+      const row = bl << 24 >> 24, [i] = mapIndex(dx, row);
+      let si = 0; for (let q = 0x100; this.w(q) !== 0xff && q < 0x100 + 28 * 80; q += 28) if (this.w(q + 6) === i) { si = q; break; }
+      if (si && this.w(si + 2) === dx) { this.paulArrives(si, news); return { place: si }; }
+    }
+    const px = this.w(4), pb = this.w(6);   // 4057 / 40c3
+    for (let k = 0; k < 16; k++) { const p = 0xfd8 + 16 * k; if (this.w(p + 2) === pb && this.w(p) === px && (st[p + 15] & 0x40)) { this.setw(p, dx); this.setw(p + 2, bx); } }
+    this.setw(4, dx); st[0xd] = st[0xb]; st[0xb] = dx & 255; this.setw(6, bx);
+    return { open: true };
+  }
   /** seg000:401f-407b (landing at place si): [114E] = [1150] = si, [9A] = [98] = 0, the place becomes known (425b), [8] / [9] its area and number,
    * a fort is marked visited (+0A 0x10), the people move (2170), Paul's companions come with him (40c3), then [4] / [6] and [0B] / [0D].
    * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */

@@ -28,7 +28,9 @@ const R = {
   '1d10': () => g.harkonnensGrow(), '63f0': () => g.mapDay(), '1d9f': () => g.releaseEvent(), '331e': () => g.place(parseInt(arg, 16)),
   '66ce': () => g.rally((parseInt(arg, 16) - 0x8aa) / 27), '7b6a': () => g.endTalk((parseInt(arg, 16) - 0x8aa) / 27),
   '121f': () => g.setPhase(parseInt(arg, 16)), '425b': () => g.reveal(parseInt(arg, 16)),
-  '401f': () => g.paulArrives(parseInt(arg, 16)), '1071': () => g.chapter15(),
+  '401f': () => g.paulArrives(parseInt(arg, 16)),
+  '3f27': () => { const bp = parseInt(arg, 16), rt = JSON.parse(fs.readFileSync('web/assets/text/room_table.json')), A = rt.areas ?? rt, area = A[String(g.st[5])];
+    const rec = (area?.rooms ?? area)?.[g.st[4] - 1], ex = rec ? rec.neighbours[['', 'up', 'right', 'down', 'left'][bp]] : 0; return g.walk(bp, (g.st[6] === 0x80) ? ex : null); }, '1071': () => g.chapter15(),
 };
 if (!R[routine]) throw new Error('unknown routine ' + routine);
 R[routine]();

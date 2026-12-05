@@ -1478,10 +1478,15 @@ async function renderMap(sc, flight = false) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
   const sprite = async (k, px, py) => { const im = await onmap(k); x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
-  const anims = [];
-  const animSprite = async (frames, px, py) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), offs = frames.map(f => [f[1], f[2]]), w = Math.max(...ims.map(i => i.width)) + 2, hh = Math.max(...ims.map(i => i.height)) + 2;
-    const bx = Math.max(0, Math.round(px - w / 2) - 1), by = Math.max(0, Math.round(py - hh / 2) - 1), bw = Math.min(320 - bx, w + 2), bh = Math.min(152 - by, hh + 2); if (bw <= 0 || bh <= 0) return;
-    const bg = x.getImageData(bx, by, bw, bh), k0 = Math.floor(Date.now() / 250) % ims.length, im = ims[k0]; x.drawImage(im, Math.round(px - im.width / 2) + offs[k0][0], Math.round(py - im.height / 2) + offs[k0][1]); anims.push({ ims, offs, px, py, bg, bx, by }); };
+  // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
+  // its place's screen position plus the offset of its slot (+2) from the table at DS:1672 (the two rows swapped while the place is under
+  // attack, +0A bit 2: 686e); a walking one at its own map position (+6/+8 through b647, shown from -16 to 0x148 across, -16 to 0xA0 down).
+  // Each is an animation (c5cf -> c60b): centred once on its first sprite, its next frame picked at random (c5f7), and every step (6b4b)
+  // shows the next frame's sprite and moves the figure by that frame's (dx, dy) (c661); a single frame stays still.
+  const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]];
+  const figs = [];
+  const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
+    figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
@@ -1489,16 +1494,18 @@ async function renderMap(sc, flight = false) {
     // the game's icons (seen in your captures): the Carthag palace is the big pink fortress, Arrakeen's palace the big blue one, a village the small pink figure, a sietch the Harkonnens
     // hold (a fort: its rooms are the fortress set, area above 0x21) the small blue tower with their red troops beside it, any other discovered sietch the grey dome
     const icon = mapIcon(s);
-    await sprite(icon, px, py); if (icon === 125 && hk.length) await sprite(27, px + 1, py + 15);
-    for (const [n, t] of trs.slice(0, 3).entries()) await animSprite(troopFrames(t), px - 8 + n * 8, py + 11);
+    await sprite(icon, px, py);
+    for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
+      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
-    if (mp.mode === 'contact' || mp.mode === 'idle') trs.slice(0, 3).forEach((t, n) => hs(px - 8 + n * 8, py + 11, 9, 14, `troop ${t.id}`, () => clickTroop(t))); }
+    if (mp.mode === 'contact' || mp.mode === 'idle') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => clickTroop(t)); } }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
-    const [px, py] = SP(q.pos.x, q.pos.y); if (px < -10 || px > 330 || py < -10 || py > 162) continue;
+    const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
     const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
-    await animSprite(troopFrames(q, dir), px, py);
+    await addFig(troopFrames(q, dir), px, py, q);
     if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
+  const animFigs = !flight && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact'); if (!animFigs) for (const f of figs) x.drawImage(f.ims[f.cur], f.x, f.y);   // under the boxes drawn next
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
   if ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) {
@@ -1677,8 +1684,14 @@ async function renderMap(sc, flight = false) {
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
-  if (anims.length && !V.overlay && !mp.intro && (mp.mode === 'idle' || mp.mode === 'contact')) { clearInterval(mapAnimTimer); mapAnimTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(mapAnimTimer);
-    const k = Math.floor(Date.now() / 250); for (const a of anims) { x.putImageData(a.bg, a.bx, a.by); const j = k % a.ims.length, im = a.ims[j]; x.drawImage(im, Math.round(a.px - im.width / 2) + a.offs[j][0], Math.round(a.py - im.height / 2) + a.offs[j][1]); } }, 250); }
+  // the figures step together every 4th run of the map's 15-tick task (6b34: 300 ms); in the plain map modes they move on a layer of their own
+  const drawFigs = c => { for (const f of figs) c.drawImage(f.ims[f.cur], f.x, f.y); };
+  const stepFigs = () => { for (const f of figs) { if (f.next < 0) continue; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; } };
+  clearInterval(mapAnimTimer);
+  if (animFigs) {
+    const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
+    const paint = () => { lx.clearRect(0, 0, 320, 152); drawFigs(lx); }; paint();
+    mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); stepFigs(); paint(); }, 300); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

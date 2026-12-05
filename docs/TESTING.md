@@ -64,3 +64,7 @@ Items built from the code (or measured once) that still want a capture of the re
   the cut-scene 128F; op 14 the final picture (FINAL.HSQ 0-4; the fades and driver effect 0x22 approximated); op 16 the cast credits (CS:165A, 3 s
   each, names COMMAND1 0x121-0x12E at y 157; driver effect 0x3a between scenes approximated by the dissolve), ending on the last scene.
 - To compare with a recording of the real ending: the fades, the credits' transition and timing, each credit scene's background.
+
+## Pointing at people
+- Confirmed in DOSBox (source_assets/compare/hover_name_highlight_real.jpg): with the pointer below and to the right of Leto, DUKE LETO ATREIDES is
+  highlighted and his figure is unchanged, as the code's test (9285) gives.

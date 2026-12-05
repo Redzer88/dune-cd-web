@@ -1442,8 +1442,25 @@ async function beginLeg(F) {
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
   V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps || f.dir && mapCell(f.path[f.step].xw, f.path[f.step].row) === g.w(g.sietch(f.to).o + 6)) return arrive();
-    f.next = nextClip(f.clip, aheadHeight(f)); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
+    f.next = nextClip(f.clip, aheadHeight(f)); spotPlaces(f); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
+}
+// 40f9 -> 4117: in an ornithopter with someone along ([10] not 0), each step the 9 x 9 map cells round it (b56c) are looked over: a hidden place
+// (+0A bit 0x80) the story has reached (+0B <= [2A]) on one of them, within 0x60 of the heading (5124 against [11C7]), is spotted - the side
+// ([11F5] 0xCE / 0xD0, [E1]) and its kind ([11F3] = 0x48 + 6231's class) are set, [23] = 3 and the notice says it (person 16's line), and the
+// place is known (425b)
+function spotPlaces(f) {
+  if (f.worm || !g.w(0x10)) return; const st = g.st, p = flyPos(f), row = Math.round(p.row), cells = new Set();
+  for (let dr = -4; dr <= 4; dr++) { const c = mapCell(p.xw, row + dr); for (let dc = -4; dc <= 4; dc++) cells.add(c + dc); }
+  for (const s of g.sietches) { const o = s.o;
+    if (!(st[o + 10] & 0x80) || st[0x2a] < st[o + 11] || !cells.has(g.w(o + 6))) continue;
+    const a = flyHeading(p.xw, row, g.w(o + 2), s.y); if (a == null) continue; const d = (a - (p.h ?? 0) + 0x60) & 255; if (d >= 0xc0) continue;
+    const right = d >= 0x60; g.setw(0x11f5, right ? 0xd0 : 0xce); st[0xe1] = right ? 1 : 0;
+    g.setw(0x11f3, 0x48 + (s.area < 0x20 ? 0 : s.area < 0x21 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1)); st[0x23] = 3;
+    g.reveal(o, m => g.say(m));
+    const comp = [...Array(16).keys()].find(n => g.w(0x10) & 1 << n), line = lineFor(st, 16, 4);
+    if (line) { V.msg = `${PEOPLE[comp] ?? ''}: "${fmtText(line.text, st, placeNames(), { fields: true })}"`; V.talkUntil = Date.now() + 4000; const nv = noticeVoice(comp, line); if (nv) playNoticeVoice(nv); }
+    persist(); render(); }
 }
 async function startFlight(from, s, pos = null, orni, worm) {
   await groundCanvas(); const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s);

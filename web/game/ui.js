@@ -247,13 +247,42 @@ const LIPS = await fetch('assets/voice/lip.json').then(r => r.json()).catch(() =
 let voice = null;   // { audio, lip, name, segs, stop }: the line being spoken
 let voiceWatch = null;
 const stopVoice = () => { clearInterval(voiceWatch); if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
+// 8a3b / 8acc / 89d3: a line whose record has flag 0x10 ([47DE], our flags_a) has several takes, chosen by the first word filled in that the game knows:
+// {84} the job (the job number: 'spice mining' plain, 'Military Training' E, ecology I...), {83}/{8C} an item, {86}-{88} a skill and {85} the time
+// (lines with action 1), {89}, {8B}, and the numbers at [CF], [55] / [61], [44]; none of them: a take at random (0-3). The take is the file's 8th
+// letter, 'A' + take (a8fa: none for 0).
+function voiceVariant(r) {
+  const st = g.st, fl = r.flags_a ?? 0; if (!(fl & 0x10)) return 0;
+  const lo = fl & 15, w = a => st[a] | st[a + 1] << 8, re = /\{(8[3-9A-C])\}|\{9([12])\}(?:\{([0-9A-F]{2})\}|(.))/g; let m;
+  while ((m = re.exec(r.text || ''))) {
+    let v = null;
+    if (m[1]) { const code = parseInt(m[1], 16), ax = w(0x11ed + 2 * (code - 0x81));
+      if (code === 0x8b) v = (ax - 0x108) & 0xff;
+      else if (code === 0x84) { let a = (ax - 0x48) & 0xffff; if (!a) v = 0; else { a = (a - 1) & 0xffff; if ((a & 0xff) < 3) v = a & 0xff; else { a = (a + 0x31) & 0xffff; if (a < 0x0c) v = a; } } }
+      else if (code === 0x83 || code === 0x8c) { const a = (ax - 0xe8) & 0xff; if (a < 7) v = a; }
+      else if (code >= 0x86 && code <= 0x88) { if (lo === 1) { const a = (ax - 0xd1) & 0xff; if (a < 7) v = a; } }
+      else if (code === 0x85) { if (lo === 1) v = ax === 0x74 ? 1 : 0; }
+      else if (code === 0x89) { const a = (ax - 0xda) & 0xff; if (a < 8) v = a; }
+    } else { const addr = m[3] ? parseInt(m[3], 16) : m[4].charCodeAt(0), al = (m[2] === '2' ? w(addr) : st[addr]) & 0xff;
+      if (addr === 0xcf) v = Math.min(al, 8);
+      else if (addr === 0x55 || addr === 0x61) v = Math.min((al - 1) & 0xff, 4);
+      else if (addr === 0x44 && lo === 1) v = Math.min((al - 1) & 0xff, 8); }
+    if (v != null) return v;
+  }
+  return Math.floor(Math.random() * 4);
+}
 function voiceName(n, r, inside) {
   n = Math.min(n, 14);   // a6e6: persons 14 and up (the troop leaders) share person 14's letter and its first phrase (the table at DS:D7F4)
   const b = phraseBase(n); if (!isFinite(b) || r.phrase == null) return null;
   const base = `P${String.fromCharCode(65 + n)}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
+  const take = voiceVariant(r), tl = take ? String.fromCharCode(65 + take) : '';
+  for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k + tl in LIPS) return base + k + tl;
   for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
   return null;
 }
+// a28e (line action 13) for persons 14 and up: when the line ends, the place's name is said (a789: clip [DC30] = 0x2BC + (first name - 1) * 16 + second)
+function placeClip(d, inside) { if (!d) return null; const st = g.st, b = 'PO' + (0x2bc + ((st[d] - 1) << 4 | st[d + 1])).toString(16).toUpperCase().padStart(3, '0');
+  for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (b + k in LIPS) return b + k; return null; }
 // A line with several pages ({FE}) is one voice file with a silence between the sentences: the longest silences of the sound are the page breaks
 function voiceSegments(strict, loose, pages) {
   const longest = l => [...l].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
@@ -319,6 +348,8 @@ function startVoice(w, r) {
   stopVoice(); if (V.mix?.voice === false) return; const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
   const audio = new Audio(fresh(`assets/voice/${name}.wav`)); audio.volume = mixVol(0); const pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
   voice = { audio, lip, name, segs: pages > 1 ? voiceSegments(LIPS[name]?.p || [], LIPS[name]?.q || [], pages) : null }; playSegment(0);
+  const next = w.id >= 14 && (r.flags_a & 15) === 13 ? placeClip(w.troopO ? g.w(0x2c) : g.w(0x114e), V.kind === 'cave') : null;
+  if (next) { const v0 = voice; audio.addEventListener('ended', () => { if (voice !== v0) return; const a2 = new Audio(fresh(`assets/voice/${next}.wav`)); a2.volume = mixVol(0); voice = { audio: a2, lip: LIPS[next]?.l || [], name: next, segs: null }; a2.play().catch(() => {}); }); }
 }
 
 // ---------- dialogue close-ups (the talking heads, seg000:9197-9c25; data from tools/heads.py) ----------

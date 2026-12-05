@@ -73,4 +73,10 @@ Items built from the code (or measured once) that still want a capture of the re
 - Who stands where: room 2 (room 3 for a troop out of the fight at a fort; room 1 while the place is under attack); the troop not rallied ('Fremen',
   WORK FOR ME / RALLY ME after chapter 0x2C), rallied ones ('Fremen Chief', '2nd Fremen Chief'... 'Prospector Chief', GIVE ORDERS TO TROOP), the
   Harkonnen captain held at a fort (OVERPOWER THE PRISONER: not ported). Faces FRM1-3 by troop number mod 3, the face by number / 3.
-- To compare on a capture: a sietch with several rallied troops (the slots they take, the names), and a refused rally (low charisma).
+- Confirmed in DOSBox (Ergsun-Tsymyn, day 29-30, source_assets/compare/busy_sietch_real_vs_ours.png): four, then five rallied troops stand where ours
+  puts them; the list reads Fremen Chief, 2nd ... 5th Fremen Chief, then STILGAR (30a1: people not with Paul first, his companions after them).
+  The 3rd chief's close-up (troop 14: FRM3, face 4, chief_talk_real.png) matches, and his face stays the same while he talks (994f: [47D0] set
+  keeps one sequence). His menu: " TALK TO ME ", GIVE ORDERS TO TROOP, " WHAT ? ", STOP TALKING (the game's capitals).
+- Not built yet: " TALK TO ME " with a chief first shows his troop's report in a sand-coloured box beside him ("960 men. Motivation 32%.
+  Efficient in army", chief_talk_line_real.png), then the row reads ">>>>  TALK TO ME  <<<<" while he speaks.
+- Still to compare: a refused rally (low charisma).

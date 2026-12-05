@@ -375,6 +375,7 @@ async function headCanvas(w) {
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const fixedSeq = sheet === 'SMUG' || w.face != null;
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
@@ -406,7 +407,7 @@ async function headCanvas(w) {
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   paint(); clearInterval(headTimer);
-  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 4 === 0) { const pool = sheet === 'SMUG' ? lists : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length))]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // the game picks one of the first four sequences at random (seg000:994f)
+  headTimer = setInterval(() => { if (!shown.isConnected) return clearInterval(headTimer); if (tick++ % 4 === 0) { const pool = fixedSeq ? lists : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length))]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // 994f: with [47D0] = 0 one of the first four sequences at random; with [47D0] set (a troop leader, 9123; the smuggler) always sequence [47D0] - 1, so his face stays his
   if (!V.cuOn) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in
   return shown;
 }
@@ -574,7 +575,13 @@ function partyBoxes() {
   }));
 }
 const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n; if (g.st[r + 15] & 0x40 && g.st[r + 3] !== 0xff) o.push(n); } return o; };
+// 30a1: the command list takes the people at Paul's place in two passes (36ee over the person records): first those not with him
+// ([si+0F] bit 0x40 clear, troop leaders among them), then his companions; so a companion comes after everyone else
 function peopleHere(s, rec, recIdx) {
+  const all = peopleAt(s, recIdx), comp = w => !w.troopO && w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40;
+  return [...all.filter(w => !comp(w)), ...all.filter(comp)];
+}
+function peopleAt(s, recIdx) {
   if (s.k === 0) {   // palace: the character table (DS:0FD8, 16 bytes each): room dl, area 0x20, byte 3 != 0xFF
     const out = []; const dl = recIdx;
     for (let n = 0; n < 14; n++) { const o = 0xfd8 + 16 * n; if (g.st[o + 15] & 0x40 && g.st[o + 3] !== 0xff) { g.st[o] = dl; g.st[o + 1] = 0x20; } }   // companions walk with Paul
@@ -793,7 +800,7 @@ function noticeText() {
   if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
   return `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`;
 }
-const ctx = () => ({ item: T.ITEMS[T.itemNow(g.st)] });
+const ctx = () => V.talkTo?.troopO ? { fields: true, days: g.jobDays } : { item: T.ITEMS[T.itemNow(g.st)] };   // a troop leader's lines read the words 31f6 set ([11F1]..)
 const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
 // Duncan's offers (loc_022b1) and the lines the game gives each one (script 26, by condition tag).
 const KG = u => fmt(u * 10) + ' kg';
@@ -1267,7 +1274,7 @@ async function render() {
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
-    const cuW = headWho() && (who.find(w => w.id === V.conv.n) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
+    const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
@@ -1663,14 +1670,15 @@ function origPanel(cmds0) {
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
       if (it.raw === 'Wait one hour') return { raw: 'Wait one hour', label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };
-      return { ...it, key: it.raw === 'Smuggler' ? 3 : 5 };
+      const ci = COMMAND1.indexOf(it.raw);   // a troop leader's row (0x83-0x8F: captain, Fremen, chiefs, prospector chief) is one of the people too
+      return { ...it, key: it.raw === 'Smuggler' || ci >= 0x83 && ci <= 0x8e ? 3 : 5 };
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
-  const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
+  const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)
   const per = rest2.length > 5 ? 4 : 5, pages = Math.ceil(rest2.length / per), pg = (V.menuPage ?? 0) % Math.max(1, pages);
   const shown = rest2.slice(pg * per, pg * per + per).map(it => [it.label, it.fn, it.dis]), rows = shown.map(c => lab(c[0]));
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
@@ -2257,4 +2265,4 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };

@@ -1037,7 +1037,7 @@ function convCmds(w) {
     if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
     // 5a03 GIVE ORDERS TO TROOP: the talk ends (8c8a), the troop is the one picked ([1954]), the Dune Map comes in (5a1a: transition 0x34) and its
     // orders open there as for a troop clicked on the map (8685)
-    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); dissolve(async () => { V.holdRender = true; try { go('map'); clickTroop(g.troop(i)); } finally { V.holdRender = false; } lastPanel = null; await render(); }); }], wh, stop];   // (0x34 covers the panel too: no flip of its own; the map drawn whole before it comes in)
+    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); (async () => { V.msg = ''; await render(); await new Promise(r => setTimeout(r, 400)); await dissolve(async () => { V.holdRender = true; try { V.mp = { mode: 'idle', intro: false }; go('map'); } finally { V.holdRender = false; } lastPanel = null; await render(); }); await new Promise(r => setTimeout(r, 300)); clickTroop(g.troop(i)); })(); }], wh, stop];   // as your recording shows: the room again, the dither (0x34, the panel too) to the map's main menu, then the panel flips to the troop's orders
     const comp = g.st[0xfd8 + 16 * 12 + 15] & 0x40;   // the captain himself (90f7): the ordinary second line
     return [talkL, [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)], wh, stop];
   }

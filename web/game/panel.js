@@ -64,13 +64,13 @@ export function drawPanel(cv, o) {
   put(x, 16 + (o.bust ?? 10), L.head[0], y0 + L.head[1], th);                                                       // the head-and-shoulders ornament (seg000:1797)
   // the menu: five rows of eight pixels in the dark box
   x.fillStyle = rgb(th[1]); x.fillRect(92, y0 + 6, 136, 42);   // the box's dark frame (the original has one; without it the page's black showed through at its edges)
-  x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // box = colour 242 (measured on the real captures)
+  x.fillStyle = rgb(th[3]); x.fillRect(93, y0 + 7, 134, 40);   // between the lines: colour 242 (the raw capture's thin lines)
   const rows = [];
   for (let i = 0; i < 5; i++) {
     const ry = y0 + 7 + i * 8, sel = (o.sel === i || (o.sel == null && o.mark === i)) && o.rows[i] != null;   // mark = the row for the current setting (the Mixer's music mode)
-    if (sel) { x.fillStyle = o.left === 9 ? 'rgb(218,124,52)' : rgb(th[10]); x.fillRect(93, ry, 134, 8); }
-    if (i > 0 && !sel && o.sel !== i - 1) { x.fillStyle = rgb(th[4]); x.fillRect(93, ry, 134, 1); }   // thin line between rows
-    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, o.left === 9 && !sel && !o.off?.[i] ? 'rgb(218,124,52)' : rgb(sel ? th[2] : o.off?.[i] ? th[6] : th[9]));   // (the book's colour fix darkens the text, so its colour is chosen to come out as the original's)
+    x.fillStyle = sel ? (o.left === 9 ? 'rgb(218,124,52)' : rgb(th[11])) : rgb(th[4]); x.fillRect(93, ry + (i > 0 ? 1 : 0), 134, i > 0 ? 7 : 8);   // d4b4: each line filled with 0xF3; a highlighted one inverted (d4d6: 0xFA)
+    
+    if (o.rows[i] != null) text(x, o.rows[i], 98, ry + 1, o.left === 9 && !sel && !o.off?.[i] ? 'rgb(218,124,52)' : rgb(sel ? th[4] : o.off?.[i] ? th[6] : th[11]));   // d4c5-d4d6: 0xFA, greyed 0xF5, highlighted 0xF3 on 0xFA   // (the book's colour fix darkens the text, so its colour is chosen to come out as the original's)
     rows.push([93, ry - y0, 134, 8]);
   }
   // portraits (companions): the empty frame is sprite 64, the faces 65 + picture number, drawn with the character palette

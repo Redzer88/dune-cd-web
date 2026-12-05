@@ -605,12 +605,13 @@ async function storyPages() {
     }
     if (!quit && V.gen === gen) {   // 0264: XPLAIN9 (resource 0x1B, in its own palette), 200 ticks, then 038f1 with bl 0x0C: SKYDN's entry 12 (resource 0x28 +
       // [22E3], which remove_all_frame_tasks sets to 1; our sky phase 4) as the target of colours 73-223 and 240-255 (39b9), faded in 0x40 steps, one each
-      // 0x10 ticks (3916 / 391d), for 1200 ticks. OPEN: your recording ends brighter (an orange dawn) than this entry gives; not yet explained
+      // 0x10 ticks (3916 / 391d), for 1200 ticks (your recording's last picture is this palette exactly)
       timers.splice(0).forEach(clearInterval); const cv = pic(), x = cv.getContext('2d'), im = x.createImageData(320, 152);
       const px = new Uint8Array(await fetch(fresh('assets/sky/XPLAIN9.bin')).then(r => r.arrayBuffer())), cur = Float32Array.from((await fetch(fresh('assets/sky/XPLAIN9_pal.json')).then(r => r.json())).flat()), tgt = SKY.palettes[4];
       const paint = () => { const d = im.data; for (let i = 0; i < px.length; i++) { const c = px[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); };
       paint(); layer.replaceChildren(cv); await fade(1); await wait(1000);
-      let left = 0x40; const tm = setInterval(() => { if (left <= 0) return clearInterval(tm); for (let i = 73 * 3; i < 224 * 3; i++) cur[i] += (tgt[i] - cur[i]) / left; for (let i = 240 * 3; i < 768; i++) cur[i] += (tgt[i] - cur[i]) / left; left--; paint(); }, 80);
+      let left = 0x40; const t0 = performance.now(); const tm = setInterval(() => { const due = 0x40 - Math.floor((performance.now() - t0) / 80); if (left <= 0) return clearInterval(tm);   // the steps by the clock (a slowed timer still arrives)
+        while (left > Math.max(0, due)) { for (let i = 73 * 3; i < 224 * 3; i++) cur[i] += (tgt[i] - cur[i]) / left; for (let i = 240 * 3; i < 768; i++) cur[i] += (tgt[i] - cur[i]) / left; left--; } paint(); }, 40);
       timers.push(tm); await wait(6000); await fade(0);
     }
   } finally {
@@ -2769,4 +2770,10 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
+// seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
+// that click, then the intro runs (Esc: the story pages, Esc: the game). Once a browser session (sessionStorage), so a reload goes straight back in.
+(() => { let seen = false; try { seen = sessionStorage.getItem('dune.introSeen') === '1'; sessionStorage.setItem('dune.introSeen', '1'); } catch {}
+  if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
+  const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
+  gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
 window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };

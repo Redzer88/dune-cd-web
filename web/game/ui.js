@@ -673,7 +673,13 @@ function zoneStep(f) {
 // the game ends (seg000:0d8e): [46D9] the event, its words COMMAND1 0xBA + event (2 shot down over Harkonnen land, 3 the Water of Life, 4 shot
 // on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
 // then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
-function gameOver(ev) { stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
+function gameOver(ev, faded = false) {
+  // 0d45: the picture fades to sky palette entry 0x28 (near white) first; the flight footage fades by its palette as the game's does, any other
+  // picture under a white veil (our rooms are not drawn from palettes: an approximation)
+  if (!faded) { if (V.fading) return; V.fading = true; const done = () => { V.fading = false; gameOver(ev, true); }, white = SKY.palettes[32];
+    if (V.flyBox?.fadeTo && V.kind === 'flying') { clearInterval(V.fly?.timer); return V.flyBox.fadeTo(white, done); }
+    const sc = document.getElementById('scene'); if (sc) { const veil = h('div', { style: 'position:absolute;inset:0;z-index:8;background:rgb(231,237,237);opacity:0;transition:opacity 1s linear' }); sc.append(veil); requestAnimationFrame(() => { veil.style.opacity = '0.9'; }); return setTimeout(done, 1000); } }
+  stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
   // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
   V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic(); persist(); render(); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
@@ -705,6 +711,7 @@ const flightClip = name => FLIGHTCLIP[name] ??= (async () => {
   const r = await fetch(`assets/flight/${name}.idx`); const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
   return { px: b, n: b.length / (320 * 152) }; })();
 function flyPalette(P) {   // the palette now, stepped toward the hour's (3916)
+  if (P.fixed && P.cur) { if (!P.lut) { P.lut = new Uint32Array(256); for (let i = 0; i < 256; i++) P.lut[i] = 0xff000000 | Math.round(P.cur[3 * i + 2]) << 16 | Math.round(P.cur[3 * i + 1]) << 8 | Math.round(P.cur[3 * i]); } return P.lut; }
   const phase = skyPhase(), want = SKY.palettes[phase];
   if (!P.cur) { P.cur = Float32Array.from(want); P.phase = phase; P.steps = 0; }
   else if (phase !== P.phase) { P.phase = phase; P.steps = 0x40; P.at = performance.now(); }
@@ -718,6 +725,9 @@ function flyPlayer() {
   const x = cv.getContext('2d'), img = x.createImageData(320, 152), out = new Uint32Array(img.data.buffer), P = {};
   let clip = null, name = '', k = 0, busy = false;
   cv.show = async nm => { busy = true; clip = await flightClip(nm); name = nm; k = 0; busy = false; };
+  // seg000:0d52-0d87: three times the target is set with [46D7] = 0x20 and stepped (3916) until it drops under 0x10, then on to 0: 64 steps of 3 ticks
+  cv.fadeTo = (want, done) => { flyPalette(P); const left = [...[0, 1, 2].flatMap(() => Array.from({ length: 16 }, (_, i) => 0x20 - i)), ...Array.from({ length: 16 }, (_, i) => 16 - i)];
+    P.fixed = true; const t = setInterval(() => { const n = left.shift(); if (n == null) { clearInterval(t); return done?.(); } for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] += (want[i] - P.cur[i]) / n; P.lut = null; }, 15); };
   cv.timer = setInterval(() => { const f = V.fly; if (!f || !clip || busy || V.kind !== 'flying') return;
     if (k >= clip.n) { clipEnded(name); return; }
     // while arriving, cut to the approach at MNT1's frame 0x3C / 0x16 (48b4-48c6): that frame's picture is the approach video's first
@@ -919,9 +929,20 @@ async function render() {
     return;
   }
   else if (V.kind === 'gameover') {
-    if (!V.deadPlayed) { V.deadPlayed = true; sc.className = 'room'; show(sc, [], null); playFull('assets/video/DEAD.mp4', document.getElementById('scene') ?? sc, { onEnd: () => render() }); return; }
-    const ev = V.gameOver ?? 2, who = PEOPLE[[242, 255, 12, 5, 10, 255, 9, 11][ev]] ?? '', words = COMMAND1[0xba + ev - 1] ?? '';
-    sc.className = 'room'; sc.append(h('div', { style: 'position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:8%;color:#e8d8a0;font-size:15px;text-align:center;white-space:pre-line' }, (who ? who + ': ' : '') + '"' + words + '"'));
+    if (!V.deadPlayed) { sc.className = 'room'; show(sc, [], null); const host = document.getElementById('scene') ?? sc;
+      const v = h('video', { src: 'assets/video/DEAD.mp4', autoplay: true, muted: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2' });
+      v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; V.deadPlayed = true; render(); };
+      host.append(v); v.play().catch(() => {}); return; }
+    // 0de8-0e1f: on the video's last picture, the box (20,3)-(81,64) (DS:2254) with the speaker's portrait: the head sheet's sprites n - 3 and n - 2
+    // (a 59x59 face) at (21,4); the words beside it (where the game prints them, 88af, is not read yet: placed to the right of the box)
+    const ev = V.gameOver ?? 2, head = [242, 255, 12, 5, 10, 255, 9, 11][ev], sheet = { 5: 'STIL', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 12: 'HARK' }[head], words = COMMAND1[0xba + ev - 1] ?? '';
+    sc.className = 'room';
+    if (V.deadFrame) { const bg = h('canvas', { class: 'pic', width: V.deadFrame.width, height: V.deadFrame.height, style: 'height:131.58%' }); bg.getContext('2d').drawImage(V.deadFrame, 0, 0); sc.append(bg); }
+    const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3' }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.fillStyle = BLUEEDGE; c.fillRect(20, 3, 62, 62);
+    if (sheet) { const n = HEADS[sheet]?.nspr ?? 0; for (const k of [n - 3, n - 2]) { const im = await headPic(sheet, k); if (im?.naturalWidth) c.drawImage(im, 21, 4); } }
+    const lines = wrapText(words.replace(/\s*\n\s*/g, ' '), 215); c.fillStyle = BLUEEDGE; c.fillRect(86, 3, 230, 8 + lines.length * 10); c.fillStyle = BLUEBOX; c.fillRect(87, 4, 228, 6 + lines.length * 10);
+    lines.forEach((ln, i) => tallText(c, ln, 92, 6 + i * 10, 'rgb(8,8,40)')); sc.append(cv);
     const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
       : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }]];
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;

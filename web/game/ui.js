@@ -1340,7 +1340,7 @@ async function commPaint(cv, o) {
   if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);   // 26ac: one picture of the carrier from the table DS:15B2 (sprite, x, y)
   const p3 = crt && P3_OK, d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
 }
-const commState = () => ({ glow: 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet });
+const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet });
 async function commCanvas() { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, commState()); return cv; }
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
@@ -1367,6 +1367,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   Object.assign(c, { stage: 'call', m, sender, line, text }); st[0xe9] = sender; persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
+  c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
   if (V.comm !== c) return; await commVoiceDone(5000);
   await dissolve(async () => { c.portrait = sender; await render(); }); playSfx(10);   // 28b5: sprite 0x1E + sender, SN 0A
   if (V.comm !== c) return; c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
@@ -1376,7 +1377,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   const c = V.comm; if (!c) return; for (let i = 0; i < 40 && !document.querySelector('#scene canvas.comm'); i++) await commWait(50);
   for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
-  if (V.comm !== c) return;
+  if (V.comm !== c) return; c.glow = commFade(12);
   await dissolve(async () => { c.planet = true; await render(); }); playSfx(10); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
   await commWait(24 * 60);   // 25fd-2617: transition 6 and 24 steps of 12 ticks (MODEL: nothing is drawn in them)
   playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done

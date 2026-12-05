@@ -2770,9 +2770,11 @@ async function renderMap(sc, flight = false) {
     if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
+  const densOver = V.script && V.overlay && !flight ? x.getImageData(75, 15, 175, 125) : null;   // 5ac8 -> 5406: in a script the density window is drawn after the troop's box, over it
   if (mp.mode === 'troop' && t) {
     if (mp.infoText == null) troopInfo(t, mp);
-    { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
+    { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }
+    if (densOver) x.putImageData(densOver, 75, 15);   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
     // out of reach (780a: the distance above [1176]) the menu is only NEXT TROOP / NO MORE ORDERS (DS:2122 -> 86fa, 8770)
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS

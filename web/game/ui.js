@@ -2784,7 +2784,8 @@ function clickSietch(s, flight) {
 // said and the next ask starts again from the top. Contacting a troop starts from the top; ASK FOR MORE INFORMATION (7bed) goes on.
 function troopInfo(t, mp) {
   const st = g.st, o = t.o, d = g.w(o + 4); g.troopSummary(o); if (d >= 0x100) g.talkPlace(d); if (!inReach(t.at)) st[0x4c] = 0xff;   // 7c0e-7c17
-  const r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
+  let r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
+  if (!r && mp.infoPos) r = lineFrom(st, g.dlg, 15, 2, 0);   // 7c2d: none left: the walk starts again from the top in the same click
   if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }
   mp.infoPos = r.next; mp.infoText = fmtText(r.line.text, st, t.at ? t.at.name.split('-') : ['', ''], { fields: true, days: g.jobDays }); persist();
   startVoice({ id: 15, troopO: o }, r.line);   // the leader says it (CD voices: person 15's file of the phrase)

@@ -516,7 +516,33 @@ function greetOnArrival() {
     const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(g.st, g.dlg, r, e => ev.push(e), a => g.lineAction(a, w.id)); V.conv.last = r; startVoice(w, r);
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx())}`; persist(); render(); return; }
 }
-function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; if (!endingCheck(s, V.rec)) render(); }
+function enter(s) { roomMove(s, 'up', firstRec(s)); }
+// seg000:3f27 -> 3f72 (a move to another room of the place, the way in and the way out included): the place marked visited, [0C] = the room aimed at,
+// [23] = 1 (Paul is leaving) and the answer [47A5] = FF (a1c4); everyone at Paul's spot may react (36d3 -> 3520 for each, the first with a line
+// speaks it: 96f1 -> script 8n + 4, mask 0x20); a reply with action 2 or 7 keeps Paul there (a1e2: Leto's "Where are you going so fast? I have to
+// talk to you!"). Otherwise he moves ([23] = 5, 4057: [4], his companions with him) and the people there may react in turn ("Look! Paul is back!").
+function reactAtSpot(code, s, recIdx) {
+  const st = g.st; st[0x23] = code; let spoke = null;
+  const here_ = (V.kind === 'cave' ? peopleHere(s, areaOf(s)?.rooms[recIdx - 1], recIdx) : companions().map(id => ({ id, name: PEOPLE[id] }))).filter(w => w.id < 16);
+  for (const n of companions()) if (!here_.some(w => w.id === n)) here_.push({ id: n, name: PEOPLE[n] });
+  for (const w of here_) { prep(st, w.id); const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, w.id, 4)?.line; if (!r) continue;
+    const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
+    V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w; break; }
+  st[0x23] = 0; return spoke;
+}
+function roomMove(s, d, nb) {
+  const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
+  V.conv = null; V.msg = '';
+  if (st[6] === 0x80) { g.paulWalk(bp, nb); g.askStart(); }   // 3f84-3fb3: visited, [0C], [23] = 1, [47A5] = FF
+  else { st[0xc] = nb; g.askStart(); }
+  reactAtSpot(1, s, from);
+  if (!g.answeredYes) { persist(); return render(); }   // 3fbd: stopped
+  if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
+  if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; }   // a remark on the way out stays on screen; the talk does not follow
+  if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; if (endingCheck(s, nb)) return; }
+  if (!V.conv) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room
+  persist(); render();
+}
 // seg000:4072 -> 16fc: Paul's position becoming 0x3002 (room 2 of the Harkonnen capital, area 0x30) with the Dune Map closed ends the game: [2A] = 0xC8
 // written directly (no chapter handler) and the event script 128F (the throne room, then the final picture and the credits, ops 14 / 16)
 function endingCheck(s, rec) {
@@ -1203,7 +1229,7 @@ async function render() {
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; if (!endingCheck(s, nb)) render(); }]); }
+    if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => roomMove(s, d, nb)]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)
       const counts = {}; for (let r = 2; r <= 12; r++) { const rr = areaOf(s).rooms[r - 1]; if (!rr) continue; const ws = peopleHere(s, rr, r).filter(w => w.id < 16), comp = ws.filter(w => companions().includes(w.id)).length; counts[r] = { people: r === V.rec ? ws.length - comp : ws.length - ws.filter(w => companions().includes(w.id)).length, companions: r === V.rec ? comp : 0 }; }

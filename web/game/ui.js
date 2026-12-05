@@ -1773,7 +1773,7 @@ async function render() {
     if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
     if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: 0 /* sequence 0: the odd ones add frame 16, the lined cheeks; NOT PORTED: what [478C] = 1 (096a) selects, and the eye highlights (PAUL sprites 27-28) */ }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
-    const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; await render(); }, false);   // 0eb9: transition 4 back to the room
+    const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; lastPanel = null; await render(); }, false);   // 0eb9: transition 4 back to the room
     let menu = [[COMMAND1[0xb9], () => { V.mirror = false; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }], [COMMAND1[0x9c], away]];
     if (V.globeMenu) menu = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });
     return show(sc, menu, null);
@@ -1845,7 +1845,7 @@ async function render() {
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
-    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in
+    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over

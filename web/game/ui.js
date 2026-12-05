@@ -1642,7 +1642,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null)) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text

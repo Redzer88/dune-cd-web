@@ -342,6 +342,21 @@ export class Game {
     st[best + 0x1a] = st[best + 0x1a] + st[o + 0x1a] & 255; const e = st[o + 0x19]; st[o + 0x19] &= st[best + 0x19]; st[best + 0x19] |= e;
     this.setw(best + 0x12, this.w(best + 0x12) | 0x200); this.say(`troop ${st[o]} joins troop ${st[best]}`); this.disband(o); return true;
   }
+  /** seg000:7847: which lines of the troop contact menu (DS:210C-211F) are available for troop o - true = greyed. It starts with CHANGE TROOP OCCUPATION, MODIFY EQUIPMENT and MOVE TROOP greyed;
+   * a held troop (+12 0x400, the story's 1e43) stays so. Any job but 1 (the prospectors) can change occupation; a new troop (job 2) is offered SELECT TROOP OCCUPATION (id 0x56) only.
+   * From phase 5 it can move; below phase 4, or when it cannot work (+10 0x200), or at a fort not taken (+0A bit 8 clear, area >= 0x28), there is no equipment;
+   * otherwise equipment is open when the troop carries any kit or the place has any free kit (7f27). */
+  troopMenu(o) {
+    const st = this.st, r = { occ: true, equip: true, move: true, occId: null };
+    if (this.w(o + 0x12) & 0x400) return r;
+    const job = st[o + 3] & 15; if (job !== 1) r.occ = false;
+    if (job === 2) { r.occ = false; r.occId = 0x56; return r; }
+    if (st[0x2a] >= 5) r.move = false;
+    if (st[0x2a] < 4 || (this.w(o + 0x10) & 0x200)) return r;
+    const d = this.w(o + 4); if (!(st[d + 10] & 8) && st[d + 8] >= 0x28) return r;
+    if (this.freeKit(d).some(n => n) || st[o + 0x19]) r.equip = false;
+    return r;
+  }
   /** seg000:7f5f / 7f75: each piece of equipment the troop carries (+19 bits 0x80 harvester .. 0x02 bulbs) is counted at sietch d (+14 harvesters .. +1A bulbs): +1 arriving, -1 leaving (not below 0). */
   equipment(o, d, k) {
     if (d < 0x100 || d >= 0x100 + 28 * 70) return; const st = this.st, e = st[o + 0x19];

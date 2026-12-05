@@ -61,7 +61,6 @@ Still open in this class:
 
 ## Candidates I read but have not verified against ours
 
-- **7847**: which items in the troop contact menu are greyed (MODIFY EQUIPMENT, MOVE TROOP) by the troop's job, phase and kit.
 - **2318**: the smuggler's visit day (`[1E]`), his price roll (`[11F1]`).
 - **5584-563E, 5746-57B2, 6314-63C7, 6639**: map drawing of troop figures, the hover label, nearest-place direction arrows. We draw our own map; the ring and marker routines are not ported.
 - **7DD9, 7F2A, 7F90**: equipment source search is ported (`searchKit`); the check that it matches 7F90's distance rule (`dx` < 0x32, halved beyond area 0x21) is not done.
@@ -76,6 +75,6 @@ the mouse and keyboard layer (DAxx-DExx), memory managers and the XMS/EMS code (
 
 1. Battle where Paul is (6144, 7317): the largest piece of play still missing.
 2. Find the arrival path for `[11CE]` and the remaining 331E call sites (settles a class of dialogue gaps).
-3. Equipment leftovers (7F75) and the 7847 menu conditions.
-4. Transitions 2 and 4 (DNVGA), then 6 and 8.
-5. The two event-script pictures and MODIFY EQUIPMENT's own screen.
+3. Transitions 2 and 4 (DNVGA), then 6 and 8.
+4. The two event-script pictures and MODIFY EQUIPMENT's own screen.
+5. The battle's soldiers and explosion timing (needs a capture).

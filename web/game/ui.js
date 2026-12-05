@@ -2997,7 +2997,8 @@ async function renderMap(sc, flight = false) {
     hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 5 && cx < 232 && cy >= 5 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
-    else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
+    else { const tm = g.troopMenu(t.o);   // 7847: the lines greyed by the troop's job, the phase, its kit and its place
+      cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[(tm.occId ?? 0x4f) - 1], () => { mp.mode = 'occ'; render(); }, tm.occ], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }, tm.equip], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }, tm.move], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]) }
   } else if (mp.mode === 'occ' && t) {
     // CHANGE TROOP OCCUPATION (seg000:69b3) picks its menu by the troop's work: a new troop (job 2) the three specialities (DS:215A); a spy only
     // ATTACK (219A); otherwise by the job's group (693b): spice (216E), army (2182), ecology (21A6), each GO & SEARCH FOR EQUIPMENT first (greyed

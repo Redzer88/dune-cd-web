@@ -175,6 +175,28 @@ const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null
 
 // ---------- persistence ----------
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
+// Your saves: each Save also keeps a copy in the browser's list (the last 10, newest first), labelled by day, hour and place; Load offers them above the
+// game's own files
+const slots = () => { try { return JSON.parse(localStorage.getItem('dune.saves') || '[]'); } catch { return []; } };
+function saveSlot() { try { const data = localStorage.getItem('dune.game'); if (!data) return null; const s = here(), label = `Day ${g.day} · hour ${g.hour} · ${s?.name ?? '?'}${V.kind === 'cave' ? ' (inside)' : ''}`;
+  const list = [{ id: Date.now(), label, data }, ...slots()].slice(0, 10); localStorage.setItem('dune.saves', JSON.stringify(list)); return label; } catch { return null; } }
+function loadSlot(id) { const q = slots().find(x => x.id === id); if (!q) return; try { stopFlight(); localStorage.setItem('dune.game', q.data); } catch { return; } location.reload(); }
+// The game's save files (create_save_cl b389 / b30f): Log 1 and Log 2 (DUNE37S1 / S2) written by SAVE GAME, DUNE37S3 'LAST ENTERING INTO A PLACE' and
+// DUNE37S4 'LAST ENTERING NEW SIETCH' written by the game itself (3f7e / 3fa4). Ours keep them in the browser; a slot never written falls back to the
+// game's own file of that number. A Log's label gets its day and time (b2c4: day ((t + 3) >> 4) + 1, the time from COMMAND1 0x117's list)
+const gameSlotKey = k => 'dune.slot' + k;
+function writeGameSlot(k) { try { persist(); const d = localStorage.getItem('dune.game'); if (d) localStorage.setItem(gameSlotKey(k), d); return !!d; } catch { return false; } }
+async function slotTime(k) {
+  try { const d = localStorage.getItem(gameSlotKey(k)); if (d) { const q = JSON.parse(d); return parseInt(q.st.slice(6, 8) + q.st.slice(4, 6), 16); } } catch {}
+  const name = `DUNE37S${k}.SAV`; if (!M.saves.includes(name)) return null;
+  try { const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); return sv.state[2] | sv.state[3] << 8; } catch { return null; } }
+function slotLabel(k, t) { const base = COMMAND1[0x10d + k] ??`Log ${k}`; if (t == null || k > 2) return base; const times = (COMMAND1[0x116] ?? '').match(/.{1,10}/g) ?? [];
+  return base.replace(/DAY\s+\d+/, 'DAY ' + String(((t + 3) >> 4) + 1).padStart(2, ' ')).replace(/\d+\.\d+ [ap]\.m\./, (times[t & 15] ?? '').trim()); }
+function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { stopFlight(); localStorage.setItem('dune.game', d); location.reload(); return; } const name = `DUNE37S${k}.SAV`; if (M.saves.includes(name)) start(name); }
+async function slotMenu(kind, done) {   // DS:207C (save: Log 1, Log 2) / DS:208C (load: the four), then Cancel (COMMAND1 0xA3); a slot without a save greyed
+  const ks = kind === 'save' ? [1, 2] : [1, 2, 3, 4], ts = await Promise.all(ks.map(slotTime));
+  return [...ks.map((k, i) => [slotLabel(k, ts[i]), () => { if (kind === 'save') { V.msg = (writeGameSlot(k) ? COMMAND1[0x112] : COMMAND1[0x113]).trim(); done(); } else loadGameSlot(k); }, kind === 'load' && ts[i] == null]),
+    [COMMAND1[0xa2].trim(), done]]; }
 function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
 // and keeping the flight music on)
@@ -837,6 +859,9 @@ function reactAtSpot(code, s, recIdx) {
 function roomMove(s, d, nb) {
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
   V.conv = null; V.msg = '';
+  if (st[6] === 0x80 && nb > 0 && nb < 0x80) {   // 3f72-3fa4: the game saves before the move - from outside into the place: DUNE37S3; a place not visited yet: DUNE37S4
+    if (from === 1) writeGameSlot(3);
+    if (!(st[g.w(0x114e) + 10] & 0x10)) writeGameSlot(4); }
   if (st[6] === 0x80) { g.paulWalk(bp, nb); g.askStart(); }   // 3f84-3fb3: visited, [0C], [23] = 1, [47A5] = FF
   else { st[0xc] = nb; g.askStart(); }
   reactAtSpot(1, s, from);
@@ -1885,8 +1910,8 @@ async function render() {
         if (i === ls.length - 1 || ws.length < 2) return tallText(c, ln, 88, y, 'rgb(16,16,48)');
         const gap = (200 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 88; for (const w of ws) { tallText(c, w, Math.round(x), y, 'rgb(16,16,48)'); x += tallWidth(w) + gap; } }); }
     sc.append(cv);
-    const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
-      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => render()]];   // " WHAT ? " (9ed5) says it again
+    const menu = V.overLoad ? await slotMenu('load', () => { V.overLoad = false; render(); }) : V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
+      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { V.overLoad = true; render(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => render()]];   // " WHAT ? " (9ed5) says it again
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
   }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }
@@ -1992,11 +2017,12 @@ async function renderGlobe(sc) {
   if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1.45 ** 2) { gl.results = false; render(); } });
   const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
-  const cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { const s = document.querySelector('.hud select'); s?.focus(); V.msg = 'Pick a saved game from the Load list.'; }],
-    [COMMAND1[178], () => { persist(); V.msg = 'Saved in this browser.'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
+  let cmds = [[COMMAND1[182], back], [COMMAND1[176], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }],
+    [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
   const seeMap = () => { const k = (79 * 320 + 160) * 2; if (globePick[k] === -999) return; const row = globePick[k], xu = globePick[k + 1] / 256, B = BOUNDS(); clearInterval(globeTimer);
     V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, sx: 20 + (xu - B.x0) * MAPX - 160, sy: 16 + (row - B.y0) * MAPY - 76 }; persist(); render(); };
   if (gl.results) return show(sc, [[COMMAND1[181], seeMap]], h('div', {}, h('h4', {}, 'Results'), h('div', {}, 'Blue: land the Harkonnens hold; red: yours. Click outside the planet to go back to the globe.')));
+  if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });   // b28c / b29e: SAVE GAME / LOAD GAME's lists
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
 }
 // ---------- the results screen (SEE RESULTS on the Globe screen: seg000:be1d results_draw_text_and_icones, bed7 the figures, be57 the bars) ----------
@@ -2233,8 +2259,10 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { muted = !muted; try { localStorage.setItem('dune.mute', muted ? '1' : '0'); } catch {} if (musicAudio) musicAudio.volume = musicVol(); if (muted) stopVoice(); render(); }, title: 'Mute all sound (the page\'s own switch; the Mixer Panel keeps its settings)' }, muted ? 'Sound: off' : 'Sound: on'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; newGame(); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => openingIntro(), title: 'The game\'s opening (a click or key ends it)' }, 'Intro'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
-    h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
+    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; newGame(); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => openingIntro(), title: 'The game\'s opening (a click or key ends it)' }, 'Intro'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); const n = saveSlot(); V.msg = n ? `Saved: ${n}` : 'Saved in this browser.'; render(); } }, 'Save'),
+    h('select', { onchange: e => { const v = e.target.value; if (v.startsWith('web:')) loadSlot(+v.slice(4)); else if (v) start(v); } }, h('option', { value: '' }, 'Load…'),
+      slots().length ? h('optgroup', { label: 'Your saves' }, slots().map(q => h('option', { value: 'web:' + q.id }, q.label))) : null,
+      h('optgroup', { label: 'Game files' }, M.saves.map(n => h('option', { value: n }, n)))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
   if (orig) sc.classList.add('origscene');   // the panel starts right under the picture, as in the game

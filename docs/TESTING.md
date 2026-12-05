@@ -35,8 +35,8 @@ Items built from the code (or measured once) that still want a capture of the re
   with bit 0x80 steps out into the desert that way (sietches: right, back, left; the palace: back only), in the open each arrow is a step and
   stepping back onto the place's spot arrives there. The view now follows the position (380c): straight back the place gets smaller
   (sietch DS1-DS4, palace DP0 DP2 DP3, villages DV1-DV4, forts DF2-DF4, the capital DH1-DH3), elsewhere desert pictures by position.
-  To confirm on a capture: the arrows lit at a sietch and at the palace (the palace's record has no left / right exit, so the game does
-  nothing there), and the pictures step by step.
+  Confirmed by the user in DOSBox: no left / right at the palace door (left / right after one step back), the palace seen from a
+  distance for three steps back, a sietch for three (the fourth picture, DS4, has it behind a dune).
 
 ## Worm rides
 - The worm drawn over DFL2 (VER.BIN frames, one per picture): position and motion against a recording of a real ride.

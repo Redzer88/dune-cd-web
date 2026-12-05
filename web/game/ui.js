@@ -10,10 +10,11 @@ import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapB
 const ASSET_V = Date.now().toString(36);
 let bookOverlay = null;
 /** The game's clips are 320x200 (960x600 here); the book keeps its panel, so a clip fills the scene like the pages do: the picture's 152 rows, the 200-row frame's lower part hidden behind the panel. */
-function playFull(src, sc, { sound = true, onEnd } = {}) {
+function playFull(src, sc, { sound = true, onEnd, rate = 1, keep = false } = {}) {
   bookOverlay?.remove();
   const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
-  const end = () => { v.pause(); v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
+  if (rate !== 1) v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; });
+  const end = () => { v.pause(); if (!keep) v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(v); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
 }
 let mixBg = null, testAudio = null;   // the Mixer's voice test is Gurney's line 'The Harkonnen forces seem to be much stronger than ours'
 /** The picture under the Mixer Panel is the scene it was opened from: copies of its pictures (canvases copied pixel by pixel). */
@@ -691,11 +692,12 @@ function gameOver(ev, faded = false) {
   const toScreen = () => { V.flyBox?.remove(); V.flyBox = null; V.deadPlayed = true; V.kind = 'gameover'; persist(); render(); };
   if (!host) return toScreen();
   const v = h('video', { src: 'assets/video/DEAD.mp4', autoplay: true, muted: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:9' });
+  v.addEventListener('loadedmetadata', () => { v.playbackRate = 0.25; });   // the real game shows DEAD.HNM at 3 frames a second (the user's recording: a new picture every 333 ms); our file is at 12 (the speed's source in the code is not found yet)
   v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; toScreen(); };
   host.append(v); v.play().catch(() => toScreen()); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
 function restartAfterDeath() { const sc = document.getElementById('scene'); const go = () => { musicOverride = null; V.gameOver = null; start('DUNE37S0.SAV'); };
-  if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go }); else go(); }
+  if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go, rate: 0.25 }); else go(); }   // at DEAD's speed (25 frames, like DEAD)
 // SKIP TO DESTINATION (seg000:4ffb): the footage stops, the steps run at once (at most 200, each with its hour count, 4b3b) until the destination's cell,
 // then you are there (5039 -> 4fc3 -> 4002): the ornithopter joins its stock, no approach video and no landing ([4732] bit 0 clear)
 function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return;
@@ -709,7 +711,7 @@ function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval
 // seg000:503c, on arriving: unless the place is under attack (+0A bit 2) or a fort the Atreides took (5d36), Harkonnen troops there (5098) and
 // no Fremen attacking them means Paul is shot (event 4)
 // 402e -> 503c runs as Paul enters the place, after the landing: its picture is shown first, then the game ends (the user's recording)
-function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false; setTimeout(() => gameOver(4), 600); }
+function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false; gameOver(4); }
 function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
 function endPlayer(s, approached = false) { if (shotOnArrival(s)) V.pendingShot = true; const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }
@@ -797,7 +799,10 @@ async function renderFlying(sc) {
 function land(s, hrs) {
   const gen = V.gen;
   const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
-  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { if (V.gen !== gen) return; gotoSietch(s.k, hrs); render().then(shotAfterLanding); } }); return; }
+  // the place is drawn first and the video plays over it (2e02 -> 488a runs inside the place's drawing: the user's recording shows the fort's menu
+  // during FORT.HNM); shot on arrival, the flash comes straight over the video's last picture (the recording), no other view between
+  if (kind === 6 || kind === 7 || kind === 9) { gotoSietch(s.k, hrs); render().then(() => { if (V.gen !== gen) return; const shot = V.pendingShot; V.pendingShot = false;
+    playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, keep: shot, onEnd: () => { if (V.gen !== gen) return; if (shot) gameOver(4); } }); }); return; }
   gotoSietch(s.k, hrs); V.landing = true; V.takeoff = 0x1f;
   render().then(() => takeOff(g.sietch(s.k), () => { V.landing = false; render().then(shotAfterLanding); }, true));
 }
@@ -947,7 +952,16 @@ async function render() {
       const st = g.st, keep = st[0x23]; st[0x23] = 4; const line = lineFor(st, 16, 4); st[0x23] = keep;
       const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; };
       if (!V.zoneSaid) { V.zoneSaid = true; say(); }
-      const hc = await headCanvas({ id: comp, name: PEOPLE[comp] }); hc.style.zIndex = '3'; sc.append(hc, h('div', { class: 'cap', style: 'z-index:4' }, V.msg));
+      const hc = await headCanvas({ id: comp, name: PEOPLE[comp] }); hc.style.zIndex = '3'; sc.append(hc);
+      // the words go where the Mixer's text setting puts them ([28E7] = mix.sub, 88da / 8d62): 2 none (voice only, as in the user's recording); 0 a band
+      // across the top, DS:223C (0,0) 320x71 less 16 left and right and 1 at the top, rows 10 apart, justified ([4799] = 1); 1 a speech bubble (DS:2224..2234,
+      // the first that fits, drawn here as the band: the bubble's shape, draw_speech_bubble 8f28, is not ported yet)
+      const sub = V.mix?.sub ?? 0;
+      if (sub !== 2 && line) { const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4;pointer-events:none' }), tx = tc.getContext('2d');
+        const ls = wrapText(fmtText(line.text, st), 288); ls.forEach((ln, i) => { const y = 1 + 10 * i, ws = ln.split(' ');
+          if (i === ls.length - 1 || ws.length < 2) return tallText(tx, ln, 16, y, 'rgb(255,255,255)');
+          const gap = (288 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 16; for (const w of ws) { tallText(tx, w, Math.round(x), y, 'rgb(255,255,255)'); x += tallWidth(w) + gap; } });
+        sc.append(tc); }
       show(sc, [[COMMAND1[87], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flight'; V.mp = null; render(); }], [COMMAND1[173], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flying'; render(); }], [COMMAND1[148], () => { say(); render(); }]], null);
       return;
     }
@@ -965,14 +979,16 @@ async function render() {
     sc.className = 'room';
     if (V.deadFrame) { const bg = h('canvas', { class: 'pic', width: V.deadFrame.width, height: V.deadFrame.height, style: 'height:131.58%' }); bg.getContext('2d').drawImage(V.deadFrame, 0, 0); sc.append(bg); }
     const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3' }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
-    // measured on the user's recording of the real game (2026-12-05): a light outline round the box, the words straight on the picture from (87,13),
-    // rows 10 apart, each full row spread to x 287 (justified), the text's own line breaks kept
+    // the words (88af -> 8ccd -> 8b11): with no speaker ([47C4] = FFFF, 8cfb) the box is DS:224C (16,0) 288x66 less margins 72 left, 16 right, 8 top
+    // and bottom: x 88-288 from y 8, rows 10 apart, centred in its 50 rows ([4799] = 9: 8b66); full rows spread to the width; the light outline and
+    // justification as the user's recording shows them
     c.fillStyle = 'rgb(200,212,240)'; c.fillRect(20, 3, 62, 62); c.fillStyle = 'rgb(20,16,48)'; c.fillRect(21, 4, 60, 60);
     if (sheet) { const n = HEADS[sheet]?.nspr ?? 0; for (const k of [n - 3, n - 2]) { const im = await headPic(sheet, k); if (im?.naturalWidth) c.drawImage(im, 21, 4); } }
-    let row = 0; for (const para of words.split('\n')) { const ls = wrapText(para.trim(), 200);
-      ls.forEach((ln, i) => { const y = 13 + 10 * row++, ws = ln.split(' ');
-        if (i === ls.length - 1 || ws.length < 2) return tallText(c, ln, 87, y, 'rgb(16,16,48)');
-        const gap = (200 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 87; for (const w of ws) { tallText(c, w, Math.round(x), y, 'rgb(16,16,48)'); x += tallWidth(w) + gap; } }); }
+    const paras = words.split('\n').map(p => wrapText(p.trim(), 200)), total = paras.reduce((a, l) => a + l.length, 0), y0 = 8 + ((50 - total * 10) >> 1);
+    let row = 0; for (const ls of paras) {
+      ls.forEach((ln, i) => { const y = y0 + 10 * row++, ws = ln.split(' ');
+        if (i === ls.length - 1 || ws.length < 2) return tallText(c, ln, 88, y, 'rgb(16,16,48)');
+        const gap = (200 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 88; for (const w of ws) { tallText(c, w, Math.round(x), y, 'rgb(16,16,48)'); x += tallWidth(w) + gap; } }); }
     sc.append(cv);
     const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
       : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => render()]];   // " WHAT ? " (9ed5) says it again

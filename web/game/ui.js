@@ -10,7 +10,11 @@ import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapB
 const ASSET_V = Date.now().toString(36);
 let bookOverlay = null;
 /** The game's clips are 320x200 (960x600 here); the book keeps its panel, so a clip fills the scene like the pages do: the picture's 152 rows, the 200-row frame's lower part hidden behind the panel. */
-function playFull(src, sc, { sound = true, onEnd, rate = 1, keep = false } = {}) {
+// Each video's speed is in the HNM table (DS:33A3, the entry's second byte, [DBFF]: 5 ms ticks between pictures, hnm_wait_for_frame cad4); our files
+// are all at 12 pictures a second, so a silent clip plays at its own rate / 12 (clips with voice, flag 0x80, are paced by their sound instead).
+const HNM_TICKS = { DFL2: 18, MNT1: 16, MNT2: 16, MNT3: 16, MNT4: 16, SIET: 16, PALACE: 16, FORT: 16, DEAD3: 10, DEAD: 66, DEAD2: 10, VER: 25, TITLE: 10, PLANT: 25, CREDITS: 7, VIRGIN: 16, CRYO: 17, CRYO2: 4, PRESENT: 22 };
+const hnmRate = src => { const n = /([A-Z0-9]+)\.mp4/.exec(src)?.[1]; return HNM_TICKS[n] ? 200 / HNM_TICKS[n] / 12 : 1; };
+function playFull(src, sc, { sound = true, onEnd, rate = hnmRate(src), keep = false } = {}) {
   bookOverlay?.remove();
   const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
   if (rate !== 1) v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; });
@@ -692,12 +696,12 @@ function gameOver(ev, faded = false) {
   const toScreen = () => { V.flyBox?.remove(); V.flyBox = null; V.deadPlayed = true; V.kind = 'gameover'; persist(); render(); };
   if (!host) return toScreen();
   const v = h('video', { src: 'assets/video/DEAD.mp4', autoplay: true, muted: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:9' });
-  v.addEventListener('loadedmetadata', () => { v.playbackRate = 0.25; });   // the real game shows DEAD.HNM at 3 frames a second (the user's recording: a new picture every 333 ms); our file is at 12 (the speed's source in the code is not found yet)
+  v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate('DEAD.mp4'); });   // 66 ticks a picture (HNM table), 3 a second: as the user's recording shows
   v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; toScreen(); };
   host.append(v); v.play().catch(() => toScreen()); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
 function restartAfterDeath() { const sc = document.getElementById('scene'); const go = () => { musicOverride = null; V.gameOver = null; start('DUNE37S0.SAV'); };
-  if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go, rate: 0.25 }); else go(); }   // at DEAD's speed (25 frames, like DEAD)
+  if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go }); else go(); }   // at its own speed: 10 ticks a picture, 20 a second
 // SKIP TO DESTINATION (seg000:4ffb): the footage stops, the steps run at once (at most 200, each with its hour count, 4b3b) until the destination's cell,
 // then you are there (5039 -> 4fc3 -> 4002): the ornithopter joins its stock, no approach video and no landing ([4732] bit 0 clear)
 function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return;
@@ -719,7 +723,7 @@ function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
 // The footage, drawn as the game draws it: the clips hold palette indices and take their colours from the sky palette of the hour (seg000:380c sets
 // [22E3] = 1, so set_sky_palette 388d loads SKYDN entry TABLE[hour] + 4 * day; SKY.palettes are those); when the hour's palette changes the game fades
-// to the new one in 0x40 steps of 0x10 ticks (38e1 -> 3916, 80 ms a step). 12 frames a second. The clip drawn is V.fly.clip ([DC00]); at its end the
+// to the new one in 0x40 steps of 0x10 ticks (38e1 -> 3916, 80 ms a step). 12.5 pictures a second (16 ticks, the HNM table). The clip drawn is V.fly.clip ([DC00]); at its end the
 // next is V.fly.next ([DC02], cb7c), which then becomes the clip as hnm_read_header copies DC00 to DC02 (c93c).
 const FLIGHTCLIP = {};
 const flightClip = name => FLIGHTCLIP[name] ??= (async () => {
@@ -751,7 +755,7 @@ function flyPlayer() {
     // while arriving, cut to the approach at MNT1's frame 0x3C / 0x16 (48b4-48c6): that frame's picture is the approach video's first
     if (f.arriving && !f.approach && name === 'MNT1' && k === f.arriving.frame) { f.approach = f.arriving.name; cv.show(f.approach); return; }
     const lut = flyPalette(P), px = clip.px, o = k * 320 * 152; for (let i = 0; i < 320 * 152; i++) out[i] = lut[px[o + i]];
-    x.putImageData(img, 0, 0); k++; }, 1000 / 12);
+    x.putImageData(img, 0, 0); k++; }, 80);   // 16 ticks a picture (the HNM table: MNT1-4, SIET, PALACE)
   return V.flyBox = cv;
 }
 const preloadClip = name => flightClip(name);

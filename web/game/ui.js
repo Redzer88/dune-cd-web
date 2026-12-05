@@ -1727,7 +1727,7 @@ function origPanel(cmds0) {
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
   { const key = V.kind + '|' + rows.join('|'), copy = c => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
-    let old = lastPanel && lastPanel.key !== key ? copy(lastPanel.cv) : null; lastPanel = { key, cv };
+    let old = lastPanel && (lastPanel.key !== key || V.forceFlip) ? copy(lastPanel.cv) : null; lastPanel = { key, cv }; V.forceFlip = false;
     if (V.kind === 'map' && V.mp?.mode === 'idle' && !V.mp?.troop) mapMainSnap = copy(cv);
     if (V.flipFromMain) { V.flipFromMain = false; if (mapMainSnap) old = copy(mapMainSnap); }   // every place picked: the main menu back at once (7b36: [DCE6] = 0x80, no flip), then the flip to the place's menu
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }
@@ -2087,13 +2087,13 @@ async function renderMap(sc, flight = false) {
     for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
       const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
-    if (mp.mode === 'contact' || mp.mode === 'idle') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => clickTroop(t)); } }
+    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => clickTroop(t)); } }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
     const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await addFig(troopFrames(q, dir), px, py, q);
-    if (mp.mode === 'contact' || mp.mode === 'idle') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
+    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
   const animFigs = !flight;
   if (V.overlay && !flight && mp.mode !== 'move') [...hot.children].forEach(e => { e.style.pointerEvents = 'none'; });   // with the density window up nothing on the Dune Map underneath can be picked (as in the real game)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
@@ -2173,7 +2173,7 @@ async function renderMap(sc, flight = false) {
     if (mp.infoText == null) troopInfo(t, mp);
     { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
     // out of reach (780a: the distance above [1176]) the menu is only NEXT TROOP / NO MORE ORDERS (DS:2122 -> 86fa, 8770)
-    const endContact = () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; render(); };
+    const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
@@ -2312,9 +2312,13 @@ function troopInfo(t, mp) {
   if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }
   mp.infoPos = r.next; mp.infoText = fmtText(r.line.text, st, t.at ? t.at.name.split('-') : ['', ''], { fields: true, days: g.jobDays }); persist();
 }
+// seg000:5cb4 -> 872c: a click on a troop's figure on the map, also while another troop's box is up (not while one of its submenus is: [46F5],
+// 7cbb): the same troop says its next line (7c02); another one ends the contact (8685 -> 7b58) and opens its own, the panel flipping to it
 function clickTroop(t) {
   const mp = V.mp ??= { mode: 'idle' };
   if (V.order) return;
+  if (mp.mode === 'troop' && mp.troop === t.i) { troopInfo(t, mp); return render(); }
+  if (mp.mode === 'troop') { V.forceFlip = true; if (mp.troop != null) g.endTalk(mp.troop); }   // 8685 -> 7b58 -> 7b6a: the old contact ends
   V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.infoPos = 0; mp.infoText = null; g.st[0x4c] = 0; mp.intro = false; render();   // a new contact: the last one ended (7b65: [4C] = 0)
 }
 function doneOrder() {

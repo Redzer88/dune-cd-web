@@ -1319,14 +1319,59 @@ const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g
 /** A message by its code (26da): 292f sets [24] to the message number and 9702 speaks the first line of script 8 x sender + 4 that holds. */
 const SENDER = { 9: 'BARON HARKONNEN', 10: 'FEYD-RAUTHA' };
 const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 255, 4); g.st[0x24] = 0; return r ? fmtText(r.text, g.st, placeNames()) : ''; };   // 29b8: [24] back to 0 when the message is put away
-function readMail() {
-  const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
-  g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
-  g.st[0xdb] = 0; g.st[0xe9] = (m.ax ?? 0x0b) & 0x3f;   // 283a: [DB] = 0 (the new ones); 2970: [E9] = the sender on the screen (9 the Baron, 0x0A Feyd, 0x0B the Emperor) - Thufir's remarks read both
-  V.pendingReact = 6;   // 29b8-29c7: the message put away (the next click), [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
-  if (m.ax) { V.msg = `${SENDER[m.ax & 255] ?? 'MESSAGE'}: "${mailText(m)}"`; persist(); render(); return; }
-  if (m.n >= 163) g.st[0xbf] &= ~1;
-  V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
+// ---- the communications room (seg000:274e-2990, 29b8): COMM.HSQ (resource 0x15) over the room's picture ----
+// panels: sprite 0x12 at (156,100) and the two side screens 0x13-0x16 at (84,92) and mirrored (221,92) (lists DS:14C8 / 14CE); the glow strip 0x0B + level at (100,86)
+// (276d); the static (27c9): four strips 0x17 + a random 0-15 (never twice in a row) at x 163, rows 0x67, 0x6A, 0x6D, 0x70; the caller's picture 0x1E + sender at the
+// table DS:225D (Baron (139,18), Feyd (156,16), Emperor (157,12)). An incoming call (2806) runs 20 steps of static 9 ticks (45 ms) apart with the glow at 2, the glow's
+// fade-in (27a1) 13 steps, its fade-out (2784) 5. MODEL: transition 8 (the caller's picture) is our dissolve.
+const commImg = n => loadImg(`assets/img/COMM_${String(n).padStart(3, '0')}.png`);
+const COMM_PORTRAIT = { 9: [139, 18], 10: [156, 16], 11: [157, 12] };
+const commWait = ms => new Promise(r => setTimeout(r, ms));
+async function commPaint(cv, o) {
+  const src = cv._src ??= Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), x = src.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 320, 152);
+  const put = async (n, px, py, mirror = false) => { const im = await commImg(n); if (!im) return; if (mirror) { x.save(); x.translate(px + im.width, py); x.scale(-1, 1); x.drawImage(im, 0, 0); x.restore(); } else x.drawImage(im, px, py); };
+  await put(0x12, 156, 100);
+  if (o.flick) { let last = -1; for (let by = 0x67; by <= 0x70; by += 3) { let r; do r = Math.random() * 16 | 0; while (r === last); last = r; await put(0x17 + r, 163, by); } }
+  const k = 0x13 + ((o.tick ?? 0) & 3); await put(k, 84, 92); await put(k, 221, 92, true);
+  await put(0x0b + ((o.glow ?? 1) & 7), 100, 86);
+  if (o.portrait != null) { const [px, py] = COMM_PORTRAIT[o.portrait] ?? [157, 12]; await put(0x1e + o.portrait, px, py); }
+  const p3 = crt && P3_OK, d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+}
+const commState = () => ({ glow: 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null });
+async function commCanvas() { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, commState()); return cv; }
+const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
+const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
+const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 250 && (!a || a.paused || a.ended) || Date.now() - t0 > ms) { clearInterval(t); r(); } }, 40); });   // aba9: until the voice is done, at most 1000 ticks
+const senderOf = m => (m.ax ?? 0x0b) & 0x3f;
+const commRows = () => {
+  const c = V.comm; if (!c) return [];
+  if (c.stage === 'list') { const list = (c.which === 'new' ? g.mail.inbox : g.mail.seen).slice().reverse(); return [...list.map(m => [COMMAND1[0x77 + senderOf(m)], () => commPick(m)]), [COMMAND1[0xa2], () => commEnd(false)]]; }   // 2864-289e: a row per message (the sender's name, 0x78 + sender), then Cancel
+  if (c.stage === 'show') return [[COMMAND1[0xd8], () => commEnd(true)], [COMMAND1[0x94], () => { if (c.line) startVoice({ id: c.sender, name: PEOPLE[c.sender] }, c.line); }]];   // 1FF2: Viewed, WHAT ?
+  return [];
+};
+function commView(which) {   // 283a (new) / 283e (already seen)
+  const list = which === 'new' ? g.mail.inbox : g.mail.seen; if (!list.length) return;
+  V.comm = { stage: 'call', which, portrait: null }; g.st[0xdb] = which === 'new' ? 0 : 0xff; V.msg = '';
+  render().then(async () => {
+    const c = V.comm; playNoticeVoice(which === 'new' ? 'PZ02AI' : 'PZ02BI');   // 2848: the voice 0x2A / 0x2B (system speaker 'Z')
+    for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806 -> 281c
+    if (V.comm !== c) return; await commVoiceDone(5000); await commLive(commState()); c.stage = 'list'; render(); });
+}
+async function commPick(m) {   // 290b: the message picked; 2956-296f: its caller announced, the glow fades in, the picture comes with SN 0A, the caller speaks (96f1)
+  const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
+  if (isNew) { const i = g.mail.inbox.indexOf(m); if (i >= 0) g.mail.inbox.splice(i, 1); g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); if (m.n >= 163) st[0xbf] &= ~1; }   // 2a7f; 292f
+  const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
+  Object.assign(c, { stage: 'call', m, sender, line, text }); st[0xe9] = sender; persist(); await render();
+  playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
+  for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
+  if (V.comm !== c) return; await commVoiceDone(5000);
+  await dissolve(async () => { c.portrait = sender; await render(); }); playSfx(10);   // 28b5: sprite 0x1E + sender, SN 0A
+  if (V.comm !== c) return; c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
+}
+async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
+  const c = V.comm; if (!c) return; stopVoice();
+  if (c.portrait != null || c.stage === 'show') { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
+  V.comm = null; if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   persist(); render();
 }
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
@@ -1872,13 +1917,14 @@ async function render() {
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
     cmds = [['See Dune map', openMap]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
+    if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
+    if (V.comm && palace && V.rec === 8) { sc.append(await commCanvas()); if (V.comm.stage === 'show') closeUpWords(sc, V.comm.text); return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
-    if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { const last = g.mail.seen.at(-1); if (last) { g.st[0xdb] = 0xff; g.st[0xe9] = (last.ax ?? 0x0b) & 0x3f; V.pendingReact = 6; }   // 283e: [DB] = FF (the old ones), 2970 [E9] the sender; NOT PORTED: the game lists the old messages to pick one (2864-289e), ours shows the last three
-      V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
+    if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
@@ -2331,7 +2377,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside' && !V.notice) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
-    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && !V.comm && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)

@@ -28,7 +28,7 @@ and memory drivers, DOS file loading, the PIT timer); low numbers there are expe
 ## Gaps marked `NOT PORTED` in the code (25)
 
 Game logic that affects play:
-- **Battle where Paul is** (6144, 7317, `[2B]` and the battle screen): core.js:539, 1052. Battles elsewhere on the map are done; this is the one that takes over the screen.
+- **Battle where Paul is**: the night attack screen, its menu (SEE DUNE MAP, MASSIVE ATTACK, FIGHT FOR A WHOLE DAY, CALL A WORM) and the 16-round fight (7317, 0FC5) are in. Still NOT PORTED: the exact particle engine and flash (0B45, 0D0D, C58A-C6AD; ours is a model), the soldier figures (sprites 4-27), 6144 (`[FD]` from 60F8), and what clears `[2B]` besides a won battle.
 - **Equipment a defeated troop leaves** (7F75): core.js:140, 555.
 - **The troop Paul travels with** (`[1954]`): core.js:225.
 - **Fort lists and counters**: 85CC (a full list), 011CB (when none is left), 9551 (+16): core.js:193, 631.

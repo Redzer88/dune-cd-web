@@ -1499,6 +1499,46 @@ async function playScript(n, breaks = []) {
     for (const it of sc) { if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
   } catch {}
 }
+// the night attack scene (seg000:0acd-0b21, 0b45; sheet ATTACK = resource 0x2B): the sky tile (sprite 2, 40 x 81, across rows 0-80), the ground tile (3, 40 x 53, rows 81-133),
+// the silhouette frame (0x31 = 49 of 47-52, 320 x 58, at y 76) and the foreground strip (1, 320 x 18, at y 134); SN 03 loops under it. The frame task 0b45 sets off
+// explosions (sprites 28-45, frame after frame; they start at 28 + a random 0-7) at random places and flashes the picture for 11 or 17 steps.
+// MODEL: where, how often and how bright (the particle engine c58a-c6ad and the flash 0d0d are not decoded); the soldiers (sprites 4-27) are not drawn. NOT PORTED.
+let battleFury = 0, battleSrc = null;
+async function battleSound(on) { if (!on) { try { battleSrc?.stop(); } catch {} battleSrc = null; return; } if (battleSrc) return; battleSrc = 'starting';
+  try { audioUnlock(); const buf = await sfxBuffer('SFX3_0'); if (battleSrc !== 'starting' || !buf || !actx) { if (battleSrc === 'starting') battleSrc = null; return; }
+    const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; src.loop = true; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); src.start(); battleSrc = src; } catch { battleSrc = null; } }
+async function battleCanvas() {
+  const A = n => loadImg(`assets/img/ATTACK_${String(n).padStart(3, '0')}.png`), [t2, t3, fr, st1] = await Promise.all([A(2), A(3), A(49), A(1)]), boom = await Promise.all([...Array(18)].map((_, i) => A(28 + i)));
+  const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic battle', width: 320, height: 152, style: 'z-index:2' }), d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const src = Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), x = src.getContext('2d'); x.imageSmoothingEnabled = false;
+  const base = Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), bx = base.getContext('2d'); bx.imageSmoothingEnabled = false; bx.fillStyle = '#000'; bx.fillRect(0, 0, 320, 152);
+  if (t2) for (let xx = 0; xx < 320; xx += t2.width) bx.drawImage(t2, xx, 0);   // 0ae6: blit_repeated_x, sprite 2 over (0,0)-(320,81)
+  if (t3) for (let xx = 0; xx < 320; xx += t3.width) bx.drawImage(t3, xx, 0x51);   // 0aef: sprite 3 over (0,81)-(320,134)
+  if (fr) bx.drawImage(fr, 0, 0x4c); if (st1) bx.drawImage(st1, 0, 0x86);   // 11DD: sprite 0x31 at (0,76), sprite 1 at (0,134)
+  const booms = []; let flash = 0;
+  const frame = () => {
+    x.clearRect(0, 0, 320, 152); x.drawImage(base, 0, 0);
+    if (Math.random() < (battleFury ? 0.7 : 0.18)) booms.push({ x: Math.random() * 300 | 0, y: 36 + (Math.random() * 70 | 0), k: 28 + (Math.random() * 8 | 0) });
+    for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i], im = boom[b.k - 28]; if (im) x.drawImage(im, b.x, b.y); if (++b.k > 45) booms.splice(i, 1); }
+    if (flash <= 0 && Math.random() < (battleFury ? 0.12 : 0.03)) flash = Math.random() < 0.5 ? 11 : 17;
+    if (flash > 0) { x.fillStyle = `rgba(255,255,255,${Math.min(0.5, flash / 17 * 0.55)})`; x.fillRect(0, 0, 320, 152); flash--; }
+    d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+  };
+  frame(); battleSound(true);
+  const t = setInterval(() => { if (!cv.isConnected) { clearInterval(t); if (!document.querySelector('#scene canvas.battle')) battleSound(false); return; } frame(); }, 80);
+  return cv;
+}
+const battleCmds = () => [['See Dune map', openMap], ['Massive attack', massiveUi], ['Fight for a whole day', fightDayUi], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]];   // 2efb: DS:220C, 2218, 2214 (CALL A WORM greyed before phase 0x4F)
+async function massiveUi() {   // 7317 then 7373-7391: 20 steps of about 0x28 ticks
+  const r = g.massiveAttack(); persist(); battleFury = 1; V.blocked = true;
+  try { for (let i = 0; i < 20; i++) await new Promise(res => setTimeout(res, 200)); } finally { battleFury = 0; V.blocked = false; }
+  V.msg = ''; render();
+}
+async function fightDayUi() {   // 0fc5: up to 16 hours, each with its updates, while the battle goes on ([2B])
+  battleFury = 1; V.blocked = true;
+  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); persist(); await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
+  render();
+}
 let moisSrc = null;   // the harvester's engine (SN5), looped while it is in the desert view
 async function moisSound(on) { if (!on) { try { moisSrc?.stop(); } catch {} moisSrc = null; return; } if (moisSrc) return; moisSrc = 'starting';
   try { audioUnlock(); const buf = await sfxBuffer('SFX5_0'); if (moisSrc !== 'starting' || !buf || !actx) { if (moisSrc === 'starting') moisSrc = null; return; }
@@ -1920,6 +1960,7 @@ async function render() {
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
       else cmds.splice(2, 0, ['Smuggler', () => talk(SMUG)]);
     }
+    if (!desert && g.st[0x2b] && g.w(0x114e) === s.o && !V.conv && !V.notice) { sc.replaceChildren(await battleCanvas(), h('div', { class: 'tag' }, `${s.name} · under attack`)); cmds = battleCmds(); }   // 2dd3: [2B] != 0 - the night attack instead of the view
     if (partner && partner.id !== 13) cmds = convCmds(partner);   // talking to a companion outside
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
@@ -2380,6 +2421,8 @@ function origPanel(cmds0) {
       if (it.raw === COMMAND1[0x98]) return { ...it, key: 0.5 };
       if (it.raw === 'View new messages') return { ...it, label: COMMAND1[0xd6], key: 0.5 };   // DS:21E8: the game's own strings (COMMAND1 0xD6 / 0xD7)
       if (it.raw === 'Messages already seen') return { ...it, label: COMMAND1[0xd7], key: 0.5 };
+      if (it.raw === 'Massive attack') return { ...it, label: COMMAND1[0x99], key: 0.6 };   // DS:2218: MASSIVE ATTACK, FIGHT FOR A WHOLE DAY
+      if (it.raw === 'Fight for a whole day') return { ...it, label: COMMAND1[0x9a], key: 0.7 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
       // 2fc6: WAIT FOR EVENING while the hour ([2] & 15) is below 0x0B, else WAIT FOR MORNING. 0f48 / 0f67: evening runs to hour 0x0C, morning to hour 0 of

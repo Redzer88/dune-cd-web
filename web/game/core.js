@@ -536,8 +536,8 @@ export class Game {
     this.setw(o + 0xc, Math.floor(base / cx)); this.addSkill(o, 1, 1);
   }
   /** seg000:739e: one hour of attacking at d (each attacking troop in turn): a random byte below the balance [9C] means this troop strikes (73ef), otherwise the Harkonnens strike it (751d).
-   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. NOT PORTED: 7317 (the battle shown where Paul is), the map ring (644e / 6447). */
-  attackHour(o, d) {
+   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. 7317 is massiveAttack below (the battle where Paul is). NOT PORTED: the map ring (644e / 6447). */
+  attackHour(o, d, mode) {   // mode: true = this troop strikes (7419 -> 73ef), false = it is struck (7516 -> 751d), undefined = by the random byte against [9C] (739e)
     const st = this.st; st[0x11bc] |= 1;
     if (d === 0x11c) {
       st[0xc2]++; for (const q of this.rallied(d)) st[q + 3] = 4;
@@ -546,8 +546,8 @@ export class Game {
       this.notice(0x0f0a, 0x11c); this.say('the Harkonnen palace has fallen'); return;   // 73d1: message 0x0A
     }
     const { h } = this.forces(d); if (!h) return this.attackWon(d);
-    const [al] = this.rand();
-    if (al < st[0x9c]) {                                  // 73ef: this troop strikes; its force is shared out over the Harkonnen troops there
+    const strikes = mode ?? this.rand()[0] < st[0x9c];
+    if (strikes) {                                        // 73ef: this troop strikes; its force is shared out over the Harkonnen troops there
       const [nh] = this.fighters(d); let a = this.strength(o); if (nh) a = Math.floor(a / nh); a &= 255;
       const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
       for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
@@ -576,6 +576,7 @@ export class Game {
    * The victors (75af) go to military training with +3 army skill and +4 motivation; the fallen Harkonnens leave (762a, one stays 1 time in 4). When at most one fort is left: [00C2] = 1 (1cda, 765e). */
   attackWon(d, at7429 = true) {
     const st = this.st, fort = st[d + 8] >= 0x28;
+    if (d === this.w(0x114e)) st[0x2b] = 0;   // MODEL: the battle where Paul is ([2B]) ends with the place won (only 503c / 471f / 2000 are found writing it)
     if (at7429 && d !== this.w(0x114e)) this.notice(0x0f07, d);   // 742f: message 7 when Paul is elsewhere
     this.say(`${this.sietchByPtr(d)?.name}: the Harkonnens are beaten`);
     if (!fort) st[d + 10] &= 0xfd;
@@ -603,6 +604,23 @@ export class Game {
     const st = this.st; let n = 0, cx = 0;
     for (let k = 0; k < 70; k++) { const d = 0x100 + 28 * k; if (st[d] === 0xff) break; if (st[d + 8] < 0x28 || (st[d + 10] & 8)) continue; n++; cx += st[d + 0x12] >> 3; }
     this.setw(0xa8, cx + this.randRange(cx >> 4) & 0xffff); return n;
+  }
+  /** seg000:7317 (MASSIVE ATTACK, DS:2218): at Paul's place [114E]: [98] / [9A] = the Harkonnen / Atreides strength ([94] / [96], 33be); a random byte against [9C]
+   * picks the side that strikes for the whole fight (bp = 7419: ours, 7516: theirs); up to 16 rounds, each recomputing the strengths (33be) and giving every
+   * attacking troop (job 6) its turn, until one side has none; then [98] / [9A] = what each side lost (Gurney's and Chani's lines read them).
+   * Returns the numbers for the page's animation. NOT PORTED: the 20 pictures and sounds that follow (7373-7391) beyond the page's own. */
+  massiveAttack() {
+    const st = this.st, d = this.w(0x114e); if (!d) return null;
+    this.forces(d); const h0 = this.w(0x94), a0 = this.w(0x96); this.setw(0x98, h0); this.setw(0x9a, a0);
+    const strike = this.rand()[0] < st[0x9c]; let rounds = 0;
+    for (let r = 0; r < 16; r++) {
+      this.forces(d); rounds++;
+      for (const o of this.listed(d).slice()) if (st[o + 3] === 6) this.attackHour(o, d, strike);
+      this.forces(d); if (!this.w(0x94) || !this.w(0x96) || !(st[0x2b])) break;
+    }
+    this.forces(d); if (!this.w(0x94) && st[0x2b]) this.attackWon(d);   // 7429 (MODEL: also when no attacking troop was there to notice it)
+    this.setw(0x98, h0 - this.w(0x94) & 0xffff); this.setw(0x9a, a0 - this.w(0x96) & 0xffff);
+    return { rounds, harkonnenLost: this.w(0x98), atreidesLost: this.w(0x9a), over: !st[0x2b] };
   }
   /** seg000:74b6: the attack on d fails (no Fremen attacker left): a sietch falls to the Harkonnens and becomes a fort ([27] - 1); the Fremen there are out of the fight, Harkonnen troops stand down.
    * NOT PORTED: 5d44; at the place Paul is ([114E]) it only sets [46D9] = 6 (the battle screen). */
@@ -1049,7 +1067,7 @@ export class Game {
    * The target (2017): the known Fremen sietch furthest north (+4 below 100) not under attack and with no held troops, with Fremen troops other than prospectors,
    * and a Harkonnen fort within 30 (a hidden one first, 5274) other than record 011C that has Harkonnen troops and no Fremen attackers.
    * Up to two Harkonnen troops from that fort go there at once (84a6 + 8357, +3 = 0x8D), the place is under attack (+0A 2), its free troops turn to attacking (83fd), the people there get code 1.
-   * NOT PORTED: the battle screen when Paul is there (6144: [4]/[0B]/[2B]), 5d50 (map marker). */
+   * The battle screen where Paul is: the page (night attack, MASSIVE ATTACK / FIGHT FOR A WHOLE DAY). NOT PORTED: 6144 ([FD] from 60F8), 5d50 (map marker). */
   raidHour() {
     const st = this.st;
     if (st[0x2a] < 0x3c) { const ax = this.time - this.w(0x1154); if (ax < 0x70) return; }

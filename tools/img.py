@@ -84,7 +84,7 @@ def unrle(d, q, end):
     return bytes(out)
 
 
-def parse_sheet(d, start):
+def parse_sheet(d, start, extra_bad=0):
     """Return list of (w, h, palofs, pixels8) or None if not a valid sheet.
 
     Pixels are either 8bpp (w*h bytes) or 4bpp (rows padded to an even number
@@ -105,7 +105,7 @@ def parse_sheet(d, start):
             bad += 1
         sprites.append(sp)
     # Tolerate a stray non-sprite trailer entry, but reject non-sheets.
-    if len(sprites) - bad < 1 or bad > max(1, len(sprites) // 20):
+    if len(sprites) - bad < 1 or bad > max(1, len(sprites) // 20) + extra_bad:   # (ATTACK ends with three 90-byte entries that are not sprites)
         return None
     return sprites
 
@@ -181,7 +181,7 @@ def main(in_dir, out_dir, phase="9"):
             continue
         d = open(os.path.join(in_dir, fn), "rb").read()
         pal, start = parse_palette(d)
-        sheet = parse_sheet(d, start)
+        sheet = parse_sheet(d, start, 3 if fn == 'ATTACK.unp' else 0)
         if not sheet:
             skipped += 1
             continue

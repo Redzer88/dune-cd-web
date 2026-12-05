@@ -1037,7 +1037,7 @@ function convCmds(w) {
     if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
     // 5a03 GIVE ORDERS TO TROOP: the talk ends (8c8a), the troop is the one picked ([1954]), the Dune Map comes in (5a1a: transition 0x34) and its
     // orders open there as for a troop clicked on the map (8685)
-    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); dissolve(() => { go('map'); clickTroop(g.troop(i)); }); }], wh, stop];
+    if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); dissolve(async () => { V.holdRender = true; try { go('map'); clickTroop(g.troop(i)); } finally { V.holdRender = false; } lastPanel = null; await render(); }); }], wh, stop];   // (0x34 covers the panel too: no flip of its own; the map drawn whole before it comes in)
     const comp = g.st[0xfd8 + 16 * 12 + 15] & 0x40;   // the captain himself (90f7): the ordinary second line
     return [talkL, [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)], wh, stop];
   }
@@ -1623,7 +1623,7 @@ setInterval(() => {
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
 async function render() {
-  if (!g) return; orniCheck(); V.drawnAt = Date.now(); V.figPos = [];
+  if (!g || V.holdRender) return; orniCheck(); V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
@@ -2660,7 +2660,8 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => { if (V.fly) { V.kind = 'flying'; render(); } else go('outside'); }]);   // Cancel during a flight goes back to it
-    else cmds.push([COMMAND1[98], () => { V.mp = null; go('outside'); }], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
+    // EXIT MAPS: back to Paul's own place - the room he was in (the game redraws his position [4]), not always the outside
+    else cmds.push([COMMAND1[98], () => { V.mp = null; const f = V.mapFrom; V.mapFrom = null; if (f) { V.desert = !!f.desert; V.view = f.view ?? 0; if (f.kind === 'cave') V.rec = f.room ?? V.rec; } go(f?.kind === 'cave' ? 'cave' : 'outside'); }], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
         // once the reach is 2 or more CONTACT FREMEN TROOPS, greyed while no troop is rallied ([3CBE] = 0)
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],

@@ -2770,7 +2770,7 @@ async function renderMap(sc, flight = false) {
     if (withEq) { tallText(x, COMMAND1[109], 70, 40, 'rgb(8,8,40)'); x.fillStyle = 'rgb(8,8,40)'; for (let q = 70; q < 116; q += 3) x.fillRect(q, 50, 2, 1); boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE); if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 3 + 0x80 + 0x0c, 2 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the box's corner + (0x8C, 0x32) */ await eqIcons(carried(t.o), 134, 50, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } };
   const cmds = []; let info;
   const inRange = q => inReach(q.at);
-  const densBox = V.overlay && !flight && mp.mode !== 'move' ? BOXES.find(b => b[0] === 75 && b[1] === 15) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
+  const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 && b[1] === 15) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
   if (mp.mode === 'troop' && t) {
     if (mp.infoText == null) troopInfo(t, mp);
     { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
@@ -2806,6 +2806,9 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'move' && t) {
     await troopTop(wrapText(V.order?.max === 3 ? COMMAND1[84] : COMMAND1[83], 150), false);
+    // the prospectors' three (80ac: DS:2136): ADD A DESTINATION (80c7: nothing), GIVE NEW DESTINATIONS (80d9: the picks cleared), Done (8214: the route
+    // is what was picked), Cancel
+    if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, true], [COMMAND1[0x5b], () => { V.order.picked = []; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);
     cmds.push([COMMAND1[162], () => { V.order = null; mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'equip' && t) {
     // MODIFY EQUIPMENT (seg000:7cbb): the troop's kit (+19 -> [4705..]) over the free kit of its place (7f27 -> [46FE..], COMMAND1 110 "Sietch:

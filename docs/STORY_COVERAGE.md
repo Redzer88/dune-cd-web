@@ -24,15 +24,20 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 
 | site | phase | when | ours |
 |---|---|---|---|
-| 1071 -> 1076 | 0x15 | written directly (not through a handler); also starts the Emperor's demands | partly: shipments start at 0x15 is a MODEL |
-| 11cb -> 11d0 | 0x60 | written directly | missing |
-| 16fc | 0xC8 | written directly (the ending) | missing |
+| 1071 (from the idle loop 2b2a) | 0x15 | phase 0x14, Paul in the open ([8] = FF) on the main view, alone ([10] = 0), not flying, no cutscene, 1000 ticks after the view was drawn; also starts the Emperor's demands (2090) and the notices | built, emulator-checked (`Game.chapter15`); the tick of [CE7A] taken as 5 ms (5 s) |
+| 11cb (from 1f0d) | 0x60 | the Chani release (1eda) finds no held troops left | built, emulator-checked (`Game.chaniFree`) |
+| 16fc (from 4078) | 0xC8 | Paul's map position becomes 0x3002 at the end of a journey (4057) with [46EB] >= 0: the ending, script cs:128F | missing (with the ending) |
 | 1ec3 -> 1ed3 | 0x64 | a troop Chani released ends its talk in phases 0x60-0x63 | built (core.endTalk) |
-| 2388 | 0x3C | (caller not read yet) | partly (the smuggler path) |
-| 4273 -> 427e | 0x10 | entering the place record 0x603 | missing |
-| 47a0 -> 47aa | 0x50 | a flight's arrival, outside the map, `[46EB]` >= 0 (4795) | missing |
+| 2388 (line action 8, the smuggler) | 0x3C | through set_game_phase | built |
+| 4273 (in 425b) | 0x10 | the place whose first word is 0x603 becomes known | built, emulator-checked (`Game.reveal`, also on landing) |
+| 47a0 (from 4754 / 4795) | 0x50 | the end of a journey (4703: by ornithopter 4569 or sandworm 5116) with [46EB] >= 0 and mode != 4 | missing: needs the sandworm journeys ([46EB]) |
 | 66e8 | 0x4C | rallied troops reach `[1178]` | built (core.rally) |
 | 6c46 -> 6c6b | 0x30 | Gurney at a sietch where troops train, phases 0x2D-0x2F | built (core.gurneyTrainers) |
+
+Paul's place is now kept as the game keeps it: taking off (3fd2: [114E] = 0, [8] = [9] = FF) and landing (401f-407b: [114E] / [1150],
+the place known, [8] / [9], forts visited, the people moving (2170: Duncan to room 4, people at the palace to their rooms by DS:144D or a
+random room 21fa, people in the open to the nearest known place 221d / 5344), Paul's companions with him, [4] / [6] / [0B] / [0D]),
+emulator-checked from 401f on all saves.
 
 ## 3. Chapter handlers (cs:11E9, 22 non-empty) - ported
 
@@ -70,5 +75,5 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 
 ## Order of work
 1. ~~The chapter handlers~~ done.
-2. The missing direct triggers in story order: 0x10 (4273), 0x15 (1071), 0x50 (47a0), 0x60 (11cb), 0xC8 (16fc), and 2388.
+2. ~~Direct triggers~~ done except 0x50 (sandworm journeys) and 0xC8 (the ending).
 3. ~~Event scripts and line action 3~~ done. The missing line actions: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

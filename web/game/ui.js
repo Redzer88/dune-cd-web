@@ -692,7 +692,7 @@ function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round
 // a flight leg (4944): toward a place (re-aimed every step), or with a heading of its own over the desert ([11CB] = FF, [11C8] = 1: 4950-4963); either way
 // [11C5] is the place it lands at when its map cell is reached: the destination, or for a desert flight the place it left ([1150])
 async function beginLeg(F) {
-  await groundCanvas(); const old = V.fly; clearInterval(old?.timer);
+  await groundCanvas(); const old = V.fly; clearInterval(old?.timer); if (!old) g.paulLeaves();   // 3fd2: Paul leaves the place ([114E] = 0, [8] = FF)
   V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
@@ -769,7 +769,8 @@ function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval
 // 402e -> 503c runs as Paul enters the place, after the landing: its picture is shown first, then the game ends (the user's recording)
 function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false; gameOver(4); }
 function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
-function endPlayer(s, approached = false) { if (shotOnArrival(s)) V.pendingShot = true; const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
+function endPlayer(s, approached = false) { g.paulArrives(s.o); if (shotOnArrival(s)) V.pendingShot = true;   // 401f: Paul's place, the people move, his companions with him
+  const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
@@ -865,8 +866,16 @@ function land(s, hrs) {
 function gotoSietch(k, hours) { V.orniFlight = false; V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
 // ---------- rendering ----------
+// seg000:2b2a (the idle loop): in phase 0x14, Paul out in the open ([8] = FF) on the main view, nobody with him ([10] = 0), not flying ([11C9] = 0)
+// and no cutscene: once 1000 ticks of [CE7A] have passed since the view was drawn ([DC5A], 2e58) chapter 0x15 begins (1071: his vision of the Emperor's demand).
+// The tick is taken as the 5 ms timer tick: 5 s.
+setInterval(() => {
+  if (!g || g.st[0x2a] !== 0x14 || g.st[8] !== 0xff || g.w(0x10) || V.fly || V.orniFlight || V.script || g.extra.script || V.kind !== 'outside' || V.conv) return;
+  if (Date.now() - (V.drawnAt ?? Date.now()) < 5000) return;
+  const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
+}, 250);
 async function render() {
-  if (!g) return; orniCheck();
+  if (!g) return; orniCheck(); V.drawnAt = Date.now();
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;

@@ -630,8 +630,11 @@ export class Game {
     for (const o of this.stationed(d)) this.setw(o + 0x12, (this.w(o + 0x12) & 0xfbff) | 0x800);
     st[0xf8] = st[0xf8] - 1 & 255; this.notice(0x709, d); this.say(`Chani: the troops at ${this.sietchByPtr(d)?.name} go back to work`);
     let next = 0; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; if (held(e)) { next = e; break; } }
-    this.setw(0x11db, next);
+    this.setw(0x11db, next); if (!next) this.chaniFree();   // 1f0d: none held any more -> 11cb
   }
+  /** seg000:11cb (also the chapter handler for 0x60): [FF] = 0, [2A] = 0x60 written directly (no set_game_phase), and Chani's record DS:1048 is put at the place
+   * DS:011C (40ae, state 2). */
+  chaniFree() { const st = this.st; st[0xff] = 0; st[0x2a] = 0x60; this.setw(0x1048, st[0x11c + 8] << 8 | 2); this.setw(0x104a, 0x280); }
   /** seg000:e3cc rand: seed = seed * 0xCBD1 + 1; returns [al, ah] = [bits 8-15 of the new seed, bits 16-23 of the product]. The seed [D826] is not in the save, so it lives in extra. */
   /** seg000:e3b7 rand_masked: a second generator (seed [D824] x 0xE56D + 1), its two bytes masked with bx. */
   randMasked(bx) { const p = (this.extra.mseed ?? 0x1d2b) * 0xe56d, lo = (p + 1) & 0xffff; this.extra.mseed = lo; return ((lo >> 8) | (Math.floor(p / 65536) & 255) << 8) & bx; }
@@ -728,6 +731,12 @@ export class Game {
   // ---- the story's chapters (set_game_phase seg000:121f and its handlers, the word table at cs:11E7 indexed by [2A] / 2) ----
   /** seg000:121f set_game_phase: only forward; [2A] = ph, [FF] = 0, then the chapter's handler (up to phase 0x6C).
    * NOT PORTED: b17a (96b5: the line of speaker 0x10 that 9f9e picks with mask 0x80 is marked said; the dialogue table is outside DS). */
+  /** seg000:1071: chapter 0x15 written directly (from the idle loop 2b2a, see ui.js): [FB]... the records, the Emperor's demands begin (2090: [118D] = the day,
+   * then the first demand 20d2), notices on ([0A] bit 1) and notice 1. NOT PORTED: b17a. */
+  chapter15(news = m => this.say(m)) {
+    const st = this.st; st[0xff] = 0; st[0x2a] = 0x15; news('Story: chapter 5.1'); st[0xfdb] = 1; this.setw(0x1018, 0x200b); this.setw(0x101a, 0x180); st[0xfe8] = 10; st[0xd5] = 0xff;
+    this.setw(0x118d, this.time >> 4); this.newDemand(); st[0x0a] |= 1; this.notice(1);
+  }
   setPhase(ph, news = m => this.say(m)) {
     const st = this.st; if (ph <= st[0x2a]) return;
     st[0x2a] = ph; st[0xff] = 0; news(`Story: chapter ${ph >> 2}.${ph & 3}`);
@@ -739,6 +748,52 @@ export class Game {
     st[di + 10] &= 0x7f; st[di + 11] = 0; if (st[di + 8] >= 0x20) return;
     st[0x27] = st[0x27] + 1 & 255; news('A new sietch is known: ' + (this.sietchByPtr(di)?.name ?? di.toString(16)));
     if (this.w(di) === 0x603) this.setPhase(0x10, news);
+  }
+  // ---- where Paul is: [114E] / [1150] the place record, [4] / [6] his position ([4] = 1, [5] its area, [6] = 0x80 | its number << 8), [8] / [9] the place's area and number (FF in the open) ----
+  /** seg000:3fd2 (taking off): [E7] = 0, [114E] = 0, [8] = [9] = FF. */
+  paulLeaves() { const st = this.st; st[0xe7] = 0; this.setw(0x114e, 0); st[8] = 0xff; st[9] = 0xff; }
+  /** seg000:401f-407b (landing at place si): [114E] = [1150] = si, [9A] = [98] = 0, the place becomes known (425b), [8] / [9] its area and number,
+   * a fort is marked visited (+0A 0x10), the people move (2170), Paul's companions come with him (40c3), then [4] / [6] and [0B] / [0D].
+   * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */
+  paulArrives(si, news = m => this.say(m)) {
+    const st = this.st; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);
+    const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;
+    st[8] = dh; st[9] = bh; if (dh >= 0x20) st[si + 10] |= 0x10;
+    this.peopleMove();
+    const px = this.w(4), pb = this.w(6);   // 36ee: the people at Paul's position; 40c9: those with him (+0F 0x40) go with him
+    for (let k = 0; k < 16; k++) { const p = 0xfd8 + 16 * k; if (this.w(p + 2) === pb && this.w(p) === px && (st[p + 15] & 0x40)) { this.setw(p, dx); this.setw(p + 2, bx); } }
+    this.setw(4, dx); st[0xd] = st[0xb]; st[0xb] = 1; this.setw(6, bx);
+  }
+  /** seg000:2170: when Paul lands, the first 9 people not with him move: Duncan at the palace goes to room 4; one in the open goes to the nearest known place
+   * (221d / 5344, +0F 4 when it is Paul's); one at the door of a sietch (room 1, area < 0x21, not Paul's, not +0A 2) goes in (room 2), and at the palace to their
+   * own room (DS:144D by picture, Liet's 6 is room 10 before 0x24); one inside the palace (from person 5 on) to a random room (21fa). */
+  peopleMove() {
+    const st = this.st, ROOMS = [0x0a, 0x09, 0x08, 0x04, 0x06, 0x05, 0x05, 0x09, 0x02, 0x00, 0xff, 0x01, 0x00, 0x00, 0x01, 0xff];   // DS:144D
+    for (let k = 0; k < 9; k++) {
+      const p = 0xfd8 + 16 * k; if (st[p + 15] & 0x40) continue;
+      let dl = st[p], dh = st[p + 1]; const bl = st[p + 2], bh = st[p + 3];
+      if (p === 0x1008 && this.w(p + 2) === 0x180) { dl = 4; st[p] = dl; st[p + 1] = dh; }
+      if (bl !== 0x80) { this.toNearest(p); continue; }
+      if (dl === 1) {
+        if (dh >= 0x21 || bh === st[9] || (st[0xe4 + 28 * bh + 10] & 2)) continue;
+        st[p]++; if (bh !== 1) continue;
+        const al = ROOMS[st[p + 14]] ?? 0; st[p] = al; st[p + 15] &= 0xfb; if (al === 6 && st[0x2a] < 0x24) st[p] = 0x0a;
+      } else if (p >= 0x1028 && bh === 1) st[p] = this.palaceRoom();
+    }
+  }
+  /** seg000:21fa: a room 2-12 at random (e3df), not 3 before phase 0x54, nor 6 or 11 before 0x24. */
+  palaceRoom() { for (;;) { const al = this.randRange(10) + 2; if (this.st[0x2a] >= 0x54) return al; if (al === 3) continue; if (this.st[0x2a] >= 0x24) return al; if (al !== 11 && al !== 6) return al; } }
+  /** seg000:221d: person p in the open goes to the nearest known place (5344: from its map position, the larger of the x distance's high byte and the y distance). */
+  toNearest(p) {
+    const st = this.st, dx = this.w(p), bx = this.w(p + 2); let bp = 0xffff, di = 0;
+    for (let si = 0x100; this.w(si) !== 0xff; si += 28) {
+      if (st[si + 10] & 0x80) continue;
+      const cx = Math.abs((this.w(si + 2) - dx) << 16 >> 16) & 0xffff, ax = Math.abs((this.w(si + 4) - bx) << 16 >> 16) & 0xffff;
+      let c = cx >> 8; if (c < (ax & 255)) c = ax; if (c < bp) { bp = c; di = si; }
+      if (si > 0x100 + 28 * 80) break;
+    }
+    if (!di) return;
+    this.setw(p, st[di + 8] << 8 | 1); this.setw(p + 2, ((di - 0x100) / 28 + 1) << 8 | 0x80); if (((di - 0x100) / 28 + 1) === st[9]) st[p + 15] |= 4;
   }
   /** seg000:1771: an event script (a cutscene: byte code at cs:ax, tools/eventscripts.py) starts: [477A] = ax, [4778] = 0 (no cast yet), [4774] + 1 and
    * [4776] = Paul's room [4] (and [46E0]) to come back to at its end (1736). The page plays it (ui.js runScript) and clears extra.script. */
@@ -771,7 +826,7 @@ export class Game {
       case 0x1211: st[0x1259] &= 0x7f; this.setw(0x1211, 0xffff); break;                                                    // 1188 (then 2ffb)
       case 0x1213: st[0x0a] |= 0x20; this.eventScript(0x12fb); reveal([0x7e4, 0x790, 0x7ac, 0x854, 0x81c]); break;        // 1196
       case 0x1215: b(0x1038, 5); st[0x11d0] = st[0x11d0] + 12 & 255; this.setw(0x1156, (this.time >> 4) + 3); st[0x1141] = st[0x1141] + 1 & 255; break;   // 11b3
-      case 0x1217: st[0xff] = 0; st[0x2a] = 0x60; this.setw(0x1048, st[0x11c + 8] << 8 | 2); this.setw(0x104a, 0x280); break;   // 11cb: 40ae for the place at DS:011C
+      case 0x1217: this.chaniFree(); break;                                                                                 // 11cb
       case 0x1219: this.feydTarget(); break;                                                                                 // 11e6 -> 1f13
     }
   }
@@ -889,9 +944,6 @@ export class Game {
   }
   /** The first notice waiting: { code, who, place }. */
   get nextNotice() { const st = this.st; if (!st[0x1190]) return null; const ax = this.w(0x1191); return { code: ax & 255, who: ax >> 8, place: this.w(0x1193) }; }
-  startShipments() {                                         // story phase 0x15 (seg000:1086): the first demand comes at once
-    if (this.st[0xbf] & 0x80) return; this.setw(0x118d, this.day - 1 & 0xffff); this.newDemand();
-  }
   /** seg000:20d2: the next demand: ([C3] x 150 + 100) x (224 + rand_masked 0-63) / 256; after a short load ([BE] < 128) x (511 - 2 x [BE]) / 256; 0xFFFF on overflow.
    * ([BF] bit 0x20, the demand read, is cleared only when a load is sent: 25b6.) */
   newDemand() {
@@ -905,9 +957,9 @@ export class Game {
   mood() { const b = this.st[0xbe]; return (b < 1) + (b < 0x40) + (b < 0x80) + (b < 0x90) + (b < 0xff); }   // loc_024d2: 0 delighted .. 5 betrayed
   /** seg000:20a4 (the hour-3 handler): the Emperor's day. [CF] the days left to the next demand ([118D] the day it comes); with a demand open each late day brings a harsher message
    * (table 2165 by days late and mood) until none is left or 4 days pass: game over ([46D9] = 7); a doomed House ([11BB]) is over at once.
-   * MODEL: the first demand comes from phase 0x15 (in the game the phase change 1071 calls 2090). */
+   * The first demand comes with chapter 0x15 (1071 -> 2090). */
   shipmentDay() {
-    const st = this.st; if (!(st[0xbf] & 0x80)) { if (st[0x2a] >= 0x15) this.startShipments(); return; }
+    const st = this.st; if (!(st[0xbf] & 0x80)) return;
     const ax = (this.time >> 4) - this.w(0x118d) & 0xffff;
     if (st[0xc2]) { if (ax) st[0xcf] = -ax & 255; return; }
     if (st[0xbf] & 0x10) {

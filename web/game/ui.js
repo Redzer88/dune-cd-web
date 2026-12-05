@@ -1341,7 +1341,7 @@ async function commPaint(cv, o) {
   const p3 = crt && P3_OK, d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
 }
 const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet });
-async function commCanvas() { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, commState()); return cv; }
+async function commCanvas(o = {}) { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, { ...commState(), ...o }); return cv; }
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
 const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 250 && (!a || a.paused || a.ended) || Date.now() - t0 > ms) { clearInterval(t); r(); } }, 40); });   // aba9: until the voice is done, at most 1000 ticks
@@ -1938,6 +1938,8 @@ async function render() {
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
     if (V.comm && palace && V.rec === 8) { sc.append(await commCanvas()); if (V.comm.stage === 'show') closeUpWords(sc, V.comm.text); return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
+    // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
+    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) sc.append(await commCanvas({ flick: true }));
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in

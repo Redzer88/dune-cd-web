@@ -675,11 +675,13 @@ function zoneStep(f) {
 // on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
 // then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
 function gameOver(ev, faded = false) {
-  // 0d45: the picture fades to sky palette entry 0x28 (near white) first; the flight footage fades by its palette as the game's does, any other
-  // picture under a white veil (our rooms are not drawn from palettes: an approximation)
+  // 0d45: three flashes of sky palette entry 0x28 (near white), each falling back toward the normal colours, first; the flight footage flashes by its
+  // palette as the game's does, any other picture under a white veil (our rooms are not drawn from palettes: an approximation)
   if (!faded) { if (V.fading) return; V.fading = true; const done = () => { V.fading = false; gameOver(ev, true); }, white = SKY.palettes[32];
-    if (V.flyBox?.fadeTo && V.kind === 'flying') { clearInterval(V.fly?.timer); return V.flyBox.fadeTo(white, done); }
-    const sc = document.getElementById('scene'); if (sc) { const veil = h('div', { style: 'position:absolute;inset:0;z-index:8;background:rgb(231,237,237);opacity:0;transition:opacity 1s linear' }); sc.append(veil); requestAnimationFrame(() => { veil.style.opacity = '0.9'; }); return setTimeout(done, 1000); } }
+    if (V.flyBox?.flash && V.kind === 'flying') { clearInterval(V.fly?.timer); return V.flyBox.flash(white, done); }
+    const sc = document.getElementById('scene'); if (sc) { const veil = h('div', { style: 'position:absolute;inset:0;z-index:8;background:rgb(231,237,237);opacity:0' }); sc.append(veil);   // the same three flashes over a picture not drawn from a palette
+      let a = 0; const plan = []; for (let r = 0; r < 3; r++) { plan.push('flash'); for (let n = 0x20; n > 0x10; n--) plan.push(n); } for (let n = 0x10; n > 0; n--) plan.push(n);
+      const t = setInterval(() => { const n = plan.shift(); if (n == null) { clearInterval(t); veil.remove(); return done(); } a = n === 'flash' ? 1 : a - a / n; veil.style.opacity = String(a); }, 15); return; } }
   V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); clearInterval(V.flyBox?.timer); V.fly = null; V.airborne = false; V.orniTot = orniTotal(); V.orniFlight = false;   // the flight ends where it is (its picture stays under the video); an ornithopter shot down is gone
   g.setw(2, 0x16c5);   // 0dbc: the time becomes 0x16C5 (the panel shows day 365)
   // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
@@ -734,9 +736,12 @@ function flyPlayer() {
   const x = cv.getContext('2d'), img = x.createImageData(320, 152), out = new Uint32Array(img.data.buffer), P = {};
   let clip = null, name = '', k = 0, busy = false;
   cv.show = async nm => { busy = true; clip = await flightClip(nm); name = nm; k = 0; busy = false; };
-  // seg000:0d52-0d87: three times the target is set with [46D7] = 0x20 and stepped (3916) until it drops under 0x10, then on to 0: 64 steps of 3 ticks
-  cv.fadeTo = (want, done) => { flyPalette(P); const left = [...[0, 1, 2].flatMap(() => Array.from({ length: 16 }, (_, i) => 0x20 - i)), ...Array.from({ length: 16 }, (_, i) => 16 - i)];
-    P.fixed = true; const t = setInterval(() => { const n = left.shift(); if (n == null) { clearInterval(t); return done?.(); } for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] += (want[i] - P.cur[i]) / n; P.lut = null; }, 15); };
+  // seg000:0d45-0d87: the hour's palette is the target (0d48 -> 39b9); three times the flash palette (sky entry 0x28) is put on at once (0d58 -> 398c)
+  // and stepped back toward the target (3916, [46D7] = 0x20) until [46D7] drops under 0x10; then the last 16 steps bring it home: 3 ticks a step
+  cv.flash = (flashPal, done) => { flyPalette(P); const home = Float32Array.from(P.cur); P.fixed = true; const plan = [];
+    for (let r = 0; r < 3; r++) { plan.push('flash'); for (let n = 0x20; n > 0x10; n--) plan.push(n); } for (let n = 0x10; n > 0; n--) plan.push(n);
+    const t = setInterval(() => { const n = plan.shift(); if (n == null) { clearInterval(t); return done?.(); }
+      if (n === 'flash') { for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] = flashPal[i]; } else for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] += (home[i] - P.cur[i]) / n; P.lut = null; }, 15); };
   cv.timer = setInterval(() => { const f = V.fly; if (!f || !clip || busy || V.kind !== 'flying') return;
     if (k >= clip.n) { clipEnded(name); return; }
     // while arriving, cut to the approach at MNT1's frame 0x3C / 0x16 (48b4-48c6): that frame's picture is the approach video's first

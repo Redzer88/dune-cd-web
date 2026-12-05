@@ -2659,6 +2659,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
 async function renderMap(sc, flight = false) {
   BOXES = [];
   // the density window's place ([11C1] / [11C3], 75 / 15 at first; the player drags it by its title bar: 5978-59fb, x 5-145, y 5-29)
+  if ((g.w(0x11c1) || 75) === 75 && (g.w(0x11c3) || 15) === 15) { g.setw(0x11c1, 88); g.setw(0x11c3, 26); }   // your place for it (the original screenshot: 88, 26), kept from now on
   const ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)

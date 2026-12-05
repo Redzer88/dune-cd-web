@@ -1335,9 +1335,12 @@ async function commPaint(cv, o) {
   const k = 0x13 + ((o.tick ?? 0) & 3); await put(k, 84, 92); await put(k, 221, 92, true);
   await put(0x0b + ((o.glow ?? 1) & 7), 100, 86);
   if (o.portrait != null) { const [px, py] = COMM_PORTRAIT[o.portrait] ?? [157, 12]; await put(0x1e + o.portrait, px, py); }
+  const star = async (n, px, py) => { const im = await loadImg(`assets/img/STARS_${String(n).padStart(3, '0')}.png`); if (im) x.drawImage(im, px, py); };
+  if (o.planet) await star(0x1b, 140, 39);   // 2555: resource 0x2C (STARS) sprite 0x1B at (140,39) with SN 0A - Arrakis on the screen while the spice is sent
+  if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);   // 26ac: one picture of the carrier from the table DS:15B2 (sprite, x, y)
   const p3 = crt && P3_OK, d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
 }
-const commState = () => ({ glow: 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null });
+const commState = () => ({ glow: 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet });
 async function commCanvas() { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, commState()); return cv; }
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
@@ -1368,6 +1371,21 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   await dissolve(async () => { c.portrait = sender; await render(); }); playSfx(10);   // 28b5: sprite 0x1E + sender, SN 0A
   if (V.comm !== c) return; c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
 }
+const SHIP = [[46, 129, 77], [47, 129, 77], [46, 128, 77], [47, 128, 77], [46, 127, 77], [47, 127, 77], [46, 126, 77], [47, 126, 77], [46, 126, 77], [47, 127, 77], [46, 127, 77], [47, 128, 77], [46, 128, 77], [48, 128, 77], [48, 129, 77], [49, 129, 77], [48, 130, 78], [48, 131, 78], [50, 132, 77], [50, 133, 77], [51, 135, 77], [52, 138, 78], [53, 140, 78], [54, 143, 78]];   // DS:15B2, 24 rows of (STARS sprite, x, y)
+async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call picture, the glow in, Arrakis on the screen (SN 0A), voice 0x27, the carrier (SN 01) for 24 steps of 12 ticks, then the glow out
+  const c = V.comm; if (!c) return; for (let i = 0; i < 40 && !document.querySelector('#scene canvas.comm'); i++) await commWait(50);
+  for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
+  for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
+  if (V.comm !== c) return;
+  await dissolve(async () => { c.planet = true; await render(); }); playSfx(10); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
+  await commWait(24 * 60);   // 25fd-2617: transition 6 and 24 steps of 12 ticks (MODEL: nothing is drawn in them)
+  playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done
+  playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
+  await commLive(commState()); await commWait(25 * 60);   // 2661-2675: 25 steps of 12 ticks
+  await dissolve(async () => { c.planet = false; await render(); });   // 2677-26a0: the screen again without it (MODEL: transitions 6 and 8 as our dissolve)
+  playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
+  if (V.comm === c) { V.comm = null; persist(); render(); }
+}
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
   const c = V.comm; if (!c) return; stopVoice();
   if (c.portrait != null || c.stage === 'show') { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
@@ -1378,7 +1396,7 @@ function commRoom() {   // entering the communications room with Duncan and a lo
   const load = g.w(0xc0);
   if (!load || !companions().includes(3)) return;
   g.deliver(load); g.answer(); leave(3);
-  V.msg = `Duncan Idaho: ${lineStarting(28, 'The spice has been shipped')} ... ${lineByTag(25, 155)}`; persist();
+  V.msg = ''; V.comm = { stage: 'send', portrait: null }; persist(); commSend();   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
 }
 
 const here = () => g.sietch(V.k);

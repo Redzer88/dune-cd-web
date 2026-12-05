@@ -1809,7 +1809,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (V.kind === 'map') {} else if (!(V.kind === 'cave' && V.conv)) return scriptStep(); else V.conv.script = true; } }   // on the map the line that started it stays too, with Continue...
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover') stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
+  if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover' && !V.comm) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text

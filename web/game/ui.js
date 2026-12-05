@@ -2830,8 +2830,9 @@ async function renderMap(sc, flight = false) {
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; render(); }]);
   } else {
     if (flight) cmds.push([COMMAND1[162], () => { if (V.fly) { V.kind = 'flying'; render(); } else go('outside'); }]);   // Cancel during a flight goes back to it
+    // EXIT MAPS (186b -> 189a): the view and its panel drawn behind, then transition 0x34 over the whole screen - no panel flip
     // EXIT MAPS: back to Paul's own place - the room he was in (the game redraws his position [4]), not always the outside
-    else cmds.push([COMMAND1[98], () => { V.mp = null; const f = V.mapFrom; V.mapFrom = null; if (f) { V.desert = !!f.desert; V.view = f.view ?? 0; if (f.kind === 'cave') V.rec = f.room ?? V.rec; } go(f?.kind === 'cave' ? 'cave' : 'outside'); }], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
+    else cmds.push([COMMAND1[98], () => dissolve(async () => { V.holdRender = true; try { V.mp = null; const f = V.mapFrom; V.mapFrom = null; if (f) { V.desert = !!f.desert; V.view = f.view ?? 0; if (f.kind === 'cave') V.rec = f.room ?? V.rec; } go(f?.kind === 'cave' ? 'cave' : 'outside'); } finally { V.holdRender = false; } lastPanel = null; await render(); })], ...(() => {   // seg000:87df: early (reach [1176] < 2) GIVE ORDERS TO TROOP for the troop of the sietch you are at, greyed unless it is recruited;
         // once the reach is 2 or more CONTACT FREMEN TROOPS, greyed while no troop is rallied ([3CBE] = 0)
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],

@@ -81,7 +81,10 @@ Items built from the code (or measured once) that still want a capture of the re
   Ergsun-Tsymyn. We've been doing Military Training, for 1 day.", then each TALK TO ME the next line ("Our ability is increasing. We are now
   Average in military matters.", "1340 men. Motivation 18%. Average in army"); ours walks the same list (from the day-29 save: no ability raise
   yet, so that line is passed over). The sand box seen first was the same report line in Balloons mode (speech bubbles: not ported).
-- Not built: the subtitle as two lines at the bottom of the picture in the game's font (ours: our caption), and the top row reading
-  ">>>>  TALK TO ME  <<<<" (COMMAND1 0x8F) while the line is spoken.
+- Built from the code and compared (chief_subtitles_real_vs_ours.png): close-up lines as the game's Subtitles (8d62 / 8e16 / 9046 / 9025: 288 wide,
+  word gaps 6, full lines justified, line breaks kept, white with a black edge, ending at row 146; Balloons shown the same way until the bubble is
+  ported); the top row ">>>>  TALK TO ME  <<<<" while a line is spoken; a chief's own face sequence and mouths (994f, 9e12: 4 mouths a face); the
+  leaders' voices numbered from person 14 (a6e6: the chief's "We've been doing..." had played "Everybody is ill here. We need help.").
+- Still differs: the zoomed room behind a chief's close-up shows another part of the chamber (the zoom's centre is ours).
 - A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
 - Still to compare: a refused rally (low charisma).

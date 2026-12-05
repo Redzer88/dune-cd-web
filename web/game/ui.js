@@ -248,8 +248,9 @@ let voice = null;   // { audio, lip, name, segs, stop }: the line being spoken
 let voiceWatch = null;
 const stopVoice = () => { clearInterval(voiceWatch); if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
 function voiceName(n, r, inside) {
+  n = Math.min(n, 14);   // a6e6: persons 14 and up (the troop leaders) share person 14's letter and its first phrase (the table at DS:D7F4)
   const b = phraseBase(n); if (!isFinite(b) || r.phrase == null) return null;
-  const base = `P${String.fromCharCode(65 + Math.min(n, 14))}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
+  const base = `P${String.fromCharCode(65 + n)}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
   for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
   return null;
 }
@@ -376,6 +377,9 @@ async function headCanvas(w) {
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152 }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
   const fixedSeq = sheet === 'SMUG' || w.face != null;
+  // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
+  // so a troop leader only ever uses his own four mouths
+  const faceMouths = w.face != null && sheet !== 'SMUG' ? H.seqs[H.seqs.length - 1].slice(4 * seq, 4 * seq + 4) : null, faceMouthIds = faceMouths?.flat();
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
@@ -393,8 +397,10 @@ async function headCanvas(w) {
     if (lipV != null) {   // the voice's own lip data: shape v is entry v (+5 per head for the smuggler) of the sheet's last sequence
       const L = H.seqs[H.seqs.length - 1], mg = mouthGroup(sheet, H);
       if (sheet === 'SMUG') ids.push(...(L[lipV + 5 * seq] || []));
+      else if (faceMouths) { ids = ids.filter(id => !faceMouthIds.includes(id)); ids.push(...(L[lipV + 4 * seq] || [])); }
       else { ids = ids.filter(id => !mg.includes(id)); ids.push(...(L[lipV] || [])); }
     } else if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
+    else if (faceMouths) { if (talking) { ids = ids.filter(id => !faceMouthIds.includes(id)); ids.push(...faceMouths[Math.floor(Math.random() * 4)]); } }   // at rest: the face's own list as it is
     else { const mg = mouthGroup(sheet, H), k = ids.findIndex(id => mg.includes(id)); if (k >= 0) ids[k] = talking ? mg[Math.floor(Math.random() * mg.length)] : restMouth(sheet, H); }   // the mouth only moves while a line is spoken (until the voice audio drives it)
     sx.clearRect(0, 0, 320, 152);
     const digits = shownN == null || (cardFor(w) ?? V.cardText)?.text ? '' : String(shownN).padStart(5, ' ');   // a text card has no digits
@@ -1218,7 +1224,7 @@ async function render() {
     sc.className = 'room'; for (const n of V.notice.bg) sc.append(n); const w = V.notice.w;
     if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; }
     if (V.notice.inset) sc.append(await mapInset(V.notice.inset));
-    sc.append(h('div', { class: HEADS && HEADSHEET[w.id] ? 'cap cu' : 'cap' }, V.notice.text));
+    if (HEADS && HEADSHEET[w.id]) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     return show(sc, [[COMMAND1[160], () => { V.notice = null; V.cuOn = false; stopVoice(); render(); }]], null);
   }
   if (g.extra.over === 'THE END') {   // 16f1: the game stays on the last credit scene, waiting; after a reload ours shows the final picture (14c9)
@@ -1257,7 +1263,8 @@ async function render() {
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
-    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
+    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg && !cuW ? [h('div', { class: 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
+    if (cuW) closeUpWords(sc, V.msg, cuW);
     if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
@@ -1278,7 +1285,7 @@ async function render() {
     if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
-      if (V.msg) sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)); }
+      if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
     cmds = [['See Dune map', () => go('map')]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
@@ -1364,15 +1371,8 @@ async function render() {
       const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; };
       if (!V.zoneSaid) { V.zoneSaid = true; say(); }
       const hc = await headCanvas({ id: comp, name: PEOPLE[comp] }); hc.style.zIndex = '3'; sc.append(hc);
-      // the words go where the Mixer's text setting puts them ([28E7] = mix.sub, 88da / 8d62): 2 none (voice only, as in the user's recording); 0 a band
-      // across the top, DS:223C (0,0) 320x71 less 16 left and right and 1 at the top, rows 10 apart, justified ([4799] = 1); 1 a speech bubble (DS:2224..2234,
-      // the first that fits, drawn here as the band: the bubble's shape, draw_speech_bubble 8f28, is not ported yet)
-      const sub = V.mix?.sub ?? 0;
-      if (sub !== 2 && line) { const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4;pointer-events:none' }), tx = tc.getContext('2d');
-        const ls = wrapText(fmtText(line.text, st), 288); ls.forEach((ln, i) => { const y = 1 + 10 * i, ws = ln.split(' ');
-          if (i === ls.length - 1 || ws.length < 2) return tallText(tx, ln, 16, y, 'rgb(255,255,255)');
-          const gap = (288 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 16; for (const w of ws) { tallText(tx, w, Math.round(x), y, 'rgb(255,255,255)'); x += tallWidth(w) + gap; } });
-        sc.append(tc); }
+      // the words as the Mixer's text setting has them ([28E7] = mix.sub): subtitles at the bottom of the picture (subtitleCanvas), none, or a bubble (not ported)
+      if (line) closeUpWords(sc, fmtText(line.text, st));
       show(sc, [[COMMAND1[87], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flight'; V.mp = null; render(); }], [COMMAND1[173], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flying'; render(); }], [COMMAND1[148], () => { say(); render(); }]], null);
       return;
     }
@@ -1686,8 +1686,12 @@ function origPanel(cmds0) {
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
+  // while a line is being spoken the first row reads '   >>>>  TALK TO ME  <<<<' (COMMAND1 0x8F) and goes back to " TALK TO ME " when it ends
+  const talkRow = shown.findIndex(c => /: Talk to me$/i.test(c[0])), speaking = () => !!voice && !voice.audio.paused && !voice.audio.ended || Date.now() < (V.talkUntil || 0);
+  const liveRows = () => talkRow >= 0 && speaking() ? rows.map((r, k) => k === talkRow ? COMMAND1[0x8f] : r) : rows;
+  if (talkRow >= 0 && speaking()) { const t = setInterval(() => { if (!cv.isConnected) return clearInterval(t); if (!speaking()) { clearInterval(t); paint(); } }, 150); }
   V.panelSelName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name); const ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // d5dd: the row highlighted from outside the panel
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows, off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
@@ -1883,6 +1887,34 @@ function drawGround(x, sx, sy, B) {
 const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
 let BOXES = [];   // the boxes drawn on the map this time: the emblem's layer leaves them clear, so a box is always in front
 function boxAt(x, X, Y, W, H, fill, edge) { BOXES.push([X, Y, W, H]); x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
+// The spoken line as the game sets it with the Mixer's text on Subtitles ([28E7] = 0; 8d62, 8e16, 8b11, 9046, 9025): the box DS:223C (320 wide) less 16
+// each side = 288; each word costs its width plus a gap of 6 (8e52); a word that does not fit with its gap, nor without it, starts a new line; a full
+// line spreads what is left over its gaps (8e9e: 6 + rest / (words - 1), the remainder one pixel more on the first gaps); the last line and one ended by
+// a line break keep gaps of 6. Rows 10 apart, colour 0x0F, then every empty pixel beside a letter (left, right, above, below) gets 0xF0 (9046); the
+// block is copied so it ends at row 146 (9025: y = 0x92 - its height).
+function gameLines(s) {
+  const out = [];
+  for (const para of s.split('\n')) { let words = [], rest = 288;
+    for (const wd of para.split(' ').filter(Boolean)) { const c = tallWidth(wd) + 6;
+      if (rest - c >= 0 || rest - c + 6 >= 0 || !words.length) { words.push(wd); rest -= c; if (rest < 0) { out.push({ words, rest: 0 }); words = []; rest = 288; } }
+      else { out.push({ words, rest: rest + 6 }); words = [wd]; rest = 288 - c; } }
+    if (words.length) out.push({ words, rest: null }); }
+  return out;
+}
+function subtitleCanvas(text) {
+  const ls = gameLines(text), cv = h('canvas', { class: 'pic subtitle', width: 320, height: 152, style: 'z-index:4;pointer-events:none' }), x = cv.getContext('2d');
+  const y0 = 0x92 - (1 + 10 * ls.length) + 1;
+  ls.forEach((l, i) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = 16;
+    l.words.forEach((wd, k) => { tallText(x, wd, px, y0 + 10 * i, 'rgb(255,255,255)'); px += tallWidth(wd) + base + (k < extra ? 1 : 0); }); });
+  const im = x.getImageData(0, 0, 320, 152), d = im.data, on = i => d[i * 4 + 3] > 128 && d[i * 4] > 128, edge = [];
+  for (let i = 0; i < 320 * 152; i++) if (on(i)) for (const j of [i - 1, i + 1, i - 320, i + 320]) if (j >= 0 && j < 320 * 152 && !d[j * 4 + 3]) edge.push(j);
+  for (const j of edge) { d[j * 4] = d[j * 4 + 1] = d[j * 4 + 2] = 0; d[j * 4 + 3] = 255; }
+  x.putImageData(im, 0, 0); return cv;
+}
+// a close-up's words: the game shows only the line (no speaker's name, no quotes) - with the Mixer on Balloons (not ported: draw_speech_bubble 8f28) as
+// subtitles too; with no subtitles, nothing
+function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); return t.replace(/^"(.*)"$/s, '$1'); }
+function closeUpWords(sc, msg, w) { if (!msg || (V.mix?.sub ?? 0) === 2) return; sc.append(subtitleCanvas(spokenText(msg, w))); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)

@@ -24,7 +24,7 @@ export function fmtText(t, st, place = ['', ''], ctx = {}) {
       if (k === '5' && id === 0x73 && ctx.days != null) t = t.replace(/\d+(?!.*\d)/, String(ctx.days)); return t.trim(); })   // {83}-{8A}: the words at [11F1]..[11FF] (COMMAND1 numbers; {85} "for N days" gets N, seg000:32fe-3307)
     .replace(/\{81\}/g, place[0]).replace(/\{82\}/g, place[1]).replace(/\{8B\}/g, 'Usul')
     .replace(/\{FE\}/g, ' ').replace(/\{[0-9A-F]{2}\}/g, '')
-    .replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
+    .replace(/[ \t]*\n\s*/g, '\n').replace(/ {2,}/g, ' ').trim();   // a line break (0x0D) stays one: the game starts a new line there (8e30); blank lines and the spaces after it go
 }
 const conds = condit.map(c => Uint8Array.from(c.raw.split(' ').map(x => parseInt(x, 16))));
 

@@ -1684,17 +1684,23 @@ async function renderMap(sc, flight = false) {
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     if (px > -20 && px < 340 && py > -20 && py < 172) { await dIcon(ec, 76, px - 13 + 11, py - 10 + 5); for (const [bx, by, bw, bh] of BOXES) ec.clearRect(bx, by, bw, bh); sc.append(ev); } }   // steady on the Dune Map (only the cockpit's blinks: user, from the real game)   // ICONES 0x4C placed as seg000:445d places it (top-left: x - 13, y - its height)
   if (scanOn) sc.append(h('div', { style: `position:absolute;z-index:3;pointer-events:none;left:${80 / 3.2}%;top:${22 / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;background:repeating-linear-gradient(to bottom,transparent 0,transparent 72%,rgba(0,0,0,.2) 72%,rgba(0,0,0,.2) 100%);background-size:100% calc(100% / 89)` }));
-  // the map's task runs every 15 ticks (6b34, 75 ms): every 4th run all the figures step (6b4b); on the others only the troop in contact does
-  // ([4752]), so it moves four times as fast. They move on a layer of their own, which leaves the boxes clear (a box is always in front).
+  // the map's task runs every 15 ticks (6b34, 75 ms): every 4th run all the figures step (6b4b); on the others only the contact effect does
+  // ([4752]): contacting a troop (697c) puts animation DS:18FD (ONMAP 133-140, the blue rings) on its figure's spot, or DS:1916 (133-136, each
+  // twice) when it is out of reach (7c24); it goes when the contact ends (69a3). They move on a layer of their own, which leaves the boxes clear.
   const drawFigs = c => { for (const f of figs) c.drawImage(f.ims[f.cur], f.x, f.y); };
   const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; };
   clearInterval(mapAnimTimer);
   if (animFigs) {
     const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
-    const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null;
-    const paint = () => { lx.clearRect(0, 0, 320, 152); drawFigs(lx); for (const [bx, by, bw, bh] of BOXES) lx.clearRect(bx, by, bw, bh); }; paint();
+    const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null, tf = sel != null ? figs.find(f => f.troop?.i === sel) : null;
+    let ring = null;
+    if (tf) { const far = !inReach(g.troop(sel).at), frames = far ? [133, 133, 134, 134, 135, 135, 136, 136].map(k => [k, 0, 0]) : [133, 134, 135, 136, 137, 138, 139, 140].map(k => [k, 0, 0]);
+      const ims = await Promise.all(frames.map(f => onmap(f[0]))), cx = tf.x + (tf.ims[0].width >> 1), cy = tf.y + (tf.ims[0].height >> 1);
+      ring = { frames, ims, x: cx - (ims[0].width >> 1), y: cy - (ims[0].height >> 1), cur: 0, next: Math.floor(Math.random() * frames.length) }; }
+    const all = ring ? [...figs, ring] : figs;
+    const paint = () => { lx.clearRect(0, 0, 320, 152); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); for (const [bx, by, bw, bh] of BOXES) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
-      if (!(run & 3)) figs.forEach(stepFig); else if (sel != null) figs.filter(f => f.troop?.i === sel).forEach(stepFig); paint(); }, 75); }
+      if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   show(sc, cmds, info);
 }

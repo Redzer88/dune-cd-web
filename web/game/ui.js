@@ -519,7 +519,7 @@ async function creditsRoll() {
       const sc = h('div', { id: 'scene', class: 'room' });
       if (c.final != null) { const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'background:#000' }); cv.getContext('2d').drawImage(await finalSprite(c.final), 64, 52); sc.append(cv); }
       else {
-        if (c.sky) { sc.append(await skyCanvas('DN20')); const im = new Image(); im.src = fresh('assets/img/INTDS_000.png'); try { await im.decode(); } catch {} const cv = h('canvas', { class: 'pic', width: 320, height: 152 }); cv.getContext('2d').drawImage(im, 0, 60); sc.append(cv); }   // 094a: the sky and INTDS sprite 0 at (0, 60)
+        if (c.sky) { const cv = h('canvas', { class: 'pic', width: 320, height: 152 }); await introDesert(cv.getContext('2d')); sc.append(cv); }   // 094a: the sky bands and INTDS sprite 0 at (0, 60)
         else if (c.back) { const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'background:#000' }), x = cv.getContext('2d');   // 09ad: BACK.HSQ by the list DS:153A (4 mirrored at 0, 4 at 236, 3 at 83)
           for (const [k, X, fl] of [[4, 0, true], [4, 236, false], [3, 83, false]]) { const im = new Image(); im.src = fresh(`assets/img/BACK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} x.save(); if (fl) { x.translate(X + im.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, 0); x.restore(); }
           sc.append(cv); }
@@ -567,12 +567,14 @@ async function introGlobe(x, timers) {
 }
 async function introBack(x, list, fill = '#000') { x.fillStyle = fill; x.fillRect(0, 0, 320, 152);   // draw_icons_list_at_si on BACK.HSQ: sprite (0x4000 = mirrored), x, y
   for (const [k, X, Y] of list) { const im = await introImg('BACK_' + String(k & 0x1ff).padStart(3, '0')); x.save(); if (k & 0x4000) { x.translate(X + im.width, Y); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, Y); x.restore(); } }
+// 094a: draw_sky (38b4: SKY bands 0-3, 40 wide, 8 times across at y 0, 20, 40, 60), then INTDS sprite 0 at (0, 60)
+async function introDesert(x) { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
+  for (const [k, hh] of [[0, 20], [1, 20], [2, 20], [3, 18]]) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, hh); for (let px = 0; px < 320; px += 40) x.drawImage(band, px, 20 * k); }
+  x.drawImage(await introImg('INTDS_000'), 0, 60); }
 const STORY = [
   { draw: x => introStars(x, 0) },                                                    // 02de: the stars, c = 0
   { draw: (x, t) => introGlobe(x, t) },                                               // 02e3
-  { draw: async x => { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);   // 094a: draw_sky (38b4: SKY bands 0-3, 40 wide, 8 times across at y 0, 20, 40, 60), then INTDS 0 at (0, 60)
-    for (const [k, hh] of [[0, 20], [1, 20], [2, 20], [3, 18]]) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, hh); for (let px = 0; px < 320; px += 40) x.drawImage(band, px, 20 * k); }
-    x.drawImage(await introImg('INTDS_000'), 0, 60); } },
+  { draw: x => introDesert(x) },   // 094a
   { draw: x => introBack(x, [[0, 0, 0], [1, 52, 25], [2, 108, 51]]), head: 0x2d },     // 07ee: BACK by DS:1526, Paul
   { draw: x => introBack(x, [[0x4004, 0, 0], [4, 236, 0], [3, 83, 0]]), head: 9, dx: 0x52 },   // 09ad: BACK by DS:153A, the Baron (09c7 dx 0x52: the head's rect DS:1BF0 moved 82 right, its right end kept within 320)
   { draw: (x, t) => introGlobe(x, t) },                                               // 02e3
@@ -601,11 +603,15 @@ async function storyPages() {
       layer.replaceChildren(...kids, tx); await fade(1); if (quit || V.gen !== gen) break;
       playNoticeVoice('PZ00' + (i + 1) + 'I'); await wait(20000); stopVoice(); if (quit) break; await fade(0);
     }
-    if (!quit && V.gen === gen) {   // XPLAIN9, then the sunrise over it (MODEL: the palette steps of 038f1 as a brightness rise, from your recording: 6 s)
-      timers.splice(0).forEach(clearInterval); const cv = pic(), x = cv.getContext('2d'); x.drawImage(await introImg('XPLAIN9'), 0, 0); cv.style.filter = 'brightness(.25)';
-      layer.replaceChildren(cv); await fade(1); await wait(1000);
-      if (!quit) { cv.style.transition = 'filter 6s linear'; cv.style.filter = 'brightness(1)'; await wait(6000); }
-      await fade(0);
+    if (!quit && V.gen === gen) {   // 0264: XPLAIN9 (resource 0x1B, in its own palette), 200 ticks, then 038f1 with bl 0x0C: SKYDN's entry 12 (resource 0x28 +
+      // [22E3], which remove_all_frame_tasks sets to 1; our sky phase 4) as the target of colours 73-223 and 240-255 (39b9), faded in 0x40 steps, one each
+      // 0x10 ticks (3916 / 391d), for 1200 ticks. OPEN: your recording ends brighter (an orange dawn) than this entry gives; not yet explained
+      timers.splice(0).forEach(clearInterval); const cv = pic(), x = cv.getContext('2d'), im = x.createImageData(320, 152);
+      const px = new Uint8Array(await fetch(fresh('assets/sky/XPLAIN9.bin')).then(r => r.arrayBuffer())), cur = Float32Array.from((await fetch(fresh('assets/sky/XPLAIN9_pal.json')).then(r => r.json())).flat()), tgt = SKY.palettes[4];
+      const paint = () => { const d = im.data; for (let i = 0; i < px.length; i++) { const c = px[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); };
+      paint(); layer.replaceChildren(cv); await fade(1); await wait(1000);
+      let left = 0x40; const tm = setInterval(() => { if (left <= 0) return clearInterval(tm); for (let i = 73 * 3; i < 224 * 3; i++) cur[i] += (tgt[i] - cur[i]) / left; for (let i = 240 * 3; i < 768; i++) cur[i] += (tgt[i] - cur[i]) / left; left--; paint(); }, 80);
+      timers.push(tm); await wait(6000); await fade(0);
     }
   } finally {
     timers.forEach(clearInterval); removeEventListener('keydown', onKey); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic(); render();
@@ -744,7 +750,10 @@ async function openingIntro() {
         for (const [k, X, Y] of [[5, -58, 12], [6, -58, 12], [5, -5, 17], [6, -5, 17], [7, 204, 14], [8, 204, 14]]) x.drawImage(await introImg('BACK_' + String(k).padStart(3, '0')), X, Y);
         await put([at(cv), await head(0x0a, 0x3a)], 0x30); await voiceWait(600, HEADV(0x0a)); }               // 25: Feyd (09c7 dx 0x3A)
       if (quit) break; await put([at(await introBackCv([[0x4004, 0, 0], [4, 236, 0], [3, 83, 0]])), await head(9, 0x52)], 0x30); await voiceWait(600, HEADV(9));   // 26: the Baron (09ad)
-      if (quit) break; await wait(250);                                                                       // 27: his guards (08b6)
+      if (quit) break; { const gc = at(h('canvas', { width: 320, height: 152 })), gx = gc.getContext('2d'); layer.append(gc);   // 27 (08b6): BACK 5 and 6 at x -0x60, -0x40, -0x20, 0, row 0x0D, one picture each (c4dd) over the Baron's scene
+        const g5 = await introImg('BACK_005'), g6 = await introImg('BACK_006');
+        for (let dx = -0x60; dx <= 0; dx += 0x20) { gx.clearRect(0, 0, 320, 152); gx.drawImage(g5, dx, 0x0d); gx.drawImage(g6, dx, 0x0d); await wait(70); }   // MODEL: c4dd's wait taken as 70 ms
+        await wait(250); }
       if (quit) break; await put([at(await introNight())], 0x10); playSfx(3); await wait(10000);             // 28: the night attack (0acd, sound 3)
       if (quit) break; await video('MTG3'); await wait(Math.max(0, 16000 - 30000));                           // 29: MTG3.HNM (06d8)
       for (const [name, tr] of [['INT05', 0x3a], ['INT10', 0x10], ['INT08', 0x10], ['INT04', 0x10], ['INT09', 0x10], ['INT11', 0x10], ['INT02', 0x10], ['INT06', 0x10]]) { if (quit) break; await put([at(await introPic(name))], tr); await wait(2000); }   // 30-37: INT05 .. INT06 (0x58 ..), 400 ticks each

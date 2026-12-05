@@ -219,6 +219,12 @@ def build_sky(src, out):
         a = start + offs[k]; size = struct.unpack_from("<H", d, a + 2)[0]; first, count = d[a + 4], d[a + 5]; rgb = d[a + 6:a + 4 + size]
         meta["steps"][k] = [first, [[rgb[3 * j] * 255 // 63, rgb[3 * j + 1] * 255 // 63, rgb[3 * j + 2] * 255 // 63] for j in range(count)]]
     json.dump(meta, open(os.path.join(odir, "SUNRS.json"), "w"))
+    # the story's last picture (seg000:0301 / 038f1): XPLAIN9 as indices (sky/XPLAIN9.bin) and its palette (sky/XPLAIN9_pal.json), faded at sunrise
+    d = open(os.path.join(src, "unpacked", "XPLAIN9.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    w, h, po, px, mask = img.parse_sheet(d, start)[0]
+    open(os.path.join(odir, "XPLAIN9.bin"), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
+    json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "XPLAIN9_pal.json"), "w"))
     # the intro's night attack (seg000:0acd) opens ATTACK.HSQ in ONMAP's place: its sprites as indices (sky/ATTACK_<k>.bin) and its palettes
     # (sky/ATTACK.json: "base" the sheet's own, "steps" sub-resources 0x35-0x37 laid over it, the flashes of 0d0d)
     d = open(os.path.join(src, "unpacked", "ATTACK.unp"), "rb").read()

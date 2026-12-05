@@ -10,6 +10,7 @@ fields swapped):
     phrase number    = b3 | (b2 & 0x03) << 8        -> PHRASE{n}1 (0..478) followed by PHRASE{n}2 (479..948)
                        (seg000:9ffc: `and ax, 3FFh`); b2 bits 2-3 (`note`) are a separate flag: a spoken line with them set
                        is logged (seg000:a05e). CORRECTED: reading 6 bits made 38 lines look like text-less "special events".
+                       b2 bit 4 (`always`): with the Mixer on No Subtitles the line is still shown, in a balloon (seg000:a0f1).
     `off` = the record's byte offset in the table; the game marks a spoken line by setting b0 bit 0x80 there, and the
     table (with those marks) is saved 4600 bytes before the 0x1261-byte state block of a save.
 `tag` is kept as an alias of the condition number so older tools keep working.
@@ -39,7 +40,7 @@ def main(unp, text_json, out):
             # start-of-game flag b[0xFC]; the evaluator reads the table at [si-2] and the speaker adds 800h to the number minus one)
             cond = (b1 | ((b2 >> 6) & 3) << 8) - 1
             i = (b3 | (b2 & 0x03) << 8) - 1
-            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "phrase_field": i + 1, "note": (b2 >> 2) & 3, "off": offs[k] + p - 4,
+            recs.append({"flags_a": b0, "cond": cond, "tag": cond, "phrase": i, "phrase_field": i + 1, "note": (b2 >> 2) & 3, "always": (b2 >> 4) & 1, "off": offs[k] + p - 4,
                          "text": (P1 if k < 48 else P2)[i] if 0 <= i < len((P1 if k < 48 else P2)) else None})
         scripts.append(recs)
     json.dump(scripts, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

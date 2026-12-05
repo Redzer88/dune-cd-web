@@ -1416,7 +1416,7 @@ async function render() {
     if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
-      if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
+      if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
     cmds = [['See Dune map', () => go('map')]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
@@ -2073,7 +2073,8 @@ async function balloonCanvas(text, o = {}) {
     l.words.forEach((wd, j) => { tallText(x, wd, px, y0 + 10 * i, ink); px += tallWidth(wd) + base + (j < extra ? 1 : 0); }); });
   return cv;
 }
-function closeUpWords(sc, msg, w) { const sub = V.mix?.sub ?? 0; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
+// a0f1: with the Mixer on No Subtitles a line whose record has b2 bit 0x10 (a troop's figures: men, motivation, production) is still shown, in a balloon
+function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)

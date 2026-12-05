@@ -195,6 +195,7 @@ function restore() {
     g = new Game(Uint8Array.from(s.st.match(/../g), x => parseInt(x, 16)), s.dlg ? Uint8Array.from(s.dlg.match(/../g), x => parseInt(x, 16)) : null, s.plane ? Uint8Array.from(s.plane.match(/../g), x => parseInt(x, 16)) : null); g.extra = s.extra; wire(g);
     if (!g.extra.mv2) { for (let i = 0; i < 26; i++) { const o = 0x8aa + 27 * i, c = g.w(o + 0xc); if ((g.st[o + 3] & 0x40) && c >= 0x100 && (c - 0x100) % 28 === 0 && c < 0x100 + 28 * 70) { g.st[o + 4] = g.st[o + 0xc]; g.st[o + 5] = g.st[o + 0xd]; } } g.extra.mv2 = true; }   // older web saves kept the destination in +0C; the game keeps it in +4
     if (!g.extra.lists) { g.rebuildLists(); g.extra.lists = true; }
+    if (!g.extra.mv10) { let m = 0; for (let n = 0; n < 16; n++) { const o = 0xfd8 + 16 * n; if (g.st[o + 15] & 0x40 && g.st[o + 3] !== 0xff) m |= 1 << n; } g.setw(0x10, g.w(0x10) | m); g.extra.mv10 = true; }   // older web saves did not keep [10] (who is with Paul): set it from the companions once
     if (g.extra.equip) {   // the old stand-in equipment screen took kit out of a place's stock into extra.equip: put it back where the troop is (the game keeps it in the troop's +19 bits)
       const IDX = { harvesters: 20, ornithopters: 21, knives: 22, guns: 23, weirding: 24, atomics: 25, bulbs: 26 };
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }

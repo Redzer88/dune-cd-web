@@ -758,7 +758,8 @@ export class Game {
   }
   // ---- where Paul is: [114E] / [1150] the place record, [4] / [6] his position ([4] = 1, [5] its area, [6] = 0x80 | its number << 8), [8] / [9] the place's area and number (FF in the open) ----
   /** seg000:3fd2 (taking off): [E7] = 0, [114E] = 0, [8] = [9] = FF. */
-  paulLeaves() { const st = this.st; st[0xe7] = 0; this.setw(0x114e, 0); st[8] = 0xff; st[9] = 0xff; }
+  paulLeaves() { const st = this.st; st[0x2b] = 0; st[0xe7] = 0;   // (471f: a take-off ends the battle flag [2B])
+    this.setw(0x114e, 0); st[8] = 0xff; st[9] = 0xff; }
   /** seg000:3f27 (the panel's arrows: bp 1 up, 2 right, 3 down, 4 left, by the click zones DS:1C90-1CBA). At a place ([6] low byte 0x80) the exit is
    * byte bp of the room's record (3efe: DS:13C4 by the area, 5 bytes a room): 0 none; a room (3f72: the place marked visited, [25] counts sietches,
    * [0C] = the room; the move itself is the page's); bit 0x80 out into the desert (3fd2: [E7] = 0, [114E] = 0, [8] = [9] = FF, from the place's

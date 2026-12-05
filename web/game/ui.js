@@ -848,14 +848,14 @@ function join(n) {
   const st = g.st, pic = st[0xfd8 + 16 * n + 14]; let out = null;
   if (st[0x1152] !== pic && st[0x1153] !== pic) {
     if (st[0x1152] === 0xff) st[0x1152] = pic; else if (st[0x1153] === 0xff) st[0x1153] = pic;
-    else { out = st[0x1152]; st[0x1152] = st[0x1153]; st[0x1153] = pic; st[0xfd8 + 16 * out + 15] &= ~0x40; }
+    else { out = st[0x1152]; st[0x1152] = st[0x1153]; st[0x1153] = pic; st[0xfd8 + 16 * out + 15] &= ~0x40; g.setw(0x10, g.w(0x10) & ~(1 << out)); }
   }
-  st[0xfd8 + 16 * n + 15] |= 0x40; return out;
+  st[0xfd8 + 16 * n + 15] |= 0x40; g.setw(0x10, g.w(0x10) | 1 << n); return out;   // 9608-9616: +0F bit 0x40 and the bit of the person in [10] (who is with Paul)
 }
 function leave(n) {
   const st = g.st, pic = st[0xfd8 + 16 * n + 14];
   if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }
-  st[0xfd8 + 16 * n + 15] &= ~0x40;
+  st[0xfd8 + 16 * n + 15] &= ~0x40; g.setw(0x10, g.w(0x10) & ~(1 << n));   // 9556-9568: the bit cleared in [10] too
 }
 const ICON = M.images.find(s => s.name === 'ICONES').sprites;
 function partyBoxes() {
@@ -870,6 +870,8 @@ const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r 
 // ([si+0F] bit 0x40 clear, troop leaders among them), then his companions; so a companion comes after everyone else
 function peopleHere(s, rec, recIdx) {
   const all = peopleAt(s, recIdx), comp = w => !w.troopO && w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40;
+  // 3093 -> 30a1 / 30da: [12] is rebuilt each time: the bit of every person here who is not with Paul (troop leaders as persons 14 / 15)
+  let m12 = 0; for (const w of all) if (!comp(w) && w.id < 16) m12 |= 1 << w.id; g.setw(0x12, m12);
   return [...all.filter(w => !comp(w)), ...all.filter(comp)];
 }
 function peopleAt(s, recIdx) {
@@ -940,6 +942,13 @@ document.addEventListener('mousemove', e => {
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
   V.panelSelName(id != null && id < 16 ? COMMAND1[119 + id] : null);
+});
+// d50f: the person under the pointer is the panel's command (0x78 + the person's number): a click on the picture runs it, as a click on the row does
+document.addEventListener('click', e => {
+  const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;
+  const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
+  const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
+  if (id != null && id < 16) V.panelRunName(COMMAND1[119 + id]);
 });
 function drawSlots(sc, sheet, layout, slots) {
   const markers = sheet.markers[layout] ?? [], n = markers.length;
@@ -1496,7 +1505,9 @@ function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval
 // no Fremen attacking them means Paul is shot (event 4)
 // 402e -> 503c runs as Paul enters the place, after the landing: its picture is shown first, then the game ends (the user's recording)
 function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false; gameOver(4); }
-function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
+// 503c: [2B] (a battle where Paul is) = 0; under attack (+0A bit 2) or Atreides troops attacking there (5098 -> 5082: job 6, still fighting) raise it; a fort
+// the Atreides took (5d36) leaves it; Harkonnens there and no attackers: Paul is shot (event 4)
+function shotOnArrival(s) { g.st[0x2b] = 0; if (g.st[s.o + 10] & 2) { g.st[0x2b] = 1; return false; } if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); if (f > 0) { g.st[0x2b] = 1; return false; } return h > 0; }
 function endPlayer(s, approached = false) { g.paulArrives(s.o); if (shotOnArrival(s)) V.pendingShot = true;   // 401f: Paul's place, the people move, his companions with him
   const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   V.orniFlight = false; if (approached || f?.worm) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }   // a worm: no landing video (2dfb: [4732] & 1)
@@ -1623,7 +1634,9 @@ setInterval(() => {
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
 async function render() {
-  if (!g || V.holdRender) return; orniCheck(); V.drawnAt = Date.now(); V.figPos = [];
+  if (!g || V.holdRender) return; orniCheck();
+  if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
+  V.drawnAt = Date.now(); V.figPos = [];
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
@@ -2128,6 +2141,7 @@ function origPanel(cmds0) {
   const talkRow = shown.findIndex(c => /: Talk to me$/i.test(c[0])), speaking = () => !!voice && !voice.audio.paused && !voice.audio.ended || Date.now() < (V.talkUntil || 0);
   const liveRows = () => talkRow >= 0 && speaking() ? rows.map((r, k) => k === talkRow ? COMMAND1[0x8f] : r) : rows;
   if (talkRow >= 0 && speaking()) { const t = setInterval(() => { if (!cv.isConnected) return clearInterval(t); if (!speaking()) { clearInterval(t); paint(); } }, 150); }
+  V.panelRunName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name), c = i < 0 ? null : shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); return true; } return false; };   // the row the pointer lights from the picture, run by a click
   V.panelSelName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name); const ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // d5dd: the row highlighted from outside the panel
   const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)

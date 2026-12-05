@@ -2816,7 +2816,7 @@ async function renderMap(sc, flight = false) {
     if (V.order && !V.order.said) { V.order.said = true; const nm = V.order.max === 3 ? 'PO15FI' : 'PO15EI'; if (nm in LIPS) setTimeout(() => playNoticeVoice(nm), 0); }
     // the prospectors' three (80ac: DS:2136): ADD A DESTINATION (80c7: nothing), GIVE NEW DESTINATIONS (80d9: the picks cleared), Done (8214: the route
     // is what was picked), Cancel
-    if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, true], [COMMAND1[0x5b], () => { V.order.picked = []; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);
+    if (V.order?.max === 3) cmds.push([COMMAND1[0x5a], () => {}, true], [COMMAND1[0x5b], () => { V.order.picked = []; V.order.said = false; V.tip = ''; render(); }], [COMMAND1[0xa0], () => { if (V.order.picked.length) doneOrder(); else { V.order = null; mp.mode = 'troop'; render(); } }]);
     cmds.push([COMMAND1[162], () => { V.order = null; mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'equip' && t) {
     // MODIFY EQUIPMENT (seg000:7cbb): the troop's kit (+19 -> [4705..]) over the free kit of its place (7f27 -> [46FE..], COMMAND1 110 "Sietch:

@@ -2522,8 +2522,9 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
   const angle = (dx, dy) => { let a; if (Math.abs(dx) >= Math.abs(dy)) { if (Math.abs(dx) < 1) return null; a = Math.trunc(32 * dy / dx) + (dx >= 0 ? 0x40 : 0xc0); } else { if (Math.abs(dy) < 1) return null; a = Math.trunc(32 * dx / dy); if (dy >= 0) a -= 0x80; a = -a; } return a & 255; };
   const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; let best = null, bd = 9; for (const i of icons) { const d = Math.abs(i.px - gx) + Math.abs(i.py - gy); if (d < bd) { bd = d; best = i; } } return [gx, gy, inWin(gx, gy) && best]; };
   say(COMMAND1[86], typeCol, true);
-  hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) return say(COMMAND1[86], typeCol, true);
-    if (ic) { say(COMMAND1[67] + ic.s.name, 'rgb(255,255,255)'); hot.style.cursor = gameCursor('hand'); return; } hot.style.cursor = '';
+  hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) { hot.style.cursor = gameCursor('arrow'); return say(COMMAND1[86], typeCol, true); }
+    hot.style.cursor = gameCursor('hand');   // the pointing finger over the whole map window: a place or the open desert can be picked
+    if (ic) { say(COMMAND1[67] + ic.s.name, 'rgb(255,255,255)'); return; }
     const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1);
     say(COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : ''), 'rgb(255,255,255)'); });
   hot.addEventListener('mouseleave', () => say(COMMAND1[86], typeCol, true));

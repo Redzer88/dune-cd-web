@@ -75,8 +75,8 @@ Items built from the code (or measured once) that still want a capture of the re
 - Lead-up (DNVGA mosaics, checked by running the driver in unicorn: 2fc1 / 2ff9 / 3031 = 2x2 / 4x4 / 8x8 blocks, 36 ticks each, offsets CS:2FB7 /
   2FD7 / 300F): 0x28 then 0x26 while waiting, then transition 6 (2c92, CS:2F53): the view to 2x2, 4x4, 8x8, the vision back through 8x8, 4x4, 2x2.
   Fixed: our mosaic stretched every picture of the scene (a standing figure) to the whole view - the 'enlarged Fremen'.
-- Still differs: the map inset's frame and the compass window keep their own colours (the game draws them in VIS's blues), and the inset's
-  map (the real one is closer, with the sietch icons and the troop's figure; the driver's placing is not decoded).
+- Map window (b714 / b7d2: the map at its own scale, small ICONES place icons, 5dce / 5e42), compass window colour 240 (d741) and ring by place
+  (3020-3073: 33 rooms, 34 a place's outside, 35 the open desert): confirmed by the user.
 
 - Confirmed by the user (ours vs the original, by ear): the voices match; a vision's voice starts once, after the transition in (96d8 says the
   line without a voice: a0c9 voices only while [EA] <= 0), the 3000-tick wait (15 s) counts from it, and the place name after a troop leader's

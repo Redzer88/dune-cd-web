@@ -219,6 +219,23 @@ def build_sky(src, out):
         a = start + offs[k]; size = struct.unpack_from("<H", d, a + 2)[0]; first, count = d[a + 4], d[a + 5]; rgb = d[a + 6:a + 4 + size]
         meta["steps"][k] = [first, [[rgb[3 * j] * 255 // 63, rgb[3 * j + 1] * 255 // 63, rgb[3 * j + 2] * 255 // 63] for j in range(count)]]
     json.dump(meta, open(os.path.join(odir, "SUNRS.json"), "w"))
+    # the intro's night attack (seg000:0acd) opens ATTACK.HSQ in ONMAP's place: its sprites as indices (sky/ATTACK_<k>.bin) and its palettes
+    # (sky/ATTACK.json: "base" the sheet's own, "steps" sub-resources 0x35-0x37 laid over it, the flashes of 0d0d)
+    d = open(os.path.join(src, "unpacked", "ATTACK.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    n = struct.unpack_from("<H", d, start)[0] // 2
+    offs = [struct.unpack_from("<H", d, start + 2 * i)[0] for i in range(n)] + [len(d) - start]
+    meta = {"base": [list(pal[i]) for i in range(256)], "sprites": [], "steps": {}}
+    for k in range(n):
+        sp = img._sprite(d, start + offs[k], start + offs[k + 1])
+        if sp is None:
+            a = start + offs[k]; size = struct.unpack_from("<H", d, a + 2)[0]; first, count = d[a + 4], d[a + 5]; rgb = d[a + 6:a + 4 + size]
+            meta["steps"][k] = [first, [[rgb[3 * j] * 255 // 63, rgb[3 * j + 1] * 255 // 63, rgb[3 * j + 2] * 255 // 63] for j in range(count)]]
+            meta["sprites"].append(None); continue
+        w, h, po, px, mask = sp
+        open(os.path.join(odir, "ATTACK_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
+        meta["sprites"].append([w, h])
+    json.dump(meta, open(os.path.join(odir, "ATTACK.json"), "w"))
     return "sky/sky.json"
 
 

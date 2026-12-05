@@ -637,9 +637,55 @@ async function introPic(name) { const cv = h('canvas', { width: 320, height: 152
 async function introRoom(area, room) { const fake = area === 0x20 ? g.sietch(0) : { k: 1, area }, rec = areaOf(fake)?.rooms[room - 1], cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); if (rec) { const im = new Image(); im.src = 'assets/rooms/' + salOf(fake).files[rec.layout]; try { await im.decode(); x.drawImage(im, 0, 0); } catch {} } return cv; }   // 008f0 + 037b2: the room dl of area dh (our room files are 320 x 200, the picture in their top 152 rows)
 async function introBackCv(list, fill) { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); await introBack(x, list); if (fill) { /* drawn first by the caller */ } return cv; }
-// 0acd: the night attack opens ATTACK.HSQ in ONMAP's place (it patches the resource number at cs:C13C to 0x2B) and draws its sprites 2 and 3 tiled
-// (DS:1582, 158A), then DS:11DD, with particles (0b45). ATTACK.HSQ is not laid out as our other sheets: NOT DECODED yet, the scene is left black
-async function introNight() { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); return cv; }
+// 0acd: the night attack opens ATTACK.HSQ in ONMAP's place (the resource number at cs:C13C patched to 0x2B): sprite 2 tiled over rows 0-0x51 (DS:1582),
+// sprite 3 over 0x51-0x86 (158A), then DS:11DD: sprite 0x31 at (0, 0x4C), sprite 1 at (0, 0x86); then the frame task 0b45 every 3 ticks:
+//  - every 8 updates (0c3b) a launch from one of the 4 points of DS:1592 (rand & 0x0C): with bit 4 of the launch word clear a rocket, sprite 4 + 4k
+//    (k = bits 1-2 of its high byte) moving (dx, dy) of DS:15A2 a step, its picture one of its four at random each step; with it set flak, sprite 0x14
+//    moving 1 a step up and the swinging angle across (5198, speeds in 1/32, 0cea), its picture one of 0x14-0x1B; a launch sets the flash count
+//    [+7] to 0x11 or 0x0B (rand)
+//  - the flash (0d0d): at 0x10 palette 0x37, at 0x0A palette 0x36, laid at once, then each step faded toward 0x35 (colours 128-155)
+//  - bursts (0b6b): after a pause of rand >> 8 updates, rand & 0x7F updates in which an explosion (0x1C + rand & 7, then its frames up to 0x2D) may
+//    start at x < 320, y 0x30-0x5F
+// a sprite is removed when it leaves the screen (0c1d). MODEL: rand is Math.random; a tick of the frame task taken as 5 ms
+let ATTACK = null;
+async function attackData() {
+  if (ATTACK) return ATTACK; const m = await fetch(fresh('assets/sky/ATTACK.json')).then(r => r.json());
+  m.px = await Promise.all(m.sprites.map((sz, k) => sz ? fetch(fresh(`assets/sky/ATTACK_${String(k).padStart(3, '0')}.bin`)).then(r => r.arrayBuffer()).then(b => new Uint8Array(b)) : null)); return ATTACK = m; }
+async function introNight() {
+  const m = await attackData(), bg = new Uint8Array(320 * 152), buf = new Uint8Array(320 * 152), cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'), im = x.createImageData(320, 152);
+  const blit = (to, k, X, Y, clip = [0, 0, 320, 152]) => { const [w, hh] = m.sprites[k] ?? [0, 0], px = m.px[k]; if (!px) return; for (let y = 0; y < hh; y++) { const yy = Y + y; if (yy < clip[1] || yy >= clip[3]) continue; for (let xx0 = 0; xx0 < w; xx0++) { const v = px[y * w + xx0], xx = X + xx0; if (v && xx >= clip[0] && xx < clip[2]) to[yy * 320 + xx] = v; } } };
+  for (let X = 0; X < 320; X += m.sprites[2][0]) blit(bg, 2, X, 0, [0, 0, 320, 0x51]);
+  for (let X = 0; X < 320; X += m.sprites[3][0]) blit(bg, 3, X, 0x51, [0, 0x51, 320, 0x86]);
+  blit(bg, 0x31, 0, 0x4c); blit(bg, 1, 0, 0x86);
+  const palOf = k => { const p = m.base.map(c => [...c]); if (k != null) { const [first, cols] = m.steps[k]; cols.forEach((c, j) => { p[first + j] = c; }); } return p.flat(); };
+  let cur = Float32Array.from(palOf(0x35)), target = palOf(0x35);   // the colours the flashes fade back to (your recording's steady green)
+  const st = { t: 0, n: 0, launch: 0, pause: 0, burst: 0, flash: 0xff, angle: 0x20, swing: 0, dir: 0 }, parts = [];
+  const rnd = n => Math.floor(Math.random() * n);
+  const spawn = (k, cx, cy, vx, vy) => { const [w, hh] = m.sprites[k]; parts.push({ k, x: cx - (w >> 1), y: cy - (hh >> 1), vx, vy, fx: 0, fy: 0 }); };   // c60b: centred on the point
+  const VEL = [[4, -6], [6, -4], [-6, -4], [-4, -6]], AT = [[0x7d, 0x65], [0x64, 0x65], [0xef, 0x7a], [0x10f, 0x7d]];   // DS:15A2, DS:1592
+  const step = () => {
+    if (--st.flash < 0) st.flash = 0xff;   // [+7], a byte
+    if (st.flash <= 0x10) { if (st.flash === 0x10 || st.flash === 0x0a) { cur = Float32Array.from(palOf(st.flash === 0x10 ? 0x37 : 0x36)); target = palOf(0x35); } else { const n = st.flash + 1; for (let i = 0; i < 768; i++) cur[i] += (target[i] - cur[i]) / n; } }
+    if (--st.pause < 0) { if (--st.burst < 0) { st.burst = rnd(128); st.pause = rnd(256); } else { const y = rnd(128), xx = rnd(512); if (y >= 0x30 && y < 0x60 && xx < 320) spawn(0x1c + (y & 7), xx, y, 0, 0); } }
+    if (--st.t < 0) { st.t = 8;   // 0c3b
+      if (--st.launch < 0) { st.flash = rnd(4) ? st.flash : rnd(4) ? 0x0b : 0x11; st.launch = rnd(8); st.word = rnd(65536) | (st.launch >= 4 ? 0x4000 : 0); }
+      const w = st.word ?? 0, at = AT[(w & 0x0c) >> 2];
+      if (!(w & 0x10)) { const k = (w >> 8) & 6, [vx, vy] = VEL[k >> 1]; spawn(4 + 2 * k, at[0], at[1], vx, vy); parts.at(-1).rocket = true; }
+      else { if ((w & 0x4000) && Math.random() < .5) { st.angle += st.dir ? -10 : 10; if (st.angle < 0) { st.angle = 0; st.dir ^= 1; } if (st.angle >= 0x40) { st.angle = 0x3f; st.dir ^= 1; } }
+        const a = (st.angle + 0xe0) & 255, b = (a + 0x20) & 255, s8 = v => (v & 0x80 ? v - 256 : v); let vx, vy;   // 5198
+        if ((b & 0x7f) >= 0x40) { vx = b & 0x80 ? -0x20 : 0x20; let q = (a - 0x40) & 255; if (b & 0x80) q = (-(q - 0x80)) & 255; vy = s8(q); } else { vy = b & 0x80 ? 0x20 : -0x20; let q = a; if (b & 0x80) q = (-(q - 0x80)) & 255; vx = s8(q); }
+        spawn(0x14, at[0], at[1], vx, vy); parts.at(-1).flak = true; } }
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i];   // 0bbe
+      if (p.k >= 0x1c) { if (++p.k > 0x2d) { parts.splice(i, 1); continue; } }
+      else if (p.flak) { const mv = (v, f) => { const t = Math.abs(v) + f, n = t >> 5; return [Math.sign(v) * n, t & 31]; }; let dx, dy; [dx, p.fx] = mv(p.vx, p.fx); [dy, p.fy] = mv(p.vy, p.fy); p.x += dx; p.y += dy; p.k = 0x14 + rnd(8); }
+      else { p.k = (p.k & ~3) | rnd(4); }
+      if (!p.flak) { p.x += p.vx; p.y += p.vy; }
+      const [w, hh] = m.sprites[p.k]; if (p.x >= 320 || p.x + w < 0 || p.y + hh < 0) parts.splice(i, 1); }
+  };
+  const paint = () => { buf.set(bg); for (const p of parts) blit(buf, p.k, p.x, p.y); const d = im.data; for (let i = 0; i < buf.length; i++) { const c = buf[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); };
+  paint(); const tm = setInterval(() => { if (!cv.isConnected && cv._on) return clearInterval(tm); if (cv.isConnected) cv._on = true; step(); paint(); }, 15);
+  return cv;
+}
 const HEADV = n => n < 0x10 ? `P${String.fromCharCode(65 + Math.min(n, 14))}190I` : null;   // 9efd: load_voc_and_lipsync_data with phrase [4780] = 0x190 of person [47C4]
 async function openingIntro() {
   const gen = V.gen; V.blocked = true; V.story = true;

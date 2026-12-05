@@ -1762,6 +1762,10 @@ async function render() {
     if (V.notice.vision) { sc.onclick = close; V.visionClose = close; return show(sc, [], null); }   // (the 3000-tick wait starts with the voice: below)   // a vision leaves the command list empty (the real recording)
     return show(sc, [[COMMAND1[160], done]], null);
   }
+  // 917a: Paul's face sequence ([47D0] - 1) = 2 * min(8, [0002] >> 6) + ([00F4] >= 0x10). The eye strip behind the face (PAUL sprites 1-9) turns
+  // bluer every 64 time units (4 days), and the odd sequences add the weathered cheeks (sprite 26) once Paul has walked the desert ([00F4], 3f49).
+  // ([478C] = 1 at 096a is only the lip-sync length.)
+  const paulSeq = () => 2 * Math.min(8, g.time >> 6) + (g.st[0xf4] >= 0x10 ? 1 : 0);
   if (V.mirror && V.kind === 'cave') {   // 0ea6 -> 0ed0: MIRROR (resource 0x3B) sprites 0 and 1, the face (0f08), sprite 2; the menu DS:20C2
     sc.className = 'room';
     const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
@@ -1771,7 +1775,7 @@ async function render() {
     // else Paul's alone (0960: PAUL, person 0x2D)
     const chani = !!(g.w(0x10) & 0x80), dxp = chani ? 0x2d : 0;
     if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
-    if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: 0 /* sequence 0: the odd ones add frame 16, the lined cheeks; NOT PORTED: what [478C] = 1 (096a) selects, and the eye highlights (PAUL sprites 27-28) */ }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
+    if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: paulSeq() }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
     const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; lastPanel = null; await render(); }, false);   // 0eb9: transition 4 back to the room
     let menu = [[COMMAND1[0xb9], () => { V.mirror = false; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }], [COMMAND1[0x9c], away]];

@@ -42,3 +42,9 @@ Items built from the code (or measured once) that still want a capture of the re
 - The worm drawn over DFL2 (VER.BIN frames, one per picture): position and motion against a recording of a real ride.
 - The destination window when calling a worm ([473E] = 0, 439f): ours shows the ornithopter cockpit.
 - VER.HNM with SN8 at the start; DFL2 at 18 ticks a picture.
+
+## Walking too far in the desert (recorded by the user, not built yet)
+- Code (3f49 / 2e62 -> 3723 / 3757): each step in the open counts in [4735]; at steps 20, 36, 52 SUN.HSQ and a pause; at 55 WORMSUIT and
+  DEAD3.HNM in five transitions, 5 hours pass, Paul is put inside the last place (401f; a sietch's room 2, the palace's room 10), [E7] + 1
+  (the "found unconscious in the desert" lines). The user's recording matches: three suns at night, DEAD3 (the face drying to a skull), then
+  Leto talking in the palace. Reference: source_assets/compare/desert_collapse_real.png.

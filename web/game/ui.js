@@ -888,22 +888,33 @@ async function mapInset(place, palette = null) {
     const t = h('canvas', { width: w, height: hh }); t.getContext('2d').putImageData(im, 0, 0); return [t, X, Y]; };
   const [fr, fx, fy] = await sp('assets/panel/PALPLAN_007.bin', 130, 74, 168, 23); x.drawImage(fr, fx, fy);   // DS:22E4: PALPLAN 7 at (168, 23)
   if (!s) return cv;
-  // a2dd -> 5b55: the map centred on the place; the view drawn as the Dune Map draws it (zoomed ground, 5dce the icons and troop figures, 62fe the
-  // place's marker: ICONES 0x36 standing on it), seen through the window (176, 32)-(288, 88) (DS:22F4) with the place at its middle
-  const full = h('canvas', { width: 320, height: 152 }), f = full.getContext('2d'); f.imageSmoothingEnabled = false;
-  const view = { xw: g.w(place + 2), row: Math.max(-75, Math.min(75, s.y)) }, wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
-  const SP = (xw, row) => [160 + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - view.row) * 4];
-  drawZoomed(f, view.row, view.xw, 0, 0, 320, 152, 0, 0, palette ? ZRAW : ZCOL);
-  const at = async (k, px, py) => { const im = await onmap(k); if (im?.naturalWidth) f.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); };
-  const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]], T = g.troops;
-  for (const q of g.sietches) { if (!q.discovered) continue; const [px, py] = SP(g.w(q.o + 2), q.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; await at(mapIcon(q), px, py);
-    for (let id = g.st[q.o + 9], guard = 0; id && guard++ < 70; ) { const t = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!t || (g.st[o + 3] & 0x40)) continue;
-      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[q.o + 10] & 2 ? 8 : 0)) & 15], fr0 = troopFrames(t)[0]; if (fr0) await at(fr0[0], px + ox + (fr0[1] ?? 0), py + oy + (fr0[2] ?? 0)); } }
-  for (const t of T.filter(t => t.atreides && t.rallied && t.moving && t.dest)) { const [px, py] = SP(t.pos.x, t.pos.y), fr0 = troopFrames(t)[0]; if (fr0) await at(fr0[0], px, py); }
+  // a2dd -> 5b55: the map centred on the place, [46EB] = 1, the window (176,32)-(288,88) (DS:22F4); map_draw_zoomed_globe then takes its other branch
+  // (b714): the map at its own scale - for each of the window's 56 rows the map row [197E] - 27 + r, its 2 x width bytes copied from the one at
+  // the centre x word less half the window (b7d2: wrapping round; a row narrower than the window centred in it), each byte the palette entry
+  // 16 + (byte & 15) as the zoomed map's (the driver's [390D] blit). Then 5dce the places' icons and the troops at the same scale (b647 with
+  // [46EB] = 1: no zoom, the window's centre (232, 59)), and 62fe the place's marker, ICONES 0x36 standing on it.
+  const W0 = 176, Y0 = 32, WW = 112, WH = 56, CX = W0 + WW / 2, CY = Y0 + ((WH - 1) >> 1), M = MAPTEX.d, T = MAPTEX.t, CENTRE = 0x62fc;
+  const view = { xw: g.w(place + 2), row: s.y }, cols = palette ? ZRAW : ZCOL, im = x.createImageData(WW, WH);
+  const r0 = view.row - ((WH - 1) >> 1);
+  for (let r = 0; r < WH; r++) { const R = r0 + r, a = Math.min(98, Math.abs(R)), off = T.getUint16(a * 8), w2 = 2 * T.getUint16(a * 8 + 2), si = CENTRE + (R < 0 ? -off : off);
+    let dst = 0, n = WW; const p = Math.floor((view.xw & 0xffff) * w2 / 65536); if (w2 < WW) { dst = (WW - w2) >> 1; n = w2; }
+    let ax = p - (n >> 1); if (ax < 0) ax += w2;
+    for (let k = 0; k < n; k++) { const b = M[si + ((ax + k) % w2)] ?? 0, c = cols[16 + (b & 15)] ?? [0, 0, 0], o = 4 * (r * WW + dst + k); im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } }
+  const win = h('canvas', { width: 320, height: 152 }), f = win.getContext('2d'); f.putImageData(im, W0, Y0);
+  const wOf = r => T.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
+  const SP = (xw, row) => [CX + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) / 65536), CY + (row - view.row)];
+  const at = async (k, px, py) => { const im2 = await onmap(k); if (im2?.naturalWidth) f.drawImage(im2, Math.round(px - im2.width / 2), Math.round(py - im2.height / 2)); };
+  // 5dce / 5e42: only the known places, with the small icons at this scale (base 0x3A instead of 0x7A, the same kinds; +5 beyond reach)
+  // (they are ICONES sprites - a2f4 loads ICONES before 5dce - in the screen's colours: the scene's time-of-day palette, VIS's where a vision defines them)
+  const SKYP = SKY.palettes[skyPhase()], scr = i => palette && (i === 0 || (i >= 128 && i < 192) || (i >= 240 && i < 255)) ? palette[i] : [SKYP[3 * i], SKYP[3 * i + 1], SKYP[3 * i + 2]];
+  const icon = async (k, px, py) => { const [w, hh] = PANELDATA.sizes[k] ?? [0, 0]; if (!w) return; const b = new Uint8Array(await fetch(fresh(`assets/panel/ICONES_${String(k).padStart(3, '0')}.bin`)).then(r => r.arrayBuffer())), t = h('canvas', { width: w, height: hh }), tx = t.getContext('2d'), id = tx.createImageData(w, hh);
+    for (let i = 0; i < w * hh; i++) if (b[i]) { const c = scr(b[i]); id.data.set([c[0], c[1], c[2], 255], 4 * i); } tx.putImageData(id, 0, 0); f.drawImage(t, Math.round(px - w / 2), Math.round(py - hh / 2)); };
+  for (const q of g.sietches) { if (!q.discovered) continue; const [px, py] = SP(g.w(q.o + 2), q.y); if (px < W0 - 20 || px > W0 + WW + 20 || py < Y0 - 20 || py > Y0 + WH + 20) continue; await icon(mapIcon(q) - 0x40, px, py); }
   // its two colours, 236 (outline) and 239 (fill), are not VIS's: the screen's own, measured on your capture (dark and light blue)
-  const mk = h('canvas', { width: 10, height: 16 }); { const b = new Uint8Array(await fetch(fresh('assets/panel/ICONES_054.bin')).then(r => r.arrayBuffer())), mx = mk.getContext('2d'), im = mx.createImageData(10, 16);
-    for (let i = 0; i < 160; i++) { const c = b[i] === 236 ? [0, 0, 144] : b[i] === 239 ? [80, 96, 240] : null; if (c) im.data.set([...c, 255], 4 * i); } mx.putImageData(im, 0, 0); } f.drawImage(mk, 160 - 5, 76 - 16);   // 62fe: standing on the place (y - its height)
-  x.drawImage(full, 104, 48, 112, 56, 176, 32, 112, 56);
+  const mk = h('canvas', { width: 10, height: 16 }); { const b = new Uint8Array(await fetch(fresh('assets/panel/ICONES_054.bin')).then(r => r.arrayBuffer())), mx = mk.getContext('2d'), im3 = mx.createImageData(10, 16);
+    for (let i = 0; i < 160; i++) { const c = b[i] === 236 ? [0, 0, 144] : b[i] === 239 ? [80, 96, 240] : null; if (c) im3.data.set([...c, 255], 4 * i); } mx.putImageData(im3, 0, 0); }
+  f.drawImage(mk, CX - 5, CY - 16);   // 62fe: standing on the place (y - its height)
+  x.drawImage(win, W0, Y0, WW, WH, W0, Y0, WW, WH);   // only what falls inside the window
   return cv;
 }
 // The notice's voice (seg000:2c4a -> 9ef1 -> 9efd, [47DC] = 1 -> a6f8): the speaker's letter ('A' + person, 'O' from 14 on) and number 0x3E7 + the
@@ -1837,7 +1848,7 @@ function origPanel(cmds0) {
   const liveRows = () => talkRow >= 0 && speaking() ? rows.map((r, k) => k === talkRow ? COMMAND1[0x8f] : r) : rows;
   if (talkRow >= 0 && speaking()) { const t = setInterval(() => { if (!cv.isConnected) return clearInterval(t); if (!speaking()) { clearInterval(t); paint(); } }, 150); }
   V.panelSelName = name => { const i = name == null ? -1 : rows.findIndex(r => r === name); const ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // d5dd: the row highlighted from outside the panel
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: shown.map(c => !!c[2]), sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book', open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };

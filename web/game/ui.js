@@ -1364,6 +1364,8 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
   if (isNew) { const i = g.mail.inbox.indexOf(m); if (i >= 0) g.mail.inbox.splice(i, 1); g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); if (m.n >= 163) st[0xbf] &= ~1; }   // 2a7f; 292f
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
+  if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) (g.extra.bookOrder ??= []).push(line.off);   // the book collects it
+    speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
   Object.assign(c, { stage: 'call', m, sender, line, text }); st[0xe9] = sender; persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }

@@ -638,9 +638,9 @@ async function beginLeg(F) {
   V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
-  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps || f.dir && mapCell(f.path[f.step].xw, f.path[f.step].row) === g.w(g.sietch(f.to).o + 6)) return arrive();
-    f.next = nextClip(f.clip, aheadHeight(f)); if (V.kind === 'flying') drawFlyMap(); }, 3840);
+    f.next = nextClip(f.clip, aheadHeight(f)); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
 }
 async function startFlight(from, s, pos = null, orni) {
@@ -659,6 +659,22 @@ function extendPath(f) { if (f.dir) while (f.path.length <= f.step + 8) f.path.p
 function steer(d) { const f = V.fly; if (!f?.dir || f.arriving) return; const p = f.path[f.step]; f.path.length = f.step; f.path.push({ ...p, h: (p.h + d) & 255, frac: 0x80 }); extendPath(f); }
 // TOWARDS NEAREST PLACE (50c4 -> 5344): the place (not flagged +0A bit 0x80) with the smallest larger of the x difference's high byte and the row difference
 function nearestPlace(p) { let best = null, bd = 0xffff; for (const s of g.sietches) { if (g.st[s.o + 10] & 0x80) continue; const dx = Math.abs(g.w(s.o + 2) - p.xw) >> 8, dr = Math.abs(s.y - Math.round(p.row)), d = Math.max(dx, dr); if (d < bd) { bd = d; best = s; } } return best; }
+// seg000:4182, after each step of an ornithopter flight (not one bound for a fort the Atreides have taken, 5d36): over Harkonnen land (the map
+// byte's owner bits = 0x30) SKIP TO DESTINATION is greyed (21FD |= 0x40) and a count [4726] goes down by 0x20 a step: the first step over it raises
+// the warning ([23] = 4 -> 3637), the eighth shoots the ornithopter down (event 2, [46D9] = 2); off their land the count starts again.
+function zoneStep(f) {
+  const p = f.path[f.step], d = g.sietch(f.to), taken = d.area >= 0x28 && (g.st[d.o + 10] & 8);
+  if ((!f.dir && taken) || g.mapFlag(mapCell(p.xw, p.row)) !== 0x30) { f.zone = 0; f.overZone = false; return false; }
+  const first = !f.zone; f.overZone = true; f.zone = ((f.zone ?? 0) - 0x20) & 255;
+  if (!f.zone) { gameOver(2); return true; }
+  if (first) { f.paused = true; V.kind = 'zonewarn'; render(); return true; }
+  return false;
+}
+// the game ends (seg000:0d8e): [46D9] the event, its words COMMAND1 0xBA + event (2 shot down over Harkonnen land, 3 the Water of Life, 4 shot
+// on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
+// then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
+function gameOver(ev) { stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
+  V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; persist(); render(); }
 // SKIP TO DESTINATION (seg000:4ffb): the footage stops, the steps run at once (at most 200, each with its hour count, 4b3b) until the destination's cell,
 // then you are there (5039 -> 4fc3 -> 4002): the ornithopter joins its stock, no approach video and no landing ([4732] bit 0 clear)
 function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return;
@@ -669,7 +685,10 @@ function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return
 function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval(f.timer); const s = g.sietch(f.to), kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : 8;
   if (kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
-function endPlayer(s, approached = false) { const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
+// seg000:503c, on arriving: unless the place is under attack (+0A bit 2) or a fort the Atreides took (5d36), Harkonnen troops there (5098) and
+// no Fremen attacking them means Paul is shot (event 4)
+function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
+function endPlayer(s, approached = false) { if (shotOnArrival(s)) return gameOver(4); const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
   V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
@@ -741,7 +760,7 @@ async function renderFlying(sc) {
   // the menu (2fd7): toward a place SKIP TO DESTINATION (DS:21FC -> 4ffb); over the desert BACK TO STARTING POINT (2200 -> 50a5), from game phase 0x32
   // TOWARDS NEAREST PLACE too (2204 -> 50c4); then CHANGE DESTINATION (21F8 -> 497a)
   const change = [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }];
-  const cmds = !f.dir ? [[COMMAND1[168], () => endFlight(true)], change]
+  const cmds = !f.dir ? [[COMMAND1[168], () => endFlight(true), !!f.overZone], change]
     : [[COMMAND1[171], () => startFlight(null, g.sietch(f.home), flyPos(f))], ...(g.phase >= 0x32 ? [[COMMAND1[169], () => startFlight(null, nearestPlace(flyPos(f)), flyPos(f))]] : []), change];
   show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
 }
@@ -886,6 +905,22 @@ async function render() {
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
   else if (V.kind === 'flying') { if (!V.fly) { V.kind = 'outside'; return render(); } return await renderFlying(sc); }
+  else if (V.kind === 'zonewarn') {   // seg000:3637: the cockpit's background (439f) and the warning at (102,78); CHANGE DESTINATION or IGNORE WARNING (DS:1F9E)
+    if (!V.fly) { V.kind = 'outside'; return render(); }
+    sc.className = 'room'; const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    const SKYH = [20, 20, 20, 18]; for (let k = 0; k < 4; k++) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, SKYH[k]); for (let px = 0; px < 320; px += 40) c.drawImage(band, px, 20 * k); }
+    for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); }
+    COMMAND1[190].split('\n').forEach((ln, i) => smallText(c, ln, 102, 78 + i * 8, 'rgb(255,255,255)')); sc.append(cv);
+    show(sc, [[COMMAND1[87], () => { V.fly.paused = false; V.kind = 'flight'; V.mp = null; render(); }], [COMMAND1[173], () => { V.fly.paused = false; V.kind = 'flying'; render(); }]], h('div', { class: 'dim' }, 'Over Harkonnen land: eight steps over it and the ornithopter is shot down (seg000:4182).'));
+    return;
+  }
+  else if (V.kind === 'gameover') {
+    const ev = V.gameOver ?? 2, who = PEOPLE[[242, 255, 12, 5, 10, 255, 9, 11][ev]] ?? '', words = COMMAND1[0xba + ev - 1] ?? '';
+    sc.className = 'room'; sc.append(h('div', { style: 'position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:8%;color:#e8d8a0;font-size:15px;text-align:center;white-space:pre-line' }, (who ? who + ': ' : '') + '"' + words + '"'));
+    const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; V.gameOver = null; start('DUNE37S0.SAV'); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
+      : [[COMMAND1[185], () => { V.gameOver = null; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }]];
+    show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
+  }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }
   show(sc, cmds, info);
 }
@@ -1150,7 +1185,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? `" ${m[1]} "` : /^What\?$/i.test(t) ? '" What ? "' : t; };
@@ -1739,4 +1774,4 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas };
+window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };

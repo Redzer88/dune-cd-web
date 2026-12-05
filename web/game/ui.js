@@ -2895,9 +2895,18 @@ async function renderMap(sc, flight = false) {
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
+    const densStrips = () => {
+      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
+      // outside the window's frame, out to the map's edges on each side (the strips are placed with the window's offset added, hence the - ODX / - ODY)
+      const wx0 = 75 + ODX, wy0 = 15 + ODY, wx1 = wx0 + 170, wy1 = wy0 + 108;
+      strip('left', 0 - ODX, wy0 - ODY, wx0, 108, -30, 0); strip('right', wx1 - ODX, wy0 - ODY, 320 - wx1, 108, 30, 0);
+      if (mp.dens.row > -44) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.dens.row < 44) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); 
+    };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
       ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
+    } else if (!dens && mp.mode === 'move' && mp.dens) {   // the prospectors' destinations: the window's own arrows around it
+      densStrips();
     } else if (!dens) {
         mk('left', 'left:0;top:0;width:2.6%;height:100%', -1, 0);
     mk('right', 'right:0;top:0;width:2.6%;height:100%', 1, 0);
@@ -2924,11 +2933,7 @@ async function renderMap(sc, flight = false) {
           const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); ol.remove(); if (nx !== x0 || ny !== y0) { g.setw(0x11c1, nx); g.setw(0x11c3, ny); persist(); render(); } };
           addEventListener('mousemove', mv); addEventListener('mouseup', up); });
         hot.append(bar); }   // the arrows below sit just outside the frame and reach 16 pixels out (not at the Dune Map's own border)
-      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
-      // outside the window's frame, out to the map's edges on each side (the strips are placed with the window's offset added, hence the - ODX / - ODY)
-      const wx0 = 75 + ODX, wy0 = 15 + ODY, wx1 = wx0 + 170, wy1 = wy0 + 108;
-      strip('left', 0 - ODX, wy0 - ODY, wx0, 108, -30, 0); strip('right', wx1 - ODX, wy0 - ODY, 320 - wx1, 108, 30, 0);
-      if (mp.dens.row > -44) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.dens.row < 44) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); }
+      densStrips();}
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;

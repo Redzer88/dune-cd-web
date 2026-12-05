@@ -1558,10 +1558,10 @@ async function renderMap(sc, flight = false) {
     boxAt(x, 10, 6, 181, 55, BLUEBOX, BLUEEDGE); const n = T.filter(q => q.atreides && q.rallied).length; const lines = COMMAND1[225].replace(/  0$/, '  ' + n).split('\n');
     lines.forEach((ln, i) => tallText(x, ln, 10 + (181 - tallWidth(ln.trim())) / 2 - 0, 9 + i * 10 + (i > 2 ? 0 : 0), 'rgb(8,8,40)')); }
   // the troop leader's portrait: the same Fremen as the one standing in his sietch (seg000:9123: kind = troop id mod 3: blue FRM1, brown FRM2, green FRM3; head = id div 3 mod 15 or 17, so the face stays with the troop wherever it moves), drawn from the sheet's own frame lists and scaled into the box
-  // The troop box shows the leader's conversation picture (FRM1-3, 198/188/149 x 152) at its own size, cut to a 60x60 window on the face: the
-  // game draws it through its talking-head code (seg000:9719 -> 9efd / a75c, not read yet). The corners come from the user's captures of the
-  // real game (2026-12-05): FRM3 measured (correlation 0.94 at (55,25)), FRM1 and FRM2 placed by eye from the eyes and mouth.
-  const FACECROP = { FRM1: [65, 56], FRM2: [78, 26], FRM3: [55, 25] };
+  // The troop box shows the leader's conversation picture at its own size through a 60x60 window (seg000:79ee -> 7aab-7b09): the head is number
+  // 0x0E + (troop id mod 3) = FRM1-3 (9123; variant (id / 3) mod 15 or 17), and the table at DS:22B9 gives each head's corner in its picture:
+  // FRM1 (72,61), FRM2 (84,29), FRM3 (56,26); our pictures start at (1,1), hence -1 (checked: FRM3 matches the user's capture at (55,25), 0.94).
+  const FACECROP = { FRM1: [71, 60], FRM2: [83, 28], FRM3: [55, 25] };
   const face = async (X0, Y0, w, hh) => { const sh = 'FRM' + (1 + (t ? t.id : 0) % 3), H = HEADS?.[sh], q = H ? Math.floor((t ? t.id : 0) / 3) % ((t ? t.id : 0) % 3 === 0 ? 15 : 17) : 0; const key = sh + '.' + q;
     if (!portraits[key] && H) { const c = document.createElement('canvas'); c.width = H.rect[2]; c.height = H.rect[3]; const cx = c.getContext('2d');
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }

@@ -1717,7 +1717,7 @@ setInterval(() => {
   if (Date.now() - (V.drawnAt ?? Date.now()) < 5000) return;
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
-let renderGen = 0;   // each drawing's number: a slow one (the map's pictures loading) gives way to a newer one
+let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
 async function render() {
   if (!g || V.holdRender) return; renderGen++; orniCheck();
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
@@ -2489,7 +2489,8 @@ function drawGround(x, sx, sy, B) {
 }
 const BLUEBOX = 'rgb(123,153,222)', BLUEEDGE = 'rgb(48,66,140)', GOLD = 'rgb(214,176,60)';
 let BOXES = [];   // the boxes drawn on the map this time: the emblem's layer leaves them clear, so a box is always in front
-function boxAt(x, X, Y, W, H, fill, edge) { BOXES.push([X, Y, W, H]); x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
+function boxAt(x, X, Y, W, H, fill, edge) { const tf = x.getTransform?.(); BOXES.push([X + (tf?.e ?? 0), Y + (tf?.f ?? 0), W, H]);   // where it is really drawn (the troop's box may be moved down)
+  x.fillStyle = edge; x.fillRect(X, Y, W, H); x.fillStyle = fill; x.fillRect(X + 1, Y + 1, W - 2, H - 2); }
 // The spoken line as the game sets it with the Mixer's text on Subtitles ([28E7] = 0; 8d62, 8e16, 8b11, 9046, 9025): the box DS:223C (320 wide) less 16
 // each side = 288; each word costs its width plus a gap of 6 (8e52); a word that does not fit with its gap, nor without it, starts a new line; a full
 // line spreads what is left over its gaps (8e9e: 6 + rest / (words - 1), the remainder one pixel more on the first gaps); the last line and one ended by
@@ -2683,7 +2684,7 @@ async function renderMap(sc, flight = false) {
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
     figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
-  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || (mp.troop != null && mp.mode !== 'move' && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
       if (s.area >= 0x20 && !(g.st[s.o + 10] & 8)) return; if (o.picked.length >= 3) o.picked = []; o.picked.push(s.k); V.tip = s.name; render(); if (o.picked.length >= 3) setTimeout(() => { if (V.order === o) doneOrder(); }, 250); return; }
@@ -2758,6 +2759,11 @@ async function renderMap(sc, flight = false) {
       hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${(81 + ODX) / 3.2}%;top:${(113 + ODY) / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
     { const kx = 65536 / (8 * wOf(mp.view.row)), u0 = (mp.view.xw - 156 * kx) / 256, u1 = (mp.view.xw + 156 * kx) / 256, r0 = mp.view.row - 18, r1 = mp.view.row + 18, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
       x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
+    // 8140-81d1: the destinations picked, as a line from the troop to each in turn: colour 0x0C (ONMAP: 227,0,0), dotted (pattern 0x5555), in the window
+    if (mp.mode === 'move' && V.order?.picked.length) { const tq = g.troop(V.order.troop), pts = [tq.at, ...V.order.picked.map(k => g.sietch(k))].filter(Boolean).map(q => toWin(g.w(q.o + 2), q.y));
+      x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip(); x.fillStyle = 'rgb(227,0,0)';
+      for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0; for (let j = 0; j <= n; j += 2) x.fillRect(Math.round(x0 + (x1 - x0) * j / Math.max(1, n)), Math.round(y0 + (y1 - y0) * j / Math.max(1, n)), 1, 1); }
+      x.restore(); }
     x.restore();
   }
   const t = mp.troop != null ? g.troop(mp.troop) : null, ch = 6;
@@ -2910,6 +2916,21 @@ async function renderMap(sc, flight = false) {
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
       ck('left', 57, 45, 34, 89, -1, 0); ck('right', 231, 45, 34, 89, 1, 0); if (cc.row > -42) ck('up', 91, 27, 140, 28, 0, -1); if (cc.row < 42) ck('down', 91, 124, 140, 28, 0, 1);   // each reaches 10 pixels into the map and about 24 beyond its edge
     } else if (!dens && mp.mode === 'move' && mp.dens) {   // the prospectors' destinations: no arrows on the map (the compass scrolls the window, 8831)
+      // 81ec: a click in the window picks the place nearest the pointer (5e6d: |dx| + |dy| under 9) and adds it (8256); pointing at one names it in the
+      // window's bar (5692: its type and name at +6, the troops there with ONMAP 0x82 and their number at +0x71); a click outside the window ends it (8246)
+      const near = (gx, gy) => { let best = null, bd = 9; for (const d of densIcons) { const e = Math.abs(d.px - gx) + Math.abs(d.py - gy); if (e < bd) { bd = e; best = d.s; } } return best; };
+      const lab = h('canvas', { width: 160, height: 8, style: `position:absolute;z-index:6;pointer-events:none;display:none;image-rendering:pixelated;left:${(81 + ODX) / 3.2}%;top:${(113 + ODY) / 1.52}%;width:${160 / 3.2}%;height:${8 / 1.52}%` });
+      const lx = lab.getContext('2d'), barBg = x.getImageData(81 + ODX, 113 + ODY, 160, 8); let shown = null;
+      const showLab = async q => { if (q === shown) return; shown = q; if (!q) { lab.style.display = 'none'; return; } lx.putImageData(barBg, 0, 0);
+        const pal = q.k < 2, vill = !pal && q.area === 0x21, fort = !pal && q.area > 0x21; smallText(lx, `${COMMAND1[pal ? 68 : vill ? 69 : fort ? 70 : 67].trim()} ${q.name}`, 0, 0, 'rgb(232,243,253)');
+        const n = g.troops.filter(t2 => t2.atreides && t2.rallied && t2.at?.k === q.k).length; if (n) { const ic = await onmap(0x82); if (ic && shown === q) { lx.drawImage(ic, 0x71 - 6, 0); smallText(lx, ':' + n, 0x71 - 6 + ic.width + 1, 0, 'rgb(232,243,253)'); } }
+        lab.style.display = 'block'; };
+      const wz = h('div', { title: '', style: `position:absolute;z-index:5;left:${(80 + ODX) / 3.2}%;top:${(22 + ODY) / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
+        onmousemove: ev => { const r = wz.getBoundingClientRect(); showLab(near(80 + (ev.clientX - r.left) / r.width * 160, 22 + (ev.clientY - r.top) / r.height * 89)); }, onmouseleave: () => showLab(null),
+        onclick: ev => { ev.stopPropagation(); const r = wz.getBoundingClientRect(), q = near(80 + (ev.clientX - r.left) / r.width * 160, 22 + (ev.clientY - r.top) / r.height * 89); if (q) choose(q); } });
+      hot.append(wz, lab);
+      hot.append(h('div', { title: 'Close', style: `position:absolute;z-index:8;left:${(75 + ODX) / 3.2}%;top:${(15 + ODY) / 1.52}%;width:${11 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('hand')}`, onclick: ev => { ev.stopPropagation(); V.order = null; mp.mode = 'troop'; render(); } }));   // 5963 -> 82a0 -> d2e2: the X ends the choice (the window goes with it)
+      hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'move') return; V.order = null; mp.mode = 'troop'; render(); });
     } else if (!dens) {
       // no scrolling zones on the map: the game's map arrows are the panel's compass only (DS:1CE4-1D0E -> 881f-882e)
     } else {   // with the density window up the arrows sit just outside its frame
@@ -2964,7 +2985,7 @@ async function renderMap(sc, flight = false) {
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
-  if (gen !== renderGen) return;   // a newer drawing has started (e.g. SEE SPICE DENSITY chosen while the map was still loading): this one is dropped
+  if (mapDoneGen > gen) return;   // a newer drawing has already been shown (e.g. SEE SPICE DENSITY chosen while the map was still loading): this older one is dropped
   // get_mouse_cursor_image_addr (dc6a): around the current window ([DC58]: the density window's map, DS:46E3 = its frame + (5,7), 160 x 89, while it
   // is up; else the map's own (4,4)-(316,148), DS:1482) the pointer is an arrow within 50 columns left or right on its rows and 25 rows above or
   // below on its columns; a click with an arrow is the compass's arrow (d694: DS:1B9C-1BC6 -> 881f-882e)
@@ -2977,6 +2998,7 @@ async function renderMap(sc, flight = false) {
   hot.addEventListener('click', ev => { if (ev.target !== hot || flight || !V.overlay || mp.mode !== 'idle') return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;
     if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
   if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
+  mapDoneGen = Math.max(mapDoneGen, gen);
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

@@ -2896,11 +2896,11 @@ async function renderMap(sc, flight = false) {
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
     const densStrips = () => {
-      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens.u += dx; mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + dy)); render(); } }));   // moves only the density window
+      const strip = (dir, l, tp, w, hh, dx, dy) => hot.append(h('div', { title: '', style: `position:absolute;z-index:7;left:${(l + ODX) / 3.2}%;top:${(tp + ODY) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mp.dens = null; mapScroll(dx, dy); } }));   // the Dune Map itself moves, the window following it   // moves only the density window
       // outside the window's frame, out to the map's edges on each side (the strips are placed with the window's offset added, hence the - ODX / - ODY)
       const wx0 = 75 + ODX, wy0 = 15 + ODY, wx1 = wx0 + 170, wy1 = wy0 + 108;
       strip('left', 0 - ODX, wy0 - ODY, wx0, 108, -30, 0); strip('right', wx1 - ODX, wy0 - ODY, 320 - wx1, 108, 30, 0);
-      if (mp.dens.row > -44) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.dens.row < 44) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); 
+      if (mp.view.row > -75) strip('up', wx0 - ODX, 0 - ODY, 170, wy0, 0, -20); if (mp.view.row < 75) strip('down', wx0 - ODX, wy1 - ODY, 170, 152 - wy1, 0, 20); 
     };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };

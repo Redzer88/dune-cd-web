@@ -76,6 +76,10 @@ Items built from the code (or measured once) that still want a capture of the re
 - Still differs: the map inset's frame and the compass window keep their own colours (the game draws them in VIS's blues), and the inset's
   map (the real one is closer, with the sietch icons and the troop's figure; the driver's placing is not decoded).
 
+- Confirmed by the user (ours vs the original, by ear): the voices match; a vision's voice starts once, after the transition in (96d8 says the
+  line without a voice: a0c9 voices only while [EA] <= 0), the 3000-tick wait (15 s) counts from it, and the place name after a troop leader's
+  report finishes before the vision closes. Some recordings hold the line more than once (PC3E9O: three readings in 16 s); the game plays
+  the file until its lip data ends or the vision closes. Still open: whether the original cuts Thufir's third reading (user: only two heard).
 - Notice voices (2c4a -> 9ef1 -> a6f8, [47DC] = 1): the speaker's letter and 0x3E7 + the line's place in the notices' list (person 16), the outdoor
   take ([EA] holds the code, a8e3); all 17 notice lines have their clip (e.g. PO3F4 'The Harkonnens are attacking...', PO3F6 the prospectors,
   PH3F1 Chani's cure). After a troop leader's line with action 13 the place's name follows (a28e / a789). To confirm by ear against the original.

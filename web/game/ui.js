@@ -790,7 +790,7 @@ async function mosaicEffect(sizes) {
   const sc = document.getElementById('scene'); if (!sc) return;
   const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d');
   // the screen as it is: every picture at its own place and size in the 320x152 view (figures, the head, zoomed backdrops), not stretched to it
-  const R = sc.getBoundingClientRect(), kx = 320 / R.width, ky = 152 / R.height; sx.imageSmoothingEnabled = false;
+  const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height; sx.imageSmoothingEnabled = false;   // the inside of the scene (its border left out)
   for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue; const flip = /scaleX\(-1\)/.test(n.style.transform || '');
     try { sx.save(); if (flip) { sx.translate((r.right - R.left) * kx, 0); sx.scale(-1, 1); sx.drawImage(n, 0, (r.top - R.top) * ky, r.width * kx, r.height * ky); } else sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); sx.restore(); } catch {} }
@@ -820,10 +820,13 @@ async function visionCanvas(over = null, live = null) {   // live: the speaker's
   const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const v = scr[i], c = v > 0xffff ? [v >> 16 & 255, v >> 8 & 255, v & 255] : P[0x80 + (v - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
   const base = Uint32Array.from(back), lx = live?.getContext('2d');
   const step = () => {
-    if (lx) { back.set(base); const ld = lx.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) if (ld[4 * i + 3] > 128) back[i] = 0x1000000 | ld[4 * i] << 16 | ld[4 * i + 1] << 8 | ld[4 * i + 2]; }
+    // the speaker one row lower than our close-up frames put him (measured on the user's recording: skin, robe down to row 151, on the panel)
+    if (lx) { back.set(base); const ld = lx.getImageData(0, 0, W, H).data; for (let i = 0; i < W * (H - 1); i++) if (ld[4 * i + 3] > 128) back[i + W] = 0x1000000 | ld[4 * i] << 16 | ld[4 * i + 1] << 8 | ld[4 * i + 2]; }
     rot = rot + 1 & 63;
     let y = Y1 + phase; phase++; let left = Y2 - y; if (left <= 0) { phase = 0; y = Y1; left = Y2 - Y1; }
-    let di = y * W + X1; const r0 = prev - 5; put(r0, r0, 2 * (n / 2 + 5)); prev = di;
+    // the rows outside the band show the picture as it is now (the speaker's mouth moves): in the game the head is drawn on the screen every frame
+    if (lx) scr.set(back); else { const r0 = prev - 5; put(r0, r0, 2 * (n / 2 + 5)); }
+    let di = y * W + X1; prev = di;
     for (const al of WAVE) { put(di, di + al, n); di += W; if (--left === 0) di = Y1 * W + X1; }
     paint(); };
   paint(); let seen = false, born = Date.now(); const t = setInterval(() => { if (cv.isConnected) seen = true; else if (seen || Date.now() - born > 10000) return clearInterval(t); if (seen) step(); }, 30);

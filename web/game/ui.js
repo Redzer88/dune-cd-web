@@ -2323,7 +2323,14 @@ function origPanel(cmds0) {
   const paint0 = paint;
   paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
   { const key = V.kind + '|' + rows.join('|'), copy = c => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
-    let old = lastPanel && (lastPanel.key !== key || V.forceFlip) && !(V.script && lastPanel.script) ? copy(lastPanel.cv) : null; lastPanel = { key, cv, script: !!V.script }; V.forceFlip = false;   // a scene's menu (DS:1FAE / 1FBA) is set once (d338): no flip from one step to the next
+    // The game animates a menu change only through d280 (17 steps of transition 0x18, 6 ticks each), armed by d316 ([DCE6] |= 1, not while an HNM plays: [35A6]).
+    // d316 is called by d323 / d32f / d2e2 and directly: talk start/end (911a, 29c1, 29e5), argue (a258), flight warnings (3562/3583/3669), the map's place,
+    // troop and order menus and their returns (600b, 7841, 7cc6, 430e, 807f, 80a9, 5cda, 5cac, 5f8d), palace plan (1944, 18f7), mixer (a429, ac8d, ac78, acb4, aeb4),
+    // load/save (b2b0, b385), game over / exit (0e38, 0e44). Menus set by d338 / d33a alone never flip: a room drawn anew (2dc4 clears [DCE6]; 2ec6/2ef8),
+    // a scene or notice (1392/1399), the map's main menu (8819), the globe (af40, b95e, bc4a), the mirror (0f05).
+    const base = V.kind === 'mixer' || V.kind === 'book' ? V.back : V.kind, place = [base, V.rec, here()?.o, V.view, !!V.desert].join('|'), notice = !!V.notice;
+    const armed = lastPanel && (lastPanel.key !== key || V.forceFlip) && (lastPanel.place === place || V.forceFlip) && !V.script && !lastPanel.script && !V.mirror && !lastPanel.mirror && V.kind !== 'globe' && lastPanel.kind !== 'globe' && notice === lastPanel.notice;
+    let old = armed ? copy(lastPanel.cv) : null; lastPanel = { key, cv, place, notice, kind: V.kind, script: !!V.script, mirror: !!V.mirror }; V.forceFlip = false;
     if (V.kind === 'map' && V.mp?.mode === 'idle' && !V.mp?.troop) mapMainSnap = copy(cv);
     if (V.flipFromMain) { V.flipFromMain = false; if (mapMainSnap) old = copy(mapMainSnap); }   // every place picked: the main menu back at once (7b36: [DCE6] = 0x80, no flip), then the flip to the place's menu
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }

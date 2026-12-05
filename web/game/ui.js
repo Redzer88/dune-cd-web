@@ -38,6 +38,7 @@ let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; 
 setInterval(() => {
   const now = performance.now(), still = document.hidden || !clockOn || !g || V.kind === 'book' || V.kind === 'mixer' || V.turning;
   if (still) { clockLast = now; return; }
+  if (now - clockLast >= 60000 && V.kind === 'gameover') clockLast = now;   // the game has ended: time stands still
   if (now - clockLast >= 60000) { clockLast += 60000; g.advanceHours(1); persist(); if ((V.kind === 'outside' || V.kind === 'cave') && !V.conv && !V.plan) fadeToNewHour(); }
 }, 1000);
 // ---- the Mixer's settings: kept in the browser (not in the game save), applied at start ----
@@ -680,6 +681,7 @@ function gameOver(ev, faded = false) {
     if (V.flyBox?.fadeTo && V.kind === 'flying') { clearInterval(V.fly?.timer); return V.flyBox.fadeTo(white, done); }
     const sc = document.getElementById('scene'); if (sc) { const veil = h('div', { style: 'position:absolute;inset:0;z-index:8;background:rgb(231,237,237);opacity:0;transition:opacity 1s linear' }); sc.append(veil); requestAnimationFrame(() => { veil.style.opacity = '0.9'; }); return setTimeout(done, 1000); } }
   stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
+  g.setw(2, 0x16c5);   // 0dbc: the time becomes 0x16C5 (the panel shows day 365)
   // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
   V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic(); persist(); render(); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
@@ -939,12 +941,17 @@ async function render() {
     sc.className = 'room';
     if (V.deadFrame) { const bg = h('canvas', { class: 'pic', width: V.deadFrame.width, height: V.deadFrame.height, style: 'height:131.58%' }); bg.getContext('2d').drawImage(V.deadFrame, 0, 0); sc.append(bg); }
     const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3' }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
-    c.fillStyle = BLUEEDGE; c.fillRect(20, 3, 62, 62);
+    // measured on the user's recording of the real game (2026-12-05): a light outline round the box, the words straight on the picture from (87,13),
+    // rows 10 apart, each full row spread to x 287 (justified), the text's own line breaks kept
+    c.fillStyle = 'rgb(200,212,240)'; c.fillRect(20, 3, 62, 62); c.fillStyle = 'rgb(20,16,48)'; c.fillRect(21, 4, 60, 60);
     if (sheet) { const n = HEADS[sheet]?.nspr ?? 0; for (const k of [n - 3, n - 2]) { const im = await headPic(sheet, k); if (im?.naturalWidth) c.drawImage(im, 21, 4); } }
-    const lines = wrapText(words.replace(/\s*\n\s*/g, ' '), 215); c.fillStyle = BLUEEDGE; c.fillRect(86, 3, 230, 8 + lines.length * 10); c.fillStyle = BLUEBOX; c.fillRect(87, 4, 228, 6 + lines.length * 10);
-    lines.forEach((ln, i) => tallText(c, ln, 92, 6 + i * 10, 'rgb(8,8,40)')); sc.append(cv);
+    let row = 0; for (const para of words.split('\n')) { const ls = wrapText(para.trim(), 200);
+      ls.forEach((ln, i) => { const y = 13 + 10 * row++, ws = ln.split(' ');
+        if (i === ls.length - 1 || ws.length < 2) return tallText(c, ln, 87, y, 'rgb(16,16,48)');
+        const gap = (200 - ws.reduce((a, w) => a + tallWidth(w), 0)) / (ws.length - 1); let x = 87; for (const w of ws) { tallText(c, w, Math.round(x), y, 'rgb(16,16,48)'); x += tallWidth(w) + gap; } }); }
+    sc.append(cv);
     const menu = V.exitAsk ? [[COMMAND1[183], () => { V.exitAsk = false; restartAfterDeath(); }], [COMMAND1[184], () => { V.exitAsk = false; render(); }]]
-      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }]];
+      : [[COMMAND1[185], restartAfterDeath], [COMMAND1[179], () => { const sel = document.querySelector('select'); sel?.focus(); sel?.showPicker?.(); }], [COMMAND1[186], () => { V.exitAsk = true; render(); }], [COMMAND1[148], () => render()]];   // " WHAT ? " (9ed5) says it again
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
   }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }

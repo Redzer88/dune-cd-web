@@ -496,9 +496,13 @@ async function headCanvas(w) {
   return shown;
 }
 // the backdrop (what is behind the person) magnified about three times, as the real close-ups show it
-function zoomBack(sc, origin) {
-  const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(${V.cuOn ? 3 : 1});transform-origin:${origin}` }, [...sc.children]); sc.replaceChildren(z);
-  if (!V.cuOn) requestAnimationFrame(() => requestAnimationFrame(() => { z.style.transition = 'transform .4s ease-out'; z.style.transform = 'scale(3)'; }));   // zooms in on entering the conversation
+// 3af9-3b55: the close-up's background. The room is drawn without its people (37b5) and, when the speaker has a spot in it ([47F8 + 4 x person], the
+// troop leader's 0x0F + [476C]; none in a battle, [2B]), DNVGA's mode 6 (3949 -> 3b46) blows the 80 x 38 area at that spot (x up to 0xF0, y up to
+// 0x71) up 4 times over the whole view, at once. Someone without a spot there (a companion) talks over the room as it is.
+function zoomBack(sc, w) {
+  const id = w == null ? null : typeof w === 'number' ? w : (w.slot ?? w.id), p = id != null && !g.st[0x2b] ? V.roomSpots?.[id] : null; if (!p || p[0] < 0 || p[1] < 0) return;
+  const dx = Math.min(0xf0, p[0]), by = Math.min(0x71, p[1]);
+  const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, [...sc.children]); sc.replaceChildren(z);
 }
 
 // ---------- helpers ----------
@@ -570,7 +574,7 @@ async function creditsRoll() {
           for (const [k, X, fl] of [[4, 0, true], [4, 236, false], [3, 83, false]]) { const im = new Image(); im.src = fresh(`assets/img/BACK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} x.save(); if (fl) { x.translate(X + im.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, 0); x.restore(); }
           sc.append(cv); }
         else { const fake = c.area === 0x20 ? g.sietch(0) : { k: 1, area: c.area }, rec = areaOf(fake)?.rooms[c.room - 1]; if (rec) sc.append(h('img', { src: 'assets/rooms/' + salOf(fake).files[rec.layout] })); }
-        V.cuOn = false; zoomBack(sc, '70% 40%'); V.cuOn = true; sc.append(await headCanvas({ id: c.head, name }));
+        V.cuOn = false; zoomBack(sc, c.head); V.cuOn = true; sc.append(await headCanvas({ id: c.head, name }));
       }
       sc.append(h('div', { class: 'cap', style: 'bottom:2%;top:auto' }, name.trim()));
       document.getElementById('scene')?.replaceWith(sc);
@@ -1000,9 +1004,10 @@ document.addEventListener('click', e => {
   if (id != null && id < 16) V.panelRunName(COMMAND1[119 + id]);
 });
 function drawSlots(sc, sheet, layout, slots) {
+  V.roomSpots = [];   // [47F8] filled again for this room
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
-  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; if (w.id < 23) V.figPos[w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8)
+  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; if (w.id < 23) V.figPos[w.id] = [m.x, m.y]; (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
     if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
     const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
@@ -1739,7 +1744,7 @@ async function render() {
     const vis = V.notice.vision ? await visionCanvas(over, head, subs) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
     else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
-      if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
+      if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, w); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
     if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)
     else if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
@@ -1767,7 +1772,7 @@ async function render() {
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
-    if (cuW) zoomBack(sc, '78% 40%');
+    if (cuW) zoomBack(sc, cuW);
     if (at && !cuW) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
@@ -1812,7 +1817,7 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
-    if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
+    if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }

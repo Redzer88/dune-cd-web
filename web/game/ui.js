@@ -229,8 +229,9 @@ function restore() {
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g);
-    // LOAD GAME on the Globe (b404: [FB] kept across the load) ends the results if open (b40f) and sets the Globe up again (b96b, b8ea, ba9e) on the loaded game's position
-    try { if (sessionStorage.getItem('dune.toGlobe')) { sessionStorage.removeItem('dune.toGlobe'); V.globeBack = V.kind; V.kind = 'globe'; V.gl = null; } } catch {}
+    // LOAD GAME on the Globe (b404: [FB] kept across the load): the results closed if open (b40f), then opened (b96b: globe_slide_decorations_open, [DD02] set) -
+    // the results Globe, turned to the loaded game's position (ba9e)
+    try { if (sessionStorage.getItem('dune.toGlobe')) { sessionStorage.removeItem('dune.toGlobe'); V.globeBack = V.kind; V.kind = 'globe'; V.gl = { ...globeHome(), results: true, last: performance.now() }; } } catch {}
     // a page reloaded during a flight: the flight is not kept, but Paul had left his place (3fd2: [8] = FF, [114E] = 0) and the ornithopter its stock -
     // he is put down again where he took off ([1150]) with the ornithopter back, so a reload cannot lose it
     if (!V.desert && g.st[8] === 0xff && !g.w(0x114e) && g.w(0x1150) >= 0x100) { const d = g.w(0x1150), k = g.sietches.find(q => q.o === d)?.k; if (k != null) {

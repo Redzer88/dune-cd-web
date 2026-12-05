@@ -971,7 +971,10 @@ function talk(w, topic) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : w.id !== 3 && w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
-    if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev); }
+    if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
+      // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
+      const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
+      if (nw) { V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
     else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : '')); }   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);

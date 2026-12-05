@@ -280,7 +280,8 @@ function scriptSay(n) {
 function scriptReplay() { const r = V.conv?.last; if (r) startVoice({ id: V.conv.n }, r); }   // 9ed5: " WHAT ? " says the line again
 /** 171a: runs ops until one waits for a click. */
 async function scriptStep() {
-  const S = g.extra.script; if (!S) return scriptEnd();
+  if (V.blocked) return;   // the final picture or the credits are playing
+  const S = g.extra.script; if (!S) return scriptEnd(); if (S.credits) return;   // 167c never returns to the script
   for (;;) {
     const op = sb(S.pc++);
     if (op === 0 || op === 0x12) {                       // 13c8: the room and its cast; 148d (0x12): after a transition, and Paul's companions leave
@@ -295,6 +296,8 @@ async function scriptStep() {
     if (op === 0x0e || op === 0x10) { if (scriptSay(0x0f)) break; continue; }   // 13a0 / 13aa: a Fremen troop's leader speaks (0x0F)
     if (op === 0x0a) { while (g.hour < 13) g.advanceHours(1); V.conv = null; V.msg = ''; break; }   // 1422: time passes to the evening; NOT PORTED: the picture (DS:2290)
     if (op === 0x0c) { V.conv = null; V.msg = ''; break; }   // 1442 (Chani); NOT PORTED: the picture (DS:2298)
+    if (op === 0x14) { persist(); await finalPicture(); return; }   // 14c9 (then 178e: the next click goes on)
+    if (op === 0x16) { S.credits = true; persist(); return creditsRoll(); }   // 167c
     return scriptEnd();                                   // 0xFF the end; 0x14 / 0x16 the ending (not ported here)
   }
   persist(); render();
@@ -321,7 +324,7 @@ function startVoice(w, r) {
 // A conversation shows the person's head and shoulders over a magnified copy of the place. The picture is assembled from the person's own
 // sprite sheet: a frame table (sprite, x, y entries) and sequences (many short frame lists; the game picks one at random every 8 ticks,
 // so the head blinks now and then). The smuggler's head is chosen by his village: sequence = first name byte >> 1 (seg000:9123).
-const HEADSHEET = { 0: 'LETO', 1: 'JESS', 2: 'HAWA', 3: 'IDAH', 4: 'GURN', 5: 'STIL', 6: 'KYNE', 7: 'CHAN', 8: 'HARA', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 13: 'SMUG' };
+const HEADSHEET = { 0x2d: 'PAUL', 0: 'LETO', 1: 'JESS', 2: 'HAWA', 3: 'IDAH', 4: 'GURN', 5: 'STIL', 6: 'KYNE', 7: 'CHAN', 8: 'HARA', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 13: 'SMUG' };
 const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
 const headPics = {};
 async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
@@ -445,6 +448,53 @@ async function collapse() {
   musicOverride = null; applyMusic(); V.blocked = false; persist();
   await dissolve(() => render()); greetOnArrival();
 }
+// ---------- the ending (event script 128F, ops 14 and 16) ----------
+async function finalSprite(k) { const im = new Image(); im.src = fresh(`assets/img/FINAL_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} return im; }
+// 14c9: FINAL.HSQ sprites 0-2 (the red landscape) faded in from black (157e / 1566), the hawk (sprite 3 at (52, 0)) brought in by driver effect 0x22, 300 ticks
+// (1.5 s), then "THE END" (sprite 4 at (90, 64)) faded in. MODEL: the fades' exact steps and effect 0x22 (not decoded) are approximated by opacity.
+async function finalPicture() {
+  V.blocked = true; stopVoice(); V.conv = null; V.msg = ''; musicOverride = 'WORMSUIT'; applyMusic();
+  const sc = document.getElementById('scene'); if (!sc) return;
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:9;background:#000;image-rendering:pixelated;transition:opacity 1.2s linear;opacity:0' }), x = cv.getContext('2d');
+  for (const k of [0, 1, 2]) x.drawImage(await finalSprite(k), 0, 0);
+  sc.append(cv); await new Promise(r => requestAnimationFrame(() => { cv.style.opacity = 1; setTimeout(r, 1300); }));
+  const hawk = await finalSprite(3), end = await finalSprite(4), top = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:10;image-rendering:pixelated;transition:opacity .8s linear;opacity:0' });
+  top.getContext('2d').drawImage(hawk, 52, 0); sc.append(top); await new Promise(r => requestAnimationFrame(() => { top.style.opacity = 1; setTimeout(r, 900); }));
+  await new Promise(r => setTimeout(r, 1500));
+  const t2 = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:11;image-rendering:pixelated;transition:opacity 1s linear;opacity:0' });
+  t2.getContext('2d').drawImage(end, 90, 64); sc.append(t2); await new Promise(r => requestAnimationFrame(() => { t2.style.opacity = 1; setTimeout(r, 1100); }));
+  for (const c of [cv, top, t2]) { c.style.pointerEvents = 'auto'; c.style.cursor = 'pointer'; c.onclick = () => scriptStep(); }   // 178e: any click goes on
+  V.blocked = false; V.finalUp = [cv, top, t2];
+}
+// 167c: WORMSUIT, then the cast list CS:165A, one scene each 600 ticks (3 s) brought in by driver effect 0x3a (ours: the dissolve), the name ([11EB], from
+// COMMAND1 0x121 on, + 1 a scene) at (10, 157) (15a8); at the list's end the game waits for a key and quits to DOS (16f1).
+const CREDITS = [
+  { final: 5 }, { sky: true, head: 0x2d }, { area: 0x20, room: 10, head: 0 }, { area: 0x20, room: 3, head: 1 }, { area: 0x20, room: 6, head: 4 },
+  { area: 0x20, room: 4, head: 3 }, { area: 0x30, room: 2, head: 11 }, { area: 7, room: 3, head: 8 }, { area: 0x20, room: 8, head: 2 },
+  { area: 8, room: 2, head: 5 }, { back: true, head: 9 }, { area: 0x30, room: 2, head: 10 }, { area: 8, room: 3, head: 7 }, { area: 0x10, room: 5, head: 6 }];
+async function creditsRoll() {
+  V.finalUp = null; V.blocked = true; musicOverride = 'WORMSUIT'; applyMusic(); const gen = V.gen;
+  for (let i = 0; i < CREDITS.length; i++) {
+    if (V.gen !== gen) return; const c = CREDITS[i], name = COMMAND1[0x121 + i - 1] ?? '';
+    await dissolve(async () => {
+      const sc = h('div', { id: 'scene', class: 'room' });
+      if (c.final != null) { const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'background:#000' }); cv.getContext('2d').drawImage(await finalSprite(c.final), 64, 52); sc.append(cv); }
+      else {
+        if (c.sky) { sc.append(await skyCanvas('DN20')); const im = new Image(); im.src = fresh('assets/img/INTDS_000.png'); try { await im.decode(); } catch {} const cv = h('canvas', { class: 'pic', width: 320, height: 152 }); cv.getContext('2d').drawImage(im, 0, 60); sc.append(cv); }   // 094a: the sky and INTDS sprite 0 at (0, 60)
+        else if (c.back) { const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'background:#000' }), x = cv.getContext('2d');   // 09ad: BACK.HSQ by the list DS:153A (4 mirrored at 0, 4 at 236, 3 at 83)
+          for (const [k, X, fl] of [[4, 0, true], [4, 236, false], [3, 83, false]]) { const im = new Image(); im.src = fresh(`assets/img/BACK_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} x.save(); if (fl) { x.translate(X + im.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, 0); x.restore(); }
+          sc.append(cv); }
+        else { const fake = c.area === 0x20 ? g.sietch(0) : { k: 1, area: c.area }, rec = areaOf(fake)?.rooms[c.room - 1]; if (rec) sc.append(h('img', { src: 'assets/rooms/' + salOf(fake).files[rec.layout] })); }
+        V.cuOn = false; zoomBack(sc, '70% 40%'); V.cuOn = true; sc.append(await headCanvas({ id: c.head, name }));
+      }
+      sc.append(h('div', { class: 'cap', style: 'bottom:2%;top:auto' }, name.trim()));
+      document.getElementById('scene')?.replaceWith(sc);
+    });
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  V.endScene = document.getElementById('scene'); g.extra.script = null; V.script = null; V.blocked = false; V.cuOn = false;
+  g.extra.over = 'THE END'; persist(); render();   // (the game waits for a key and quits; ours offers the saves)
+}
 async function dead3Stages() {
   const sc = document.getElementById('scene'); if (!sc) return;
   const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:8;background:#000;image-rendering:pixelated' }); sc.append(cv);
@@ -466,7 +516,13 @@ function greetOnArrival() {
     const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(g.st, g.dlg, r, e => ev.push(e), a => g.lineAction(a, w.id)); V.conv.last = r; startVoice(w, r);
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx())}`; persist(); render(); return; }
 }
-function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
+function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; if (!endingCheck(s, V.rec)) render(); }
+// seg000:4072 -> 16fc: Paul's position becoming 0x3002 (room 2 of the Harkonnen capital, area 0x30) with the Dune Map closed ends the game: [2A] = 0xC8
+// written directly (no chapter handler) and the event script 128F (the throne room, then the final picture and the credits, ops 14 / 16)
+function endingCheck(s, rec) {
+  if (s.area !== 0x30 || rec !== 2 || g.st[0x2a] >= 0xc8 || g.extra.script) return false;
+  g.st[0xff] = 0; g.st[0x2a] = 0xc8; g.st[4] = 2; g.st[5] = 0x30; g.eventScript(0x128f); V.script = null; persist(); render(); return true;
+}
 // The two companion boxes (DS:1152/1153, drawn by loc_0d763 as ICONES 65 + portrait, empty frame = 64). Joining (loc_09673):
 // first free box; with both full the first one leaves, the second moves up and the newcomer takes the second. Leaving (loc_09655).
 const boxes = () => [g.st[0x1152], g.st[0x1153]];
@@ -1080,6 +1136,11 @@ async function render() {
     sc.append(h('div', { class: HEADS && HEADSHEET[w.id] ? 'cap cu' : 'cap' }, V.notice.text));
     return show(sc, [[COMMAND1[160], () => { V.notice = null; V.cuOn = false; stopVoice(); render(); }]], null);
   }
+  if (g.extra.over === 'THE END') {   // 16f1: the game stays on the last credit scene, waiting; after a reload ours shows the final picture (14c9)
+    if (V.endScene) { sc.className = V.endScene.className; sc.append(...V.endScene.children); V.endScene = sc; }   // (the scene's own canvases move across, so the picture is kept)
+    else { const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'background:#000' }), x = cv.getContext('2d'); for (const k of [0, 1, 2]) x.drawImage(await finalSprite(k), 0, 0); x.drawImage(await finalSprite(3), 52, 0); x.drawImage(await finalSprite(4), 90, 64); sc.append(cv); }
+    return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null);
+  }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
     const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
@@ -1134,6 +1195,7 @@ async function render() {
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)); }
     cmds = [['See Dune map', () => go('map')]];
+    if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
@@ -1141,7 +1203,7 @@ async function render() {
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troop ? (w.troop.rallied ? 'Fremen Chief: give orders' : 'Fremen Chief: talk') : `Talk to ${w.name}`, () => w.troop ? chief(w.troop) : talk(w)]);
-    if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; render(); }]); }
+    if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push(nb === 1 ? [s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch', () => { V.kind = 'outside'; V.msg = ''; render(); }] : [label, () => { V.rec = nb; V.msg = ''; if (!endingCheck(s, nb)) render(); }]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)
       const counts = {}; for (let r = 2; r <= 12; r++) { const rr = areaOf(s).rooms[r - 1]; if (!rr) continue; const ws = peopleHere(s, rr, r).filter(w => w.id < 16), comp = ws.filter(w => companions().includes(w.id)).length; counts[r] = { people: r === V.rec ? ws.length - comp : ws.length - ws.filter(w => companions().includes(w.id)).length, companions: r === V.rec ? comp : 0 }; }

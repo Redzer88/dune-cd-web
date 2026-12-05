@@ -181,7 +181,7 @@ SHEETS = {
     "PALACE": {0: "POR", 1: "POR", 2: "POR", 3: "POR", 4: "PROUGE", 5: "COMM", 6: "COMM", 7: "COMM",
                8: "EQUI", 9: "EQUI", 10: "BALCON", 11: "BALCON", 12: "CORR", 13: "CORR", 14: "SERRE"},
     "SIET": {i: "SIET1" for i in range(14)},
-    "HARK": {i: ("BUNK" if i in (5, 6) else "HARK") for i in range(8)},   # fortress interiors: room numbers 166/167 -> resource 29 BUNK, layouts 5/6
+    "HARK": {i: ("BUNK" if i in (5, 6, 7) else "HARK") for i in range(8)},   # fortress interiors: room numbers 166-168 -> resource 0x13 + (n - 1) / 16 = 29 BUNK, layouts 5-7 (168: the Harkonnen capital's throne room, area 0x30 record 2); 1-16 keep the place's own sheet
     "VILG": {i: None for i in range(11)},
 }
 CONFIRMED = {
@@ -288,7 +288,7 @@ def main(raw_dir, unp_dir, out_dir):
                 elif not back_name:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             # (no fill: with the flips and scale bits right, the gaps that remain are black in the real game too)
-            if sal_name == "HARK" and i in (5, 6):
+            if sal_name == "HARK" and i in (5, 6, 7):
                 fill_cave(rgba, mask, shade=1.0, sky=False)
             png.write_rgba(os.path.join(out_dir, f"{sal_name}_{i:02d}.png"), 320, 200, bytes(rgba))
             # Palette index LIGHT_SLOT (176 in the cave sheets) is black in the sheet's palette but the game paints it with the

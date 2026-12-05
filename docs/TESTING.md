@@ -58,3 +58,9 @@ Items built from the code (or measured once) that still want a capture of the re
 - The two waits are DNVGA mosaic shimmers (driver entry 25e7, effect table CS:25A9): 0x28 = four 180 ms steps of 2x2 blocks, 0x26 = 2x2, 4x4,
   4x4, 2x2; each step redraws the picture as blocks filled from an offset in the block (lists CS:2FB7 / 2FD7, in turn). Ours redraws every 45 ms
   within a step (the real rate depends on the machine). Not ported: the speaker's voice for the notice lines. To compare on a capture.
+
+## The ending (built)
+- Trigger: entering room 2 of the Harkonnen capital (position 0x3002, 4072). The throne room (room 168: BUNK layout 7, fixed in tools/sal.py) with
+  the cut-scene 128F; op 14 the final picture (FINAL.HSQ 0-4; the fades and driver effect 0x22 approximated); op 16 the cast credits (CS:165A, 3 s
+  each, names COMMAND1 0x121-0x12E at y 157; driver effect 0x3a between scenes approximated by the dissolve), ending on the last scene.
+- To compare with a recording of the real ending: the fades, the credits' transition and timing, each credit scene's background.

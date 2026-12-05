@@ -26,7 +26,7 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 |---|---|---|---|
 | 1071 (from the idle loop 2b2a) | 0x15 | phase 0x14, Paul in the open ([8] = FF) on the main view, alone ([10] = 0), not flying, no cutscene, 1000 ticks after the view was drawn; also starts the Emperor's demands (2090) and the notices | built, emulator-checked (`Game.chapter15`); the tick of [CE7A] taken as 5 ms (5 s) |
 | 11cb (from 1f0d) | 0x60 | the Chani release (1eda) finds no held troops left | built, emulator-checked (`Game.chaniFree`) |
-| 16fc (from 4078) | 0xC8 | Paul's map position becomes 0x3002 at the end of a journey (4057) with [46EB] >= 0: the ending, script cs:128F | missing (with the ending) |
+| 16fc (from 4078) | 0xC8 | Paul's position becomes 0x3002 (4057): entering room 2 of the Harkonnen capital (area 0x30): the ending, script cs:128F | built (the throne room scene, op 14 the final picture, op 16 the cast credits) |
 | 1ec3 -> 1ed3 | 0x64 | a troop Chani released ends its talk in phases 0x60-0x63 | built (core.endTalk) |
 | 2388 (line action 8, the smuggler) | 0x3C | through set_game_phase | built |
 | 4273 (in 425b) | 0x10 | the place whose first word is 0x603 becomes known | built, emulator-checked (`Game.reveal`, also on landing) |
@@ -75,5 +75,5 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 
 ## Order of work
 1. ~~The chapter handlers~~ done.
-2. ~~Direct triggers~~ done except 0xC8 (the ending).
+2. ~~Direct triggers~~ done, the ending included.
 3. ~~Event scripts, line actions 3, 1 / 2 / 7, 8, 15~~ done. All line actions built (see the table for the approximations); was: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

@@ -680,10 +680,17 @@ function gameOver(ev, faded = false) {
   if (!faded) { if (V.fading) return; V.fading = true; const done = () => { V.fading = false; gameOver(ev, true); }, white = SKY.palettes[32];
     if (V.flyBox?.fadeTo && V.kind === 'flying') { clearInterval(V.fly?.timer); return V.flyBox.fadeTo(white, done); }
     const sc = document.getElementById('scene'); if (sc) { const veil = h('div', { style: 'position:absolute;inset:0;z-index:8;background:rgb(231,237,237);opacity:0;transition:opacity 1s linear' }); sc.append(veil); requestAnimationFrame(() => { veil.style.opacity = '0.9'; }); return setTimeout(done, 1000); } }
-  stopFlight(); V.orniTot = orniTotal(); V.orniFlight = false;   // an ornithopter shot down is gone (not a ledger error)
+  V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); clearInterval(V.flyBox?.timer); V.fly = null; V.airborne = false; V.orniTot = orniTotal(); V.orniFlight = false;   // the flight ends where it is (its picture stays under the video); an ornithopter shot down is gone
   g.setw(2, 0x16c5);   // 0dbc: the time becomes 0x16C5 (the panel shows day 365)
   // 0db0 -> 0e66: with [46D9] set the music is screen 13 (aa96: WORMSUIT), then DEAD.HNM (video 0x0C) plays through (c8fb) before the words
-  V.gameOver = ev; V.kind = 'gameover'; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic(); persist(); render(); }
+  V.gameOver = ev; V.msg = ''; V.deadPlayed = false; musicOverride = 'WORMSUIT'; applyMusic();
+  // the video plays over the screen as it is (the panel keeps its menu and day until the words come, 0de8): nothing is drawn again before its end
+  const host = document.getElementById('scene');
+  const toScreen = () => { V.flyBox?.remove(); V.flyBox = null; V.deadPlayed = true; V.kind = 'gameover'; persist(); render(); };
+  if (!host) return toScreen();
+  const v = h('video', { src: 'assets/video/DEAD.mp4', autoplay: true, muted: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:9' });
+  v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; toScreen(); };
+  host.append(v); v.play().catch(() => toScreen()); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
 function restartAfterDeath() { const sc = document.getElementById('scene'); const go = () => { musicOverride = null; V.gameOver = null; start('DUNE37S0.SAV'); };
   if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go }); else go(); }
@@ -931,10 +938,6 @@ async function render() {
     return;
   }
   else if (V.kind === 'gameover') {
-    if (!V.deadPlayed) { sc.className = 'room'; show(sc, [], null); const host = document.getElementById('scene') ?? sc;
-      const v = h('video', { src: 'assets/video/DEAD.mp4', autoplay: true, muted: true, playsinline: true, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2' });
-      v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; V.deadPlayed = true; render(); };
-      host.append(v); v.play().catch(() => {}); return; }
     // 0de8-0e1f: on the video's last picture, the box (20,3)-(81,64) (DS:2254) with the speaker's portrait: the head sheet's sprites n - 3 and n - 2
     // (a 59x59 face) at (21,4); the words beside it (where the game prints them, 88af, is not read yet: placed to the right of the box)
     const ev = V.gameOver ?? 2, head = [242, 255, 12, 5, 10, 255, 9, 11][ev], sheet = { 5: 'STIL', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 12: 'HARK' }[head], words = COMMAND1[0xba + ev - 1] ?? '';

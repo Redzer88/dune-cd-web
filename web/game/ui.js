@@ -1341,7 +1341,7 @@ async function render() {
     sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
     let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
     // with the Mixer on Balloons the map window is not drawn (a2a0: [28E7] = 1) and the balloon goes into the rippling picture under the speaker
-    const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), ml: 40, mr: 22 }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
+    const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), x: balloonX(w) }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
     const vis = V.notice.vision ? await visionCanvas(over, head) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
     else { for (const n of V.notice.bg) if (!(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // the room behind, without its people (as the game's close-ups)
@@ -2051,25 +2051,29 @@ function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.starts
 // The Mixer on Balloons ([28E7] = 1, 8d8a / draw_speech_bubble 8f28): the first of the boxes DS:2224 (80,14) 192x72, DS:222C (80,16) 200x86,
 // DS:2234 (80,8) 208x97 the lines fit in (10 rows each), with an even chance of the next one (8dcd); the box tiled with ICONES 0x1C (the sand
 // paper, colours 250 / 251 of the room's palette); the lines justified to the box less the side margins ([4784] / [4786]: left by earlier screens -
-// 37 each: the capture's first line, 117 wide, fits on one line and starts 37-38 in), centred up and down (8b66), in colour 0xF0. MODEL: the edge the driver draws round it ([3919]).
-const BALLOON_BOXES = [[80, 14, 192, 72], [80, 16, 200, 86], [80, 8, 208, 97]], BALLOON_M = 37;
+// 40 and 22, fitting both of the user's captures once the box's x is known), centred up and down (8b66), in colour 0xF0. MODEL: the edge the driver draws round it ([3919]).
+const BALLOON_BOXES = [[80, 14, 192, 72], [80, 16, 200, 86], [80, 8, 208, 97]], BALLOON_ML = 40, BALLOON_MR = 22;
+// 91ce-91da: loading a speaker's head sets the three boxes' x from the byte table DS:22A8 by the head's sheet (0-12 the characters, 0x0D the
+// smuggler, 0x0E-0x10 FRM1-3): the balloon stands beside that speaker's head (FRM3 90 and FRM1 114 match the user's two captures)
+const BALLOON_X = [96, 90, 116, 96, 100, 104, 126, 104, 106, 112, 124, 96, 80, 80, 114, 116, 90, 72];
+const balloonX = w => { const k = w?.headSheet ? 0x0e + (+w.headSheet.slice(3) - 1) : w?.id; return BALLOON_X[k] ?? 80; };
 let balloonTile = null;
-// in a vision (the user's capture): VIS's colours (250 / 251 blue, 0xF0 light), the margins left there 40 and 22, no edge, and drawn into the
+// in a vision (the user's capture): VIS's colours (250 / 251 blue, 0xF0 light), no edge, and drawn into the
 // rippling picture under the speaker (visionCanvas)
 async function balloonCanvas(text, o = {}) {
   if (!balloonTile) balloonTile = new Uint8Array(await fetch(fresh('assets/panel/ICONES_028.bin')).then(r => r.arrayBuffer()));
   const P256 = o.pal, pal = panelPal(), c250 = P256?.[250] ?? pal[250 - 239] ?? [200, 120, 60], c251 = P256?.[251] ?? pal[251 - 239] ?? [180, 100, 50];
-  const ml = o.ml ?? BALLOON_M, mr = o.mr ?? BALLOON_M;
+  const ml = o.ml ?? BALLOON_ML, mr = o.mr ?? BALLOON_MR, X = o.x ?? 80;
   const lay = w => gameLines(text, w - ml - mr); let k = BALLOON_BOXES.findIndex(b => lay(b[2]).length * 10 < b[3]); if (k < 0) k = 2; else if (k < 2 && Math.random() < 0.5) k++;
-  const [bx, by, bw, bh] = BALLOON_BOXES[k], ls = lay(bw), cv = h('canvas', { class: 'pic balloon', width: 320, height: 152, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d'), im = x.createImageData(bw, bh);
-  for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) { const v = balloonTile[(yy % 29) * 33 + (xx % 33)], c = v === 250 ? c250 : c251, j = 4 * (yy * bw + xx); im.data[j] = c[0]; im.data[j + 1] = c[1]; im.data[j + 2] = c[2]; im.data[j + 3] = 255; }
+  const [, by, bw, bh] = BALLOON_BOXES[k], bx = X, ls = lay(bw), cv = h('canvas', { class: 'pic balloon', width: 320, height: 152, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d'), im = x.createImageData(bw, bh);
+  for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < Math.min(bw, 320 - bx); xx++) { const v = balloonTile[(yy % 29) * 33 + (xx % 33)], c = v === 250 ? c250 : c251, j = 4 * (yy * bw + xx); im.data[j] = c[0]; im.data[j + 1] = c[1]; im.data[j + 2] = c[2]; im.data[j + 3] = 255; }
   x.putImageData(im, bx, by); if (!P256) { x.strokeStyle = 'rgba(40,20,10,.7)'; x.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1); }
   const inkC = P256?.[0xf0] ?? pal[0xf0 - 239], y0 = by + Math.floor((bh - 10 * ls.length) / 2) + 1, ink = inkC ? `rgb(${inkC.join(',')})` : 'rgb(16,8,4)';
   ls.forEach((l, i) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = bx + ml;
     l.words.forEach((wd, j) => { tallText(x, wd, px, y0 + 10 * i, ink); px += tallWidth(wd) + base + (j < extra ? 1 : 0); }); });
   return cv;
 }
-function closeUpWords(sc, msg, w) { const sub = V.mix?.sub ?? 0; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
+function closeUpWords(sc, msg, w) { const sub = V.mix?.sub ?? 0; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)

@@ -2371,6 +2371,7 @@ function troopMenu(i) {
 function troopRemark(t, code, was) {
   const st = g.st, o = t.o;
   if (code === 0x0c) { const now = st[o + 0x19], ch = now ^ was; st[0x3d] = now & ch; st[0x3e] = was & ch; st[0x3f] = (st[0x3d] & 0x40) && g.w(o + 4) === g.w(0x1150) ? 0x40 : 0; }
+  g.troopSummary(o);   // 7bb9 -> 31f6: the troop's summary and its place's ([2F] the job, [3B] its kit, [53] the place's free kit) before the line is chosen
   st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return null;
   const text = fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', '']);
   g.lineAction(line.flags_a & 15, 15);   // the line's own action (1 / 2 / 7: the answer, a1e2)

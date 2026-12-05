@@ -725,8 +725,68 @@ export class Game {
     const h = t & 15; if (h === 3) this.shipmentDay(); else if (h === 4) this.raidHour(); else if (h === 8) this.demandReminder(); else if (h === 15) this.harkonnensGrow();
     if (c >= 0x100 && c < 0x100 + 28 * 70 && (c - 0x100) % 28 === 0) this.place(c);
   }
-  /** The story moves on (set_game_phase): the page hooks story.js's setPhase in as onPhase; without it only [2A] changes. */
-  setPhase(ph) { if (this.onPhase) this.onPhase(ph); else if (ph > this.st[0x2a]) this.st[0x2a] = ph; }
+  // ---- the story's chapters (set_game_phase seg000:121f and its handlers, the word table at cs:11E7 indexed by [2A] / 2) ----
+  /** seg000:121f set_game_phase: only forward; [2A] = ph, [FF] = 0, then the chapter's handler (up to phase 0x6C).
+   * NOT PORTED: b17a (96b5: the line of speaker 0x10 that 9f9e picks with mask 0x80 is marked said; the dialogue table is outside DS). */
+  setPhase(ph, news = m => this.say(m)) {
+    const st = this.st; if (ph <= st[0x2a]) return;
+    st[0x2a] = ph; st[0xff] = 0; news(`Story: chapter ${ph >> 2}.${ph & 3}`);
+    if (ph <= 0x6c) this.chapter(ph, news);
+  }
+  /** seg000:425b: place record di becomes known (+0A bit 7 cleared, +0B = 0); a sietch (+8 < 0x20) counts in [27], and the one whose first word is 0x603 starts phase 0x10 (4273). */
+  reveal(di, news = m => this.say(m)) {
+    const st = this.st; if (!(st[di + 10] & 0x80)) return;
+    st[di + 10] &= 0x7f; st[di + 11] = 0; if (st[di + 8] >= 0x20) return;
+    st[0x27] = st[0x27] + 1 & 255; news('A new sietch is known: ' + (this.sietchByPtr(di)?.name ?? di.toString(16)));
+    if (this.w(di) === 0x603) this.setPhase(0x10, news);
+  }
+  /** seg000:1771: an event script starts (frame task 176b). NOT PORTED: the scripts (DS:12FB, 1313, 1321...); the request is kept in extra.events. */
+  eventScript(ax) { (this.extra.events ??= []).push({ ax, time: this.time }); }
+  /** The chapter handlers (cs:11E9..121D), by the phase they start. */
+  chapter(ph, news) {
+    const st = this.st, reveal = list => list.forEach(d => this.reveal(d, news)), b = (a, v) => { st[a] = v & 255; };
+    switch (0x11e7 + (ph >> 1)) {
+      case 0x11e9: st[0x122a] = st[0x122a] - 1 & 255; reveal([0x218, 0x2dc]); b(0xfe8, 9); break;                        // 1011
+      case 0x11eb: st[0x122e] &= 0x7f; break;                                                                                // 1027 (then 2ffb: the screen)
+      case 0x11ed: st[0x124a] &= 0x7f; st[0x1247] &= 0x7f; this.setw(0x121d, 0xffff); this.eventScript(0x1321); break;     // 102f
+      case 0x11ef: b(0xfd8, 5); b(0xfe8, 9); this.postCode(0x10b); break;                                                  // 1045 (101b)
+      case 0x11f1: b(0xfd8, 10); reveal([0x34c, 0x368, 0x384]); break;                                                      // 1053
+      case 0x11f5: st[0x1245] &= 0x7f; this.setw(0x1217, 0xffff); break;                                                    // 10a4 (then 2ffb)
+      case 0x11f7: b(0xffb, 1); break;                                                                                       // 10b2
+      case 0x11fb: reveal([0x800]); break;                                                                                   // 10b8
+      case 0x11fd:                                                                                                           // 10be
+        this.setw(0x1154, this.time); this.setw(0x1018, 0x2006); this.setw(0xff8, 0x2008); this.setw(0xffa, 0x180); b(0xfe8, 10); this.setw(0xfea, 0x180);
+        this.setw(0x1201, 0x109); this.charismaUp(0x14); st[0x0a] |= 0x10; reveal([0x5ec, 0x5d0, 0x608, 0x640, 0x65c]); break;
+      case 0x11ff: this.notice(4); this.postCode(0x1409); break;                                                            // 1103
+      case 0x1201: if (st[0xfe8] !== 8) { b(0xfe8, 10); this.setw(0xfea, 0x180); } this.postCode(0x280a); break;          // 110f
+      case 0x1203: b(0xfdb, 0xff); break;                                                                                    // 1127
+      case 0x1207: st[0x1067] |= 2; break;                                                                                   // 112d
+      case 0x1209: reveal([0x3d8]); break;                                                                                   // 1133
+      case 0x120b:                                                                                                           // 1139
+        this.charismaUp(10); this.eventScript(0x1313); st[0x1057] = (st[0x1057] | 0x10) & 0xfd; b(0x1178, st[0x28] + 2);
+        reveal([0x3f4, 0x410, 0x3bc, 0x88c]); break;
+      case 0x120d: st[0x1141] = st[0x1141] + 1 & 255; b(0xfe8, 2); this.setw(0xfea, 0x180); this.notice(0x105); break;     // 1166
+      case 0x120f: st[0x0a] |= 0x40; this.charismaUp(0x28); b(0xfe8, 9); break;                                            // 117b
+      case 0x1211: st[0x1259] &= 0x7f; this.setw(0x1211, 0xffff); break;                                                    // 1188 (then 2ffb)
+      case 0x1213: st[0x0a] |= 0x20; this.eventScript(0x12fb); reveal([0x7e4, 0x790, 0x7ac, 0x854, 0x81c]); break;        // 1196
+      case 0x1215: b(0x1038, 5); st[0x11d0] = st[0x11d0] + 12 & 255; this.setw(0x1156, (this.time >> 4) + 3); st[0x1141] = st[0x1141] + 1 & 255; break;   // 11b3
+      case 0x1217: st[0xff] = 0; st[0x2a] = 0x60; this.setw(0x1048, st[0x11c + 8] << 8 | 2); this.setw(0x104a, 0x280); break;   // 11cb: 40ae for the place at DS:011C
+      case 0x1219: this.feydTarget(); break;                                                                                 // 11e6 -> 1f13
+    }
+  }
+  /** seg000:1f13: the place (from DS:0138 while its first byte < 8) with the largest +4 (signed, above -100) that is a fort the Harkonnens still hold (5d36: no carry) and has no Fremen attackers (5098);
+   * [1048] / [104A] point there (40ae, state 3), [F2] its name bytes, and message 0x2B0A (Feyd) is posted. */
+  feydTarget() {
+    const st = this.st, s16 = v => v << 16 >> 16; let bx = -100, si = 0x100;
+    for (let di = 0x138; ; ) {
+      const ax = s16(this.w(di + 4));
+      if (ax > bx && st[di + 8] >= 0x28 && !(st[di + 10] & 8) && this.fighters(di)[1] === 0) { bx = ax; si = di; }
+      di += 28; if (st[di] >= 8) break;
+    }
+    if (bx === 0x9c) si = 0x100;   // NOTE: with no place found the game keeps the caller's si (not modelled: DS:0100)
+    this.setw(0x1048, st[si + 8] << 8 | 3); this.setw(0x104a, ((si - 0x100) / 28 + 1) << 8 | 0x80);
+    this.setw(0xf2, st[si] << 8 | st[si + 1]); this.postCode(0x2b0a);
+  }
   /** seg000:6c46: in phases 0x2D-0x2F (and [0010] bit 0x10 clear), once Gurney is at a sietch ([473C]) where troops are training ([66], from 331e) the story moves to phase 0x30. */
   gurneyTrainers() {
     const st = this.st; if (st[0x2a] - 0x2d >>> 0 >= 3 || (this.w(0x10) & 0x10) || !this.gurneyAt) return;
@@ -796,8 +856,10 @@ export class Game {
   get mail() { return this.extra.mail ??= { inbox: [], seen: [] }; }
   /** seg000:26da: a message waits in the comms room. The game's list at DS:1179 ([C8] entries, [C9] unread): a word each, the low byte the kind (0x0B the Emperor; bit 7 read),
    * the high byte its number; not listed twice; a full list loses its oldest (272f). From phase 0x38, unless Paul is in room 8, notice 0x201 says so. The texts' details stay in extra.mail. */
-  post(m) {
-    const st = this.st, ax = (m.n - 156) << 8 | 0x0b; let n = st[0xc8];
+  post(m) { this.postCode((m.n - 156) << 8 | 0x0b, m); }
+  /** 26da with any code: the low byte the person who sends it (9 the Baron, 0x0A Feyd, 0x0B the Emperor), the high byte the message ([24] when it is read). */
+  postCode(ax, m = { ax }) {
+    const st = this.st; let n = st[0xc8];
     for (let k = 0; k < n; k++) if (this.w(0x1179 + 2 * k) === ax) return;
     if (n >= 10) { st[0xc8]--; st.copyWithin(0x1179, 0x117b, 0x118d); this.setw(0x118b, 0); n = 9; }
     this.setw(0x1179 + 2 * n, ax); st[0xc8] = n + 1; st[0xc9] = st[0xc9] + 1 & 255; this.mail.inbox.push(m);
@@ -805,7 +867,7 @@ export class Game {
   }
   /** seg000:292f-2951: reading a message marks it (bit 7) and lowers [C9]; reading a demand (0x020B / 0x030B) sets [BF] bit 0x20. */
   mailRead(m) {
-    const st = this.st, ax = (m.n - 156) << 8 | 0x0b;
+    const st = this.st, ax = m.ax ?? (m.n - 156) << 8 | 0x0b;
     for (let k = 0; k < st[0xc8]; k++) if (this.w(0x1179 + 2 * k) === ax) { st[0x1179 + 2 * k] |= 0x80; st[0xc9] = st[0xc9] - 1 & 255; break; }
     if (((ax >> 8) - 2 & 255) < 2) st[0xbf] |= 0x20;
   }

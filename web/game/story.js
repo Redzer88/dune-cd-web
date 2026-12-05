@@ -1,6 +1,6 @@
 // Story engine: the game's own dialogue scripts, conditions and story actions (from the decoded text tables).
 const get = n => fetch('assets/text/' + n + '.json').then(r => r.json());
-const [condit, dialogue, reveals, effects, text] = await Promise.all(['condit', 'dialogue', 'phase_reveals', 'phase_effects', 'text_1_en'].map(get));
+const [condit, dialogue, text] = await Promise.all(['condit', 'dialogue', 'text_1_en'].map(get));
 /** The Emperor's lines (PHRASE12) and one dialogue line picked by its condition tag. */
 export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11, COMMAND1 = text.COMMAND1;
 // the first phrase number of a person's scripts: voice file number = phrase - this + 1 (seg000:a6e6, table at DS:D7F4)
@@ -51,17 +51,13 @@ export function lineFrom(st, dlg, n, c, from = 0) {
 }
 export const lineFor = (st, n, c) => (dialogue[8 * n + c] ?? []).find(r => (r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) ?? null;
 
+/** set_game_phase (seg000:121f): the chapter handlers are ported in core.js (Game.setPhase, emulator-checked); the page hands them in here
+ *  with setPhaseHook, so the line actions below reach them. Without a hook only [2A] moves. */
+let phaseHook = null;
+export const setPhaseHook = f => { phaseHook = f; };
 export function setPhase(st, ph, news) {
-  if (ph <= st[0x2a]) return;
-  st[0x2a] = ph; st[0xff] = 0; news(`Story: chapter ${ph >> 2}.${ph & 3}`);
-  for (const [, idx, name] of reveals[ph] ?? []) { const o = 0x100 + 28 * idx; if (st[o + 10] & 0x80) { st[o + 10] &= 0x7f; st[o + 11] = 0; if (st[o + 8] < 0x20) st[0x27]++; news('A new sietch is known: ' + name); } }
-  for (const wr of (effects.find(x => x.phase === ph)?.writes) ?? []) {
-    const m = wr.replace(/\s+/g, ' ').match(/(mov|or|and) (byte|word) ptr \[([0-9a-f]+)h\], ([0-9a-f]+h?)/i); if (!m) continue;
-    const a = parseInt(m[3], 16); if (a < 0xfd8 || a >= 0x10d8) continue;
-    const val = m[4].toLowerCase().endsWith('h') ? parseInt(m[4], 16) : parseInt(m[4], 10), n = m[2] === 'word' ? 2 : 1;
-    for (let i = 0; i < n; i++) { const b = (val >> (8 * i)) & 255; st[a + i] = m[1] === 'mov' ? b : m[1] === 'or' ? st[a + i] | b : st[a + i] & b; }
-  }
-  for (const e of (effects.find(x => x.phase === ph)?.effects) ?? []) { const m = e.match(/charisma \+([0-9a-f]+)h/i); if (m) st[0x29] = Math.min(200, st[0x29] + parseInt(m[1], 16)); }
+  if (phaseHook) return phaseHook(ph, news);
+  if (ph > st[0x2a]) { st[0x2a] = ph; st[0xff] = 0; }
 }
 
 // ---- the game's conversation walk (seg000:93aa-94d8 and 9f9e-a0a7) ----

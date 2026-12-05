@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap } from './zmap.js';
@@ -154,7 +154,7 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
-const wire = game => { game.onPhase = ph => setPhase(game.st, ph, e => game.say(e)); };   // story steps the simulation reaches (6c46, 66ce) go through story.js
+const wire = game => { setPhaseHook((ph, news) => game.setPhase(ph, news)); };   // the line actions in story.js reach the chapter handlers ported in core (121f)
 let origUI = (() => { try { return localStorage.getItem('dune.origui') !== '0'; } catch { return true; } })();   // the original control panel instead of buttons
 let crt = (() => { try { return localStorage.getItem('dune.crt') !== '0'; } catch { return true; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
@@ -481,9 +481,13 @@ function shipChoice(kind) {
   V.ship = null; persist(); render();
 }
 const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
+/** A message by its code (26da): 292f sets [24] to the message number and 9702 speaks the first line of script 8 x sender + 4 that holds. */
+const SENDER = { 9: 'BARON HARKONNEN', 10: 'FEYD-RAUTHA' };
+const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 255, 4); return r ? fmtText(r.text, g.st, placeNames()) : ''; };
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
   g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
+  if (m.ax) { V.msg = `${SENDER[m.ax & 255] ?? 'MESSAGE'}: "${mailText(m)}"`; persist(); render(); return; }
   if (m.n >= 163) g.st[0xbf] &= ~1;
   V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
   persist(); render();
@@ -876,7 +880,7 @@ async function render() {
       if (V.msg) sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)); }
     cmds = [['See Dune map', () => go('map')]];
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
-    if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + emperorText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
+    if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => w.id === V.conv.n);
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }

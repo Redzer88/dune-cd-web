@@ -27,6 +27,7 @@ const R = {
   '6c6f': () => g.troopHour(), '1c46': () => g.dailyUpdate(), '20a4': () => g.shipmentDay(), '1f64': () => g.raidHour(), '1dda': () => g.demandReminder(),
   '1d10': () => g.harkonnensGrow(), '63f0': () => g.mapDay(), '1d9f': () => g.releaseEvent(), '331e': () => g.place(parseInt(arg, 16)),
   '66ce': () => g.rally((parseInt(arg, 16) - 0x8aa) / 27), '7b6a': () => g.endTalk((parseInt(arg, 16) - 0x8aa) / 27),
+  '121f': () => g.setPhase(parseInt(arg, 16)), '425b': () => g.reveal(parseInt(arg, 16)),
 };
 if (!R[routine]) throw new Error('unknown routine ' + routine);
 R[routine]();

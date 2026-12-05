@@ -34,13 +34,19 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 | 66e8 | 0x4C | rallied troops reach `[1178]` | built (core.rally) |
 | 6c46 -> 6c6b | 0x30 | Gurney at a sietch where troops train, phases 0x2D-0x2F | built (core.gurneyTrainers) |
 
-## 3. Chapter handlers (cs:11E9, 22 non-empty)
+## 3. Chapter handlers (cs:11E9, 22 non-empty) - ported
 
-Ours runs them from register writes extracted as text (`phase_effects.json`): writes to the person records DS:0FD8-10D7 and charisma.
-Handlers that call routines (map refresh, record updaters) or write elsewhere are not reproduced. To port: read each handler and
-write it as code, checked in the emulator like the hourly update (tools/emu_check.py can run `set_game_phase` with a phase).
+`Game.setPhase` / `Game.chapter` in core.js, checked against the game in the emulator for every chapter phase 4-0x6C on all five saves,
+as saved and with the revealed places hidden again (`tools/emu_phases.sh`: 270 runs, 0 bytes differ); `Game.reveal` (425b, including
+the nested phase 0x10 for the place whose word is 0x603) checked the same way. Story lines (actions 11 / 12) and the simulation
+(66ce, 1ec3, 6c46) all go through it. Messages the handlers post (26da) for the Baron (0x1409) and Feyd (0x280A, 0x2B0A) are read in the
+comms room as the game does: [24] = the message number, the first line of script 8 x sender + 4 that holds (292f -> 9702).
+
+Not run on either side: the event scripts the handlers start (1771 with DS:1321 at 0x0C, 1313 at 0x48, 12FB at 0x58: kept in
+`extra.events` for when they are ported), the screen refresh 2ffb, and b17a (the line of speaker 0x10 that 9f9e picks is marked said).
+The approximation from extracted writes (`phase_effects.json`, `phase_reveals.json`) is no longer used.
 
 ## Order of work
-1. The chapter handlers as real code, emulator-checked (they run on every chapter change).
+1. ~~The chapter handlers~~ done.
 2. The missing direct triggers in story order: 0x10 (4273), 0x15 (1071), 0x50 (47a0), 0x60 (11cb), 0xC8 (16fc), and 2388.
-3. The missing line actions: 3 (event scripts), 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.
+3. The missing line actions: 3 (event scripts, with the handlers' 1771 requests), 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

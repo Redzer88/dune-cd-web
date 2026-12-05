@@ -47,7 +47,7 @@ export function evalCond(raw, st) {
 export function lineFrom(st, dlg, n, c, from = 0, mask = 0x20) {   // mask = [47C2]: 0x80 for the cutscenes' lines (9786)
   const L = dialogue[8 * n + c] ?? [];
   for (let i = from; i < L.length; i++) { const r = L[i], f = flagsOf(dlg, r) ?? 0; if ((f & 0x80) && !(f & 0x40) && (f & mask)) continue;
-    if ((r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) { if (dlg) dlg[r.off] |= 0x80; return { line: r, next: i + 1 }; } }   // a097: a line said gets bit 0x80
+    if ((r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) { if (dlg) dlg[r.off] |= 0x80; return { line: r, next: (r.flags_a & 15) === 6 ? 0 : i + 1 }; } }   // a097: a line said gets bit 0x80; a09a-a0a7: the next line, or the top again after a line with action 6 (a1e8: [47A8])
   return null;
 }
 export const lineFor = (st, n, c) => (dialogue[8 * n + c] ?? []).find(r => (r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) ?? null;

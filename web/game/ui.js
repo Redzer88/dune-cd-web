@@ -2247,8 +2247,8 @@ function origPanel(cmds0) {
   }
   if (V.plan) { for (const k of Object.keys(dirs)) delete dirs[k]; }   // the plan shows only Done
   // a conversation keeps the room's compass (DS:1C84-1CAE stay active): a click ends the talk and moves (3f27: the voice stopped at 3f2e)
-  if (V.conv && !V.notice && (V.kind === 'outside' || V.kind === 'cave') && V.lastDirs) for (const [k, c] of Object.entries(V.lastDirs)) if (!dirs[k]) dirs[k] = [c[0], () => { stopVoice(); V.conv = null; c[1](); }];
-  if (!V.notice && !V.conv && (V.kind === 'outside' || V.kind === 'cave')) V.lastDirs = { ...dirs };
+  if (V.conv && !V.notice && (V.kind === 'outside' || V.kind === 'cave') && V.lastDirs?.room === `${V.kind}|${V.k}|${V.rec}|${V.desert}`) for (const [k, c] of Object.entries(V.lastDirs.dirs)) if (!dirs[k]) dirs[k] = [c[0], () => { stopVoice(); V.conv = null; c[1](); }];
+  if (!V.notice && !V.conv && (V.kind === 'outside' || V.kind === 'cave')) V.lastDirs = { room: `${V.kind}|${V.k}|${V.rec}|${V.desert}`, dirs: { ...dirs } };
   if (!V.notice && (V.kind === 'outside' || V.kind === 'cave')) V.lastDirKeys = Object.keys(dirs);
   let items = plain.map(c => ({ label: c[0], fn: c[1], dis: !!c[2], raw: c[0] }));
   if (!V.conv) {

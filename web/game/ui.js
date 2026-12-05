@@ -16,7 +16,7 @@ const HNM_TICKS = { DFL2: 18, MNT1: 16, MNT2: 16, MNT3: 16, MNT4: 16, SIET: 16, 
 const hnmRate = src => { const n = /([A-Z0-9]+)\.mp4/.exec(src)?.[1]; return HNM_TICKS[n] ? 200 / HNM_TICKS[n] / 12 : 1; };
 function playFull(src, sc, { sound = true, onEnd, rate = hnmRate(src), keep = false } = {}) {
   bookOverlay?.remove();
-  const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:pointer' });
+  const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:none' });
   if (rate !== 1) v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; });
   const end = () => { v.pause(); if (!keep) v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(v); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
 }
@@ -597,7 +597,7 @@ async function storyPages() {
   const host = document.getElementById('scene'); if (!host) return;
   const gen = V.gen; V.blocked = true; V.story = true; musicOverride = 'WORMSUIT'; applyMusic();
   // the whole window, as the game fills the monitor: the 320 x 200 screen at the DOS aspect (4:3), centred on black, outside #scene (which every render replaces)
-  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:pointer;display:flex;align-items:center;justify-content:center' }), timers = [];
+  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:none;display:flex;align-items:center;justify-content:center' }), timers = [];
   const box = h('div', { style: 'position:relative;width:min(100vw,133.333vh);aspect-ratio:4/3' });
   const layer = h('div', { style: 'position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .7s linear' }); box.append(layer); ov.append(box); document.body.append(ov);
   let next = null, quit = false; const wake = () => next?.();
@@ -708,7 +708,7 @@ async function introNight() {
 const HEADV = n => n < 0x10 ? `P${String.fromCharCode(65 + Math.min(n, 14))}190I` : null;   // 9efd: load_voc_and_lipsync_data with phrase [4780] = 0x190 of person [47C4]
 async function openingIntro() {
   const gen = V.gen; V.blocked = true; V.story = true;
-  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:pointer;display:flex;align-items:center;justify-content:center' });
+  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:none;display:flex;align-items:center;justify-content:center' });
   const box = h('div', { style: 'position:relative;width:min(100vw,133.333vh);aspect-ratio:4/3;overflow:hidden' });
   const layer = h('div', { style: 'position:absolute;inset:0;opacity:1;transition:opacity .35s linear' }); box.append(layer); ov.append(box); document.body.append(ov);
   // the game ends the whole opening on any input; here (the user's wish) a click or key goes on to the next part, and Esc ends it and goes on to the
@@ -1792,7 +1792,7 @@ async function render() {
       musicOverride = 'WORMSUIT'; applyMusic();
     } else if (musicOverride) { musicOverride = null; applyMusic(); }
     const clip = pos >= 0 && pos < n ? clipOf(list[pos]) : -1;
-    if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;cursor:pointer;z-index:4', onclick: () => {   // the film strip plays its clip
+    if (clip >= 0) sc.append(h('div', { title: 'Play the clip', style: 'position:absolute;left:1.6%;top:2.6%;width:8.75%;height:23.7%;z-index:4', onclick: () => {   // the film strip plays its clip
       playFull(`assets/video/${CLIP_NAMES[clip]}.mp4`, sc); } }));
     const topics = [226, 228, 229, 230];
     const turn = async d => {
@@ -2167,7 +2167,7 @@ function origPanel(cmds0) {
   if (rest2.length > 5) rows.push(COMMAND1[159]);   // '  Others...' keeps its two leading spaces, as in the game
   const rest = rest2;
   const pics = boxes().map(p => p === 0xff ? null : p), cv = h('canvas', { class: 'origpanel' + (V.kind === 'book' ? ' bookpanel' : V.kind === 'globe' ? ' globepanel' : V.kind === 'map' ? ' mappanel' : ''), width: PANEL.w, height: PANEL.h });
-  if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') cv.style.cursor = gameCursor('arrow');   // the game's own arrow over its panel on the map screen
+  cv.style.cursor = gameCursor('arrow');   // the game's large white arrow over the panel on every screen   // the game's own arrow over its panel on the map screen
   let sel = null, rects = [];
   // while a line is being spoken the first row reads '   >>>>  TALK TO ME  <<<<' (COMMAND1 0x8F) and goes back to " TALK TO ME " when it ends
   const talkRow = shown.findIndex(c => /: Talk to me$/i.test(c[0])), speaking = () => !!voice && !voice.audio.paused && !voice.audio.ended || Date.now() < (V.talkUntil || 0);
@@ -2565,7 +2565,7 @@ async function renderMap(sc, flight = false) {
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
     figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
-  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:pointer`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (o && !o.picked.includes(s.k)) o.picked.push(s.k); if (o && o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
   for (const s of S) { if (!s.discovered && !flight) continue;
     const [px, py] = SP(g.w(s.o + 2), s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
@@ -2633,7 +2633,7 @@ async function renderMap(sc, flight = false) {
       const pd = px0.getImageData(0, 0, 200, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 200 + 1);
       const bw = tw + 18, hl = document.createElement('canvas'); hl.width = bw; hl.height = 8; const hx = hl.getContext('2d'); hx.fillStyle = 'rgb(232,243,253)'; hx.fillRect(0, 0, bw, 7); hx.fillStyle = 'rgb(164,185,219)'; hx.fillRect(0, 7, bw, 1);
       smallText(hx, lab, 8, 0, 'rgb(85,109,165)'); const hi = h('img', { src: hl.toDataURL(), style: 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:none;pointer-events:none' });
-      hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${81 / 3.2}%;top:${113 / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%;cursor:pointer`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
+      hot.append(h('div', { title: mp.occ ? 'See spice density' : 'See troop occupation', style: `position:absolute;left:${81 / 3.2}%;top:${113 / 1.52}%;width:${bw / 3.2}%;height:${8 / 1.52}%`, onmouseenter: () => { hi.style.display = 'block'; }, onmouseleave: () => { hi.style.display = 'none'; }, onclick: ev => { ev.stopPropagation(); mp.occ = !mp.occ; render(); } }, hi)); }   // positions read off the real capture
     { const kx = 65536 / (8 * wOf(mp.view.row)), u0 = (mp.view.xw - 156 * kx) / 256, u1 = (mp.view.xw + 156 * kx) / 256, r0 = mp.view.row - 18, r1 = mp.view.row + 18, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
       x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
   }
@@ -2842,10 +2842,11 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
+root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor('arrow');   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
 // seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
 // that click, then the intro runs (Esc: the story pages, Esc: the game). Once a browser session (sessionStorage), so a reload goes straight back in.
 (() => { let seen = false; try { seen = sessionStorage.getItem('dune.introSeen') === '1'; sessionStorage.setItem('dune.introSeen', '1'); } catch {}
-  if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
+  if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
 window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };

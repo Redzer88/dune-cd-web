@@ -2771,6 +2771,9 @@ async function renderMap(sc, flight = false) {
     { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
     // out of reach (780a: the distance above [1176]) the menu is only NEXT TROOP / NO MORE ORDERS (DS:2122 -> 86fa, 8770)
     const endContact = () => { if (mp.troop != null) g.endTalk(mp.troop); V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; persist(); render(); };   // 8751 -> 7b58: the contact's troop is updated (7b6a)
+    // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
+    const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
+    hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 3 && cx < 229 && cy >= 2 && cy < 72) return; endContact(); });
     if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
@@ -2835,6 +2838,8 @@ async function renderMap(sc, flight = false) {
             let step = im.height + 2, cnt = n; const room = bottom - y; if (Math.floor(room / cnt) < step) { step = Math.floor((room - step) / cnt); if (step < 2) { step = 2; cnt = room >> 1; } }
             for (let k = 0, yy = y; k < cnt; k++, yy += step) x.drawImage(im, cx, yy);
             cx += im.width + 1; } } } }
+    hot.addEventListener('click', ev => { if (ev.target !== hot || flight) return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;   // a click on the open map, outside the box, puts it away
+      if (cx >= bx && cx < bx + 106 && cy >= by && cy < by + hgt) return; mp.mode = 'idle'; mp.sk = null; render(); });
     if (!flight && V.mapFrom?.desert && (g.st[0x0a] & 0x40) && s.k !== here().k) cmds.push([COMMAND1[89], () => wormRide(s, true)]);   // 5ff9: Paul in the open ([8] = FF) and [0A] bit 0x40 (chapter 0x50): GO THERE RIDING A WORM (50ea)
     else if (!flight && s.k !== here().k && !(here().area >= 0x20 && (V.mapFrom?.room ?? 1) >= 3) && !(V.mapFrom?.desert)) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // 5fb0: not offered from room 3 on at a palace, village or fort, nor in the desert (5ff9 offers another line there); greyed without a free ornithopter   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);

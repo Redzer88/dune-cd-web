@@ -2228,8 +2228,20 @@ async function renderMap(sc, flight = false) {
         // once the reach is 2 or more CONTACT FREMEN TROOPS, greyed while no troop is rallied ([3CBE] = 0)
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
-      ...(g.phase >= 5 ? [[COMMAND1[102], () => { const p = T.find(q => q.atreides && q.nib === 1 && q.rallied); if (p) clickTroop(p); else { V.tip = 'No prospecting troop.'; render(); } }]] : []));
+      ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors)
+  }
+  // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then
+  // (5b34) a contact only when it can be reached - Paul has the long reach ([1176] >= 2), or it is at Paul's place ([114E]) and not on the move -
+  // through 86cc: none while no troop is rallied ([28]); with the short reach the first troop listed at Paul's place, the map back on Paul (86b9);
+  // otherwise troop 3 itself, seen on the map just centred (86dd -> 6917 -> 8685)
+  function findProspectors() {
+    const st = g.st, o = 0x8e0, S = v => v << 16 >> 16;
+    mp.view = { xw: g.w(o + 6), row: S(g.w(o + 8)) }; mp.dens = null; mp.intro = false; V.overlay = false;
+    const long = g.w(0x1176) > 1, reach = long || (!(st[o + 3] & 0x40) && g.w(o + 4) === g.w(0x114e));
+    if (!reach || !st[0x28]) return render();
+    if (!long) { const d = g.w(0x114e), t = T[st[d + 9] - 1]; mp.view = { xw: g.w(d + 2), row: S(g.w(d + 4)) }; return t ? clickTroop(t) : render(); }
+    return T[2] ? clickTroop(T[2]) : render();
   }
   // the cockpit scrolls by the game's steps (ui_click_map_* 881f-882e, DS:145E-146D): 12 rows up or down, 4098/65536 of a turn left or right;
   // the row stays within 42 of the equator (b74a: 0x56 - 44), the planet turns round left and right

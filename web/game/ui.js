@@ -862,7 +862,7 @@ setInterval(() => {
   const first = noticeLast?.voice, then = noticeLast?.then;
   mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: first, then, voiced: true }; persist(); return render(); })
     .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2]))
-    .then(() => { if (V.notice?.vision) { playNoticeVoice(V.notice.voice, V.notice.then); clearTimeout(V.visionTimer); V.visionTimer = setTimeout(() => V.visionClose?.(), 14400); } })   // 2c63: 3000 ticks (~4.8 ms each, from the cloud's colour cycle on the recording)
+    .then(() => { if (V.notice?.vision) { playNoticeVoice(V.notice.voice, V.notice.then); clearTimeout(V.visionTimer); V.visionTimer = setTimeout(() => V.visionClose?.(), 15000); } })   // 2c63: 3000 ticks of 5 ms (the cloud's colour cycle on the recording gives 4.6-5.1 ms; at 4.8 the place name after a report was cut, which the original does not)
     .finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
@@ -1342,7 +1342,7 @@ async function render() {
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
-    // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: ~14.4 s, as in the user's recording) or a click, then closes
+    // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: 15 s) or a click, then closes
     // through transition 6 back to the view (189a)
     const close = () => { if (!V.notice || V.notice.closing) return; V.notice.closing = true; clearTimeout(V.visionTimer); V.fx = true;
       mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };

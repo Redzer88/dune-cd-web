@@ -2321,7 +2321,7 @@ function origPanel(cmds0) {
     if (V.kind === 'map' || V.kind === 'flight') {   // the map's compass: the four orange triangles (their places as drawn in panel.js)
       for (const [d, [rx, ry, rw, rh]] of Object.entries({ up: [266, 9, 19, 10], down: [266, 31, 19, 10], left: [255, 18, 11, 15], right: [284, 18, 11, 15] })) if (dirs[d] && x >= rx && x < rx + rw && y >= ry && y < ry + rh) { V.menuPage = 0; dirs[d][1](); return; }
     }
-    if (V.conv) return;   // in a conversation the compass does nothing (the talk's own menu is up)
+    // (in a conversation the compass still works: ui_click_move_room, 3f27, stops the voice (3f2e) and moves - the talk ends)
     for (const [d, [ax, ay]] of Object.entries(compassArrows(V.kind === 'cave'))) if (dirs[d] && x >= ax && x < ax + 11 && y >= ay && y < ay + 11) { V.menuPage = 0; dirs[d][1](); return; }
     if (V.kind === 'book' && x >= 4 && x < 90 && y >= 6 && y < 46) { const b = dirs[x < 38 ? 'left' : 'right']; if (b) b[1](); return; }   // turn the page by clicking the book: left half back, right half on
     if (V.kind !== 'book' && !V.conv && x >= 0 && x < 90 && y >= 4 && y < 29) { V.back = V.kind; V.topic = 0; V.pos = -1; V.msg = ''; animateBust(0, () => dissolve(() => { V.kind = 'book'; return render(); }), 40); return; }   // the head goes down first (aee1), then the dissolve (aef5);   // the head goes fully down and stays down while the book is open   // the head dips while the book opens   // the book icon

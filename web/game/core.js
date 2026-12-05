@@ -740,8 +740,9 @@ export class Game {
     st[0x27] = st[0x27] + 1 & 255; news('A new sietch is known: ' + (this.sietchByPtr(di)?.name ?? di.toString(16)));
     if (this.w(di) === 0x603) this.setPhase(0x10, news);
   }
-  /** seg000:1771: an event script starts (frame task 176b). NOT PORTED: the scripts (DS:12FB, 1313, 1321...); the request is kept in extra.events. */
-  eventScript(ax) { (this.extra.events ??= []).push({ ax, time: this.time }); }
+  /** seg000:1771: an event script (a cutscene: byte code at cs:ax, tools/eventscripts.py) starts: [477A] = ax, [4778] = 0 (no cast yet), [4774] + 1 and
+   * [4776] = Paul's room [4] (and [46E0]) to come back to at its end (1736). The page plays it (ui.js runScript) and clears extra.script. */
+  eventScript(ax) { this.extra.script = { pc: ax, cast: 0, back: this.st[4] }; }
   /** The chapter handlers (cs:11E9..121D), by the phase they start. */
   chapter(ph, news) {
     const st = this.st, reveal = list => list.forEach(d => this.reveal(d, news)), b = (a, v) => { st[a] = v & 255; };

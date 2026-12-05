@@ -22,3 +22,9 @@ Items built from the code (or measured once) that still want a capture of the re
 ## Equipment
 - GO & SEARCH FOR EQUIPMENT choosing its source place (7f90): ported, not checked in the emulator (only the trips are).
 - Where the troop leader's remark appears (ours: under the map).
+
+## Cutscenes (event scripts)
+- Where the game waits for a click and where it goes straight on (ours: after each line, at op 08 and after 0A / 0C / 12).
+- The pictures of op 0A (evening, DS:2290) and 0C (Chani, DS:2298): not drawn yet.
+- The Fremen (0x0F) in a cast drawn with PERS 30 / 31.
+- Chapter 3's comms-room scene played through in ours (rooms, casts and lines in order); compare with a recording.

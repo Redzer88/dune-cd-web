@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap } from './zmap.js';
@@ -154,7 +154,7 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
-const wire = game => { setPhaseHook((ph, news) => game.setPhase(ph, news)); };   // the line actions in story.js reach the chapter handlers ported in core (121f)
+const wire = game => { setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); };   // the line actions in story.js reach the chapter handlers ported in core (121f)
 let origUI = (() => { try { return localStorage.getItem('dune.origui') !== '0'; } catch { return true; } })();   // the original control panel instead of buttons
 let crt = (() => { try { return localStorage.getItem('dune.crt') !== '0'; } catch { return true; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
@@ -247,6 +247,49 @@ function voiceSegments(strict, loose, pages) {
   if (cuts.length < pages - 1) return null;
   cuts.sort((a, b) => a[0] - b[0]);
   const segs = []; let a = 0; for (const [s0, e0] of cuts) { segs.push([a, s0]); a = e0; } segs.push([a, null]); return segs;   // [first step, step where it stops]
+}
+// ---------- event scripts: the cutscenes (seg000:1771 / 171a, byte code at cs:128F from tools/eventscripts.py) ----------
+const SCRIPTS = await fetch(fresh('assets/text/event_scripts.json')).then(r => r.ok ? r.json() : null).catch(() => null);
+const sb = a => SCRIPTS?.bytes[a - SCRIPTS.base] ?? 0xff;
+/** The cast of the script's last room op (3d9c: the bytes go straight into the person slots; 0xFF empty; 0x0F a Fremen). */
+function castSlots() {
+  const a = g.extra.script.cast, n = sb(a); return Array.from({ length: n }, (_, k) => { const v = sb(a + 1 + k); return v === 0xff ? null : { id: v, name: PEOPLE[v] ?? 'A Fremen', sprite: PERS[2 * v], sprite2: PERS[2 * v + 1] }; });
+}
+/** 9761: person n says the first line of script 8n+7 that holds, lines said once passed over ([47C2] = 0x80); its action runs (a055). */
+function scriptSay(n) {
+  const st = g.st; prep(st, n); const pick = lineFrom(st, g.dlg ? g.dlg.slice() : null, n, 7, 0, 0x80)?.line; if (!pick) return false;
+  const ev = []; if (noteOf(pick) && g.dlg && !(g.dlg[pick.off] & 0x80)) (g.extra.bookOrder ??= []).push(pick.off);
+  speak(st, g.dlg, pick, e => ev.push(e)); st[0x23] = n;
+  const w = { id: n, name: PEOPLE[n] ?? 'A Fremen' }; V.conv = { n, script: true, last: pick }; startVoice(w, pick);
+  V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); return true;
+}
+function scriptReplay() { const r = V.conv?.last; if (r) startVoice({ id: V.conv.n }, r); }   // 9ed5: " WHAT ? " says the line again
+/** 171a: runs ops until one waits for a click. */
+async function scriptStep() {
+  const S = g.extra.script; if (!S) return scriptEnd();
+  for (;;) {
+    const op = sb(S.pc++);
+    if (op === 0 || op === 0x12) {                       // 13c8: the room and its cast; 148d (0x12): after a transition, and Paul's companions leave
+      const room = sb(S.pc); S.cast = S.pc + 1; S.pc += 2 + sb(S.pc + 1); g.st[4] = room; V.kind = 'cave'; V.rec = room; V.conv = null; V.msg = ''; stopVoice();
+      if (op === 0) continue;
+      g.st[0xe8] = 0; g.setw(0x1152, 0xffff); for (let n = 0; n < 14; n++) g.st[0xfd8 + 16 * n + 15] &= ~0x40; break;   // NOT PORTED: d763 (the panel)
+    }
+    if (op === 4) { V.conv = null; V.msg = ''; stopVoice(); continue; }   // 13db: the room again
+    if (op === 6) { V.conv = { n: sb(S.pc++), script: true }; V.msg = ''; continue; }   // 140b: the person shown, no line
+    if (op === 8) break;                                  // 1474: a click goes on
+    if (op === 2) { if (scriptSay(sb(S.pc++))) break; continue; }
+    if (op === 0x0e || op === 0x10) { if (scriptSay(0x0f)) break; continue; }   // 13a0 / 13aa: a Fremen troop's leader speaks (0x0F)
+    if (op === 0x0a) { while (g.hour < 13) g.advanceHours(1); V.conv = null; V.msg = ''; break; }   // 1422: time passes to the evening; NOT PORTED: the picture (DS:2290)
+    if (op === 0x0c) { V.conv = null; V.msg = ''; break; }   // 1442 (Chani); NOT PORTED: the picture (DS:2298)
+    return scriptEnd();                                   // 0xFF the end; 0x14 / 0x16 the ending (not ported here)
+  }
+  persist(); render();
+}
+/** 1736: the end: Paul's room [4] back as it was ([4776]), [4774] = 0. */
+function scriptEnd() {
+  const S = g.extra.script; g.extra.script = null; V.script = null; V.conv = null; V.msg = ''; stopVoice();
+  if (S) { g.st[4] = S.back; if (V.kind === 'cave') { if (S.back > 1) V.rec = S.back; else V.kind = 'outside'; } }
+  persist(); render();
 }
 function playSegment(k) {
   if (!voice) return; const seg = voice.segs?.[k]; if (!seg && k > 0) return; clearInterval(voiceWatch);   // no split found: the voice just runs on
@@ -388,6 +431,11 @@ function placePeople(sc, sheet, layout, who) {
   who = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
   who.forEach((w, i) => { const id = w.id < 16 ? w.id : 16 + i; let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
+  drawSlots(sc, sheet, layout, slots);
+}
+/** The room's person slots drawn at the layout's markers (the slots are read from the last marker backwards). */
+function drawSlots(sc, sheet, layout, slots) {
+  const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
@@ -819,6 +867,8 @@ function gotoSietch(k, hours) { V.orniFlight = false; V.desert = false; V.mode =
 // ---------- rendering ----------
 async function render() {
   if (!g) return; orniCheck();
+  if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
+    if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv) stopVoice();
@@ -869,16 +919,17 @@ async function render() {
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
     if (!rec) { V.kind = 'outside'; return render(); }
-    if (s.k === 0 && V.rec === 8) commRoom();
+    if (s.k === 0 && V.rec === 8 && !V.script) commRoom();
     const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
-    const who = peopleHere(s, rec, V.rec);
-    const cuW = headWho() && who.find(w => w.id === V.conv.n);
-    if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else placePeople(sc, salOf(s), layout, who);
+    const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
+    const cuW = headWho() && (who.find(w => w.id === V.conv.n) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
+    if (cuW) { zoomBack(sc, '70% 40%'); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) sc.append(h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)); }
     cmds = [['See Dune map', () => go('map')]];
+    if (V.script) return show(sc, [['Continue', scriptStep], [' WHAT ? ', scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => w.id === V.conv.n);

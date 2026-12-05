@@ -43,9 +43,9 @@ export function evalCond(raw, st) {
 /** Topic c (0-7) of person n: the first line in script 8n+c whose condition holds, or null. */
 /** seg000:9f9e: the first line of person n's list c from position `from` whose condition holds (a line already said, flag 0x80, that is said
  *  once (0x20, not 0x40) is passed over: [47C2] = 0x20); the line said gets 0x80 (a097); returns { line, next } or null at the end of the list. */
-export function lineFrom(st, dlg, n, c, from = 0) {
+export function lineFrom(st, dlg, n, c, from = 0, mask = 0x20) {   // mask = [47C2]: 0x80 for the cutscenes' lines (9786)
   const L = dialogue[8 * n + c] ?? [];
-  for (let i = from; i < L.length; i++) { const r = L[i], f = flagsOf(dlg, r) ?? 0; if ((f & 0x80) && !(f & 0x40) && (f & 0x20)) continue;
+  for (let i = from; i < L.length; i++) { const r = L[i], f = flagsOf(dlg, r) ?? 0; if ((f & 0x80) && !(f & 0x40) && (f & mask)) continue;
     if ((r.text || r.phrase > 948) && (r.tag in conds) && evalCond(conds[r.tag], st)) { if (dlg) dlg[r.off] |= 0x80; return { line: r, next: i + 1 }; } }   // a097: a line said gets bit 0x80
   return null;
 }
@@ -53,8 +53,10 @@ export const lineFor = (st, n, c) => (dialogue[8 * n + c] ?? []).find(r => (r.te
 
 /** set_game_phase (seg000:121f): the chapter handlers are ported in core.js (Game.setPhase, emulator-checked); the page hands them in here
  *  with setPhaseHook, so the line actions below reach them. Without a hook only [2A] moves. */
-let phaseHook = null;
+let phaseHook = null, eventHook = null;
 export const setPhaseHook = f => { phaseHook = f; };
+/** Line action 3 (a1f7) starts an event script through the hook (core's eventScript, seg000:1771). */
+export const setEventHook = f => { eventHook = f; };
 export function setPhase(st, ph, news) {
   if (phaseHook) return phaseHook(ph, news);
   if (ph > st[0x2a]) { st[0x2a] = ph; st[0xff] = 0; }
@@ -67,7 +69,7 @@ const flagsOf = (dlg, r) => dlg ? dlg[r.off] : r.flags_a;
 // The game sets these before every line selection (seg000:94f3 and 9417/a092): b[18] = the speaker's flags (record byte 15),
 // w[16] = game time minus the person's time stamp (word at +8 when with Paul, else +10), b[19] = 0 until a line has been spoken in
 // this conversation, 0xFF after. Conditions read all three.
-function prep(st, n) {
+export function prep(st, n) {
   const o = 0xfd8 + 16 * n, f = st[o + 15], ts = f & 0x40 ? st[o + 8] | st[o + 9] << 8 : st[o + 10] | st[o + 11] << 8, t = st[2] | st[3] << 8, dt = (t - ts) & 0xffff;
   st[0x18] = f; st[0x16] = dt & 255; st[0x17] = dt >> 8;
 }
@@ -110,6 +112,7 @@ export function say(st, r, news) {
   if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; if (st[0x2a] === 1) { st[0x100b] = 1; news('Duncan Idaho arrives in the palace'); } }
   if (a === 12 && !off) setPhase(st, (st[0x2a] & 0xfc) + 4, news);
   if (a === 14 && !off) st[0xc2]++;
+  if (a === 3 && !off) { const b = st[0x2a]; eventHook?.(b < 0x14 ? 0x12f8 : b < 0x18 ? 0x134f : b < 0x30 ? 0x1370 : 0x12db); }   // a1f7: the script by phase
 }
 
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.

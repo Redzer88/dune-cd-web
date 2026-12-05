@@ -857,13 +857,12 @@ setInterval(() => {
   // 2c92: transition 6 into the vision (DNVGA CS:2F53): the view in 2x2, 4x4 then 8x8 blocks (36 ticks each), the new picture and palette (0b0c),
   // then the vision coming in through 8x8, 4x4 and 2x2 blocks - the scene 'swelling' just as it starts
   V.fx = true;
-  // 96d8 (in the transition's redraw, 2caa) already says the line - its voice starts while the vision comes in - and when the transition is over
-  // 2c4a (9ef1, [47DC] = 1) loads the line's recording again and starts it over (a take chosen at random each time where the words do not choose)
-  // (c108 runs the redraw - 2c9a, the line said - before the transition's six steps: the first start comes while the old view is still there)
-  const who = n.who, nline = noticeLast?.line, first = noticeLast?.voice, then = noticeLast?.then; playNoticeVoice(first, then);
+  // 96d8 says the line in the transition's redraw (2c9a) but without its voice: a line is voiced only while [EA] <= 0 (a0c9), and [EA] holds the
+  // message code; the voice is started once, by 2c4a (9ef1, [47DC] = 1), when the transition is over
+  const first = noticeLast?.voice, then = noticeLast?.then;
   mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: first, then, voiced: true }; persist(); return render(); })
     .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2]))
-    .then(() => { if (V.notice?.vision) { const again = noticeVoice(who, nline) ?? V.notice.voice; V.notice.voice = again; playNoticeVoice(again, V.notice.then); } })
+    .then(() => { if (V.notice?.vision) { playNoticeVoice(V.notice.voice, V.notice.then); clearTimeout(V.visionTimer); V.visionTimer = setTimeout(() => V.visionClose?.(), 14400); } })   // 2c63: 3000 ticks (~4.8 ms each, from the cloud's colour cycle on the recording)
     .finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
@@ -1343,11 +1342,11 @@ async function render() {
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
-    // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: ~15 s, as in the user's recording) or a click, then closes
+    // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: ~14.4 s, as in the user's recording) or a click, then closes
     // through transition 6 back to the view (189a)
     const close = () => { if (!V.notice || V.notice.closing) return; V.notice.closing = true; clearTimeout(V.visionTimer); V.fx = true;
       mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
-    if (V.notice.vision) { sc.onclick = close; if (!V.notice.timed) { V.notice.timed = true; clearTimeout(V.visionTimer); V.visionTimer = setTimeout(close, 15000); } return show(sc, [], null); }   // a vision leaves the command list empty (the real recording)
+    if (V.notice.vision) { sc.onclick = close; V.visionClose = close; return show(sc, [], null); }   // (the 3000-tick wait starts with the voice: below)   // a vision leaves the command list empty (the real recording)
     return show(sc, [[COMMAND1[160], done]], null);
   }
   if (g.extra.over === 'THE END') {   // 16f1: the game stays on the last credit scene, waiting; after a reload ours shows the final picture (14c9)

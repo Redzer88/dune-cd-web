@@ -191,6 +191,10 @@ def build_sky(src, out):
     w, h, po, px, mask = img.parse_sheet(d, start)[0]
     open(os.path.join(odir, "VIS.bin"), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
     json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "VIS_pal.json"), "w"))   # all 256: the map window and the panel are drawn in it too
+    # the intro's palette (STARS.HSQ, play_intro2 pages 1, 2 and 6): the globe there takes colour 16 + height from it (sky/STARS_pal.json, 256 colours)
+    d = open(os.path.join(src, "unpacked", "STARS.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "STARS_pal.json"), "w"))
     return "sky/sky.json"
 
 

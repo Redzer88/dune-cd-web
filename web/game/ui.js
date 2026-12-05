@@ -533,6 +533,84 @@ async function creditsRoll() {
   V.endScene = document.getElementById('scene'); g.extra.script = null; V.script = null; V.blocked = false; V.cuOn = false;
   g.extra.over = 'THE END'; persist(); render();   // (the game waits for a key and quits; ours offers the saves)
 }
+// ---------- the story before a new game (play_intro2, seg000:021c) ----------
+// WORMSUIT plays; pages 1-8 each: copy_pal_and_transition (the screen through black) to the page drawn by the table CS:020C, its text COMMAND1 0x116 +
+// page (088af; get_phrase_or_command_string counts from 1, so page 1 is entry 0x117, the tall font, from the screen's top-left of the area below the picture), the narrator's voice PZ00<page>I (ab4f: bx 0x19 = 'Z'), then
+// wait_interruptable 0xFA0 (4000 ticks, 20 s; a click goes on to the next page, Esc ends it all, 0241). After page 8 XPLAIN9 comes in (transition 0x10),
+// 200 ticks, the sunrise over it (038f1 with bl 0x0C, 1200 ticks), then the game in the palace's throne room (008f0: dx 0x200A, room 10).
+const introImgs = {};
+const introImg = name => introImgs[name] ??= (async () => { const im = new Image(); im.src = fresh(`assets/img/${name}.png`); try { await im.decode(); } catch {} return im; })();
+const starsImg = k => introImg('STARS_' + String(k).padStart(3, '0'));
+// 0a44 (cx = c): STARS sprites 0-2 side by side from x = -c*c/2; sprite 0x24 centred at (4x + 0x45, 0x4E); sprite 0x25 + c/4 at (c*4 + 0xF2 while c <= 0x14,
+// else 2x + 0x3E2; y 0x67); sprite c + 3 at (-x/16 + 0x80, 0x4F) (c343 centres a sprite on the point)
+async function introStars(x, c) {
+  const d0 = -((c * c) >> 1); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
+  for (let k = 0; k < 3; k++) x.drawImage(await starsImg(k), d0 + 304 * k, 0);
+  const ctr = async (k, cx, cy) => { const im = await starsImg(k); if (im.naturalWidth) x.drawImage(im, Math.round(cx - (im.width >> 1)), Math.round(cy - (im.height >> 1))); };
+  await ctr(0x24, d0 * 4 + 0x45, 0x4e); await ctr(0x25 + (c >> 2), c <= 0x14 ? c * 4 + 0xf2 : d0 * 2 + 0x3e2, 0x67); await ctr(c + 3, (-d0 >> 4) + 0x80, 0x4f);
+}
+// 02e3: the stars at c = 0x20, then the globe (setup_globe_draw, draw_globe_with_atmosphere) turning (frame task b9ae); its land in palette 16 + height,
+// STARS.HSQ's colours (the recording's globe has exactly those)
+async function introGlobe(x, timers) {
+  await introStars(x, 0x20); await groundCanvas(); if (!GLOBDATA) GLOBDATA = new Uint8Array(await (await fetch(fresh('assets/map/GLOBDATA.bin'))).arrayBuffer());
+  const gl = { ...globeHome() }, M = MAPTEX.d, T = MAPTEX.t, bg = x.getImageData(96, 25, 128, 109), SP = await fetch(fresh('assets/sky/STARS_pal.json')).then(r => r.json());
+  const draw = () => { if (globePixTilt !== gl.tilt) { globePix = globePixels(gl.tilt); globePixTilt = gl.tilt; }
+    const im = new ImageData(new Uint8ClampedArray(bg.data), 128, 109), d = im.data, P = globePix, rot = ((Math.round(gl.rot) % 398) + 398) % 398, F = Math.floor(((rot << 16) + 0x8000) / 0x18e);
+    const put = (px, py, b) => { const c = SP[16 + (b & 15)], o = ((py - 25) * 128 + (px - 96)) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    for (let i = 0; i < P.length; i += 7) { const e = P[i + 2], off = T.getUint16(e * 8), wid = T.getUint16(e * 8 + 2), st = e === 0 ? rot : Math.floor(2 * wid * F / 65536) & 0xffff;
+      const bx = P[i + 3] ? -off : off, ax = P[i + 4] ? wid - P[i + 5] : P[i + 5], n = 2 * wid; let L = st - ax; if (L < 0) L += n; let R = st + ax; if (R - n >= 0) R -= n;
+      put(P[i], P[i + 1], M[25340 + bx + L]); put(P[i + 6], P[i + 1], M[25340 + bx + R]); }
+    x.putImageData(im, 96, 25); };
+  draw(); let last = performance.now();
+  timers.push(setInterval(() => { const n = performance.now(); gl.rot = (gl.rot + (n - last) / 1000 * 1.85) % 398; last = n; draw(); }, 120));
+}
+async function introBack(x, list) { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);   // draw_icons_list_at_si on BACK.HSQ: sprite (0x4000 = mirrored), x, y
+  for (const [k, X, Y] of list) { const im = await introImg('BACK_' + String(k & 0x1ff).padStart(3, '0')); x.save(); if (k & 0x4000) { x.translate(X + im.width, Y); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, Y); x.restore(); } }
+const STORY = [
+  { draw: x => introStars(x, 0) },                                                    // 02de: the stars, c = 0
+  { draw: (x, t) => introGlobe(x, t) },                                               // 02e3
+  { draw: async x => { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);   // 094a: draw_sky (38b4: SKY bands 0-3, 40 wide, 8 times across at y 0, 20, 40, 60), then INTDS 0 at (0, 60)
+    for (const [k, hh] of [[0, 20], [1, 20], [2, 20], [3, 18]]) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, hh); for (let px = 0; px < 320; px += 40) x.drawImage(band, px, 20 * k); }
+    x.drawImage(await introImg('INTDS_000'), 0, 60); } },
+  { draw: x => introBack(x, [[0, 0, 0], [1, 52, 25], [2, 108, 51]]), head: 0x2d },     // 07ee: BACK by DS:1526, Paul
+  { draw: x => introBack(x, [[0x4004, 0, 0], [4, 236, 0], [3, 83, 0]]), head: 9, dx: 0x52 },   // 09ad: BACK by DS:153A, the Baron (09c7 dx 0x52: the head's rect DS:1BF0 moved 82 right, its right end kept within 320)
+  { draw: (x, t) => introGlobe(x, t) },                                               // 02e3
+  { draw: x => introBack(x, [[0, 0, 0], [1, 52, 25], [2, 108, 51]]), head: 0x2d },     // 07ee
+  { draw: async x => { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); x.drawImage(await introImg('INT15'), 0, 0); } },   // 02fe -> 076a: INT15
+];
+async function storyPages() {
+  const host = document.getElementById('scene'); if (!host) return;
+  const gen = V.gen; V.blocked = true; V.story = true; musicOverride = 'WORMSUIT'; applyMusic();
+  // over the scene and the panel (320 x 200), outside #scene, which every render replaces
+  const ov = h('div', { class: 'storyov', style: 'position:absolute;background:#000;z-index:50;cursor:pointer' }), timers = [];
+  const place = () => { const r = document.getElementById('scene')?.getBoundingClientRect(); if (r) Object.assign(ov.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.width * 200 / 320 * (r.height / (r.width * 152 / 320)) + 'px' }); };
+  const layer = h('div', { style: 'position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .7s linear' }); ov.append(layer); document.body.append(ov); place(); addEventListener('resize', place);
+  let next = null, quit = false; const wake = () => next?.();
+  ov.onclick = wake; const onKey = e => { if (e.key === 'Escape') { quit = true; wake(); } else wake(); }; addEventListener('keydown', onKey);
+  const wait = ms => new Promise(r => { const t = setTimeout(r, ms); next = () => { clearTimeout(t); r(); }; });
+  const fade = to => new Promise(r => { layer.style.opacity = String(to); setTimeout(r, 720); });
+  const pic = () => h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:76%;image-rendering:pixelated' });
+  try {
+    for (let i = 0; i < STORY.length && !quit && V.gen === gen; i++) {
+      timers.splice(0).forEach(clearInterval); const p = STORY[i], cv = pic(), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; await p.draw(x, timers);
+      const tx = h('canvas', { width: 320, height: 48, style: 'position:absolute;left:0;top:76%;width:100%;height:24%;image-rendering:pixelated' }), tc = tx.getContext('2d');
+      gameLines(COMMAND1[0x117 + i] ?? '', 320).forEach((l, k) => { const n = l.words.length, base = l.rest == null || n < 2 ? 6 : 6 + Math.floor(l.rest / (n - 1)), extra = l.rest == null || n < 2 ? 0 : l.rest % (n - 1); let px = 0;
+        l.words.forEach((wd, j) => { tallText(tc, wd, px, 14 + 10 * k, 'rgb(170,85,0)'); px += tallWidth(wd) + base + (j < extra ? 1 : 0); }); });
+      const kids = [cv]; if (p.head != null) { V.cuOn = true; const hc = await headCanvas({ id: p.head, name: '' }); hc.style.cssText += `;position:absolute;left:${(p.dx ?? 0) / 3.2}%;top:0;width:100%;height:76%`; kids.push(hc); }
+      layer.replaceChildren(...kids, tx); await fade(1); if (quit || V.gen !== gen) break;
+      playNoticeVoice('PZ00' + (i + 1) + 'I'); await wait(20000); stopVoice(); if (quit) break; await fade(0);
+    }
+    if (!quit && V.gen === gen) {   // XPLAIN9, then the sunrise over it (MODEL: the palette steps of 038f1 as a brightness rise, from your recording: 6 s)
+      timers.splice(0).forEach(clearInterval); const cv = pic(), x = cv.getContext('2d'); x.drawImage(await introImg('XPLAIN9'), 0, 0); cv.style.filter = 'brightness(.25)';
+      layer.replaceChildren(cv); await fade(1); await wait(1000);
+      if (!quit) { cv.style.transition = 'filter 6s linear'; cv.style.filter = 'brightness(1)'; await wait(6000); }
+      await fade(0);
+    }
+  } finally {
+    timers.forEach(clearInterval); removeEventListener('keydown', onKey); removeEventListener('resize', place); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic(); render();
+  }
+}
+async function newGame() { await start('DUNE37S0.SAV'); await storyPages(); }
 async function dead3Stages() {
   const sc = document.getElementById('scene'); if (!sc) return;
   const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:8;background:#000;image-rendering:pixelated' }); sc.append(cv);
@@ -1916,7 +1994,7 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { muted = !muted; try { localStorage.setItem('dune.mute', muted ? '1' : '0'); } catch {} if (musicAudio) musicAudio.volume = musicVol(); if (muted) stopVoice(); render(); }, title: 'Mute all sound (the page\'s own switch; the Mixer Panel keeps its settings)' }, muted ? 'Sound: off' : 'Sound: on'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; start('DUNE37S0.SAV'); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; newGame(); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;
@@ -2516,4 +2594,4 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-window.dune = { get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };

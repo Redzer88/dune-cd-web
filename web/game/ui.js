@@ -344,7 +344,7 @@ function scriptSay(n) {
   const w = { id: n, name: PEOPLE[n] ?? 'A Fremen' }; V.conv = { n, script: true, last: pick }; startVoice(w, pick);
   V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); return true;
 }
-function scriptReplay() { const r = V.conv?.last; if (r) startVoice({ id: V.conv.n }, r); }   // 9ed5: " WHAT ? " says the line again
+function scriptReplay() { const r = V.conv?.last; if (r) return startVoice({ id: V.conv.n }, r); const q = V.lastRemark; if (q) startVoice({ id: 15, troopO: q.o }, q.line); }   // (before the script's first line: the troop's answer that started it)   // 9ed5: " WHAT ? " says the line again
 /** 171a: runs ops until one waits for a click. */
 async function scriptStep() {
   if (V.blocked) return;   // the final picture or the credits are playing
@@ -2389,6 +2389,7 @@ function troopRemark(t, code, was) {
   g.troopSummary(o);   // 7bb9 -> 31f6: the troop's summary and its place's ([2F] the job, [3B] its kit, [53] the place's free kit) before the line is chosen
   st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return null;
   const text = fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', '']);
+  V.lastRemark = { o, line };
   g.lineAction(line.flags_a & 15, 15);   // the line's own action (1 / 2 / 7: the answer, a1e2)
   if (V.kind === 'map' && V.mp?.troop === t.i) { V.mp.infoText = text; V.msg = V.tip = ''; startVoice({ id: 15, troopO: t.o }, line); }   // 7bb9: said in the troop's box, with his voice
   else V.msg = V.tip = `Troop ${t.id} leader: "${text}"`;
@@ -2936,7 +2937,7 @@ async function renderMap(sc, flight = false) {
     let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
-  if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay, !V.conv?.last]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
+  if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   show(sc, cmds, info);
 }
 function clickSietch(s, flight) {

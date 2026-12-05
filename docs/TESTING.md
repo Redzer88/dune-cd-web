@@ -65,6 +65,14 @@ Items built from the code (or measured once) that still want a capture of the re
   each, names COMMAND1 0x121-0x12E at y 157; driver effect 0x3a between scenes approximated by the dissolve), ending on the last scene.
 - To compare with a recording of the real ending: the fades, the credits' transition and timing, each credit scene's background.
 
+## Visions (built from the code, compared with source_assets/compare/vision_real.mov)
+- seg000:2bd2 -> 2c9a: a notice said after the wait shows VIS (resource 0x23) behind the speaker; every 6 ticks DNVGA effect 0x0A (entry 0x5A ->
+  CS:3500; the driver runs 0x100 above its file offsets): colours 0x80-0xBF turn round (0bdc) and a 116-row band of sideways shifts (+-5, table
+  CS:3487) rolls down rows 0-148. The panel takes VIS's palette (light blue) and the command list is empty; a troop leader speaks with his
+  troop's FRM face (2c23: troop 3 for message 0x0E, else the first troop at the place). vision_real_vs_ours.png.
+- Still differs: the map inset's frame and the compass window keep their own colours (the game draws them in VIS's blues), and the inset's
+  map (the real one is closer, with the sietch icons and the troop's figure; the driver's placing is not decoded).
+
 ## Pointing at people
 - Confirmed in DOSBox (source_assets/compare/hover_name_highlight_real.jpg): with the pointer below and to the right of Leto, DUKE LETO ATREIDES is
   highlighted and his figure is unchanged, as the code's test (9285) gives.

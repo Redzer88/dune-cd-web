@@ -799,6 +799,28 @@ async function mosaicEffect(sizes) {
       cx.putImageData(out, 0, 0); await new Promise(r => setTimeout(r, 45)); } }
   cv.remove();
 }
+// A vision (a notice said in close-up after the wait, seg000:2bd2 -> 2c9a): the picture VIS (resource 0x23) behind the speaker, and every 6 ticks
+// (frame task 2cc7, ~30 ms) the VGA driver's effect 0x0A (DNVGA entry 0x5A -> CS:3500) on the rectangle DS:1478 (x 8-312, rows 0-148): colours
+// 0x80-0xBF turn round one place (0bdc: the first goes to the end), then a band of rows starting one row lower each time ([34FC], back to the top
+// at row 148) is copied from the clean picture shifted sideways by the bytes of the table CS:3487 (116 rows: +1 up to +5, back through 0 to -5,
+// and up again); the row the band has just left is put back from the clean picture ([34FE] - 5, 5 words wider).
+const VISDATA = { px: null, pal: null };
+async function visionCanvas() {
+  if (!VISDATA.px) { const [b, p] = await Promise.all([fetch(fresh('assets/sky/VIS.bin')).then(r => r.ok ? r.arrayBuffer() : null), fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null)]); if (!b || !p) return null; VISDATA.px = new Uint8Array(b); VISDATA.pal = p; }
+  const W = 320, H = 152, back = VISDATA.px, scr = Uint8Array.from(back), cv = h('canvas', { class: 'pic', width: W, height: H }), cx = cv.getContext('2d'), im = cx.createImageData(W, H);
+  const WAVE = [1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,3,3,3,3,3,3,2,2,2,2,2,1,1,1,1,0,0,0,-1,-1,-1,-2,-2,-2,-2,-3,-3,-3,-3,-3,-4,-4,-4,-4,-4,-4,-5,-5,-5,-5,-5,-5,-5,-5,-5,-4,-4,-4,-4,-4,-4,-3,-3,-3,-3,-3,-3,-2,-2,-2,-2,-2,-2,-2,-1,-1,-1,-1,-1,-1,-1,-1];
+  const X1 = 8, Y1 = 0, X2 = 312, Y2 = 148, n = X2 - X1; let rot = 0, phase = 0, prev = 5;
+  const put = (from, to, len) => { for (let k = 0; k < len; k++) { const a = to + k, b = from + k; if (a >= 0 && a < W * H && b >= 0 && b < W * H) scr[a] = back[b]; } };
+  const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const c = P[(scr[i] - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
+  const step = () => {
+    rot = rot + 1 & 63;
+    let y = Y1 + phase; phase++; let left = Y2 - y; if (left <= 0) { phase = 0; y = Y1; left = Y2 - Y1; }
+    let di = y * W + X1; const r0 = prev - 5; put(r0, r0, 2 * (n / 2 + 5)); prev = di;
+    for (const al of WAVE) { put(di, di + al, n); di += W; if (--left === 0) di = Y1 * W + X1; }
+    paint(); };
+  paint(); let seen = false, born = Date.now(); const t = setInterval(() => { if (cv.isConnected) seen = true; else if (seen || Date.now() - born > 10000) return clearInterval(t); if (seen) step(); }, 30);
+  return cv;
+}
 setInterval(() => {
   if (!g || V.notice || V.fx || g.st[0x2a] <= 0x14 || !g.nextNotice || V.conv || V.script || g.extra.script || V.fly || V.orniFlight || V.blocked || g.extra.over) return;
   if (V.kind !== 'outside' && V.kind !== 'cave') return;
@@ -814,7 +836,12 @@ setInterval(() => {
   const bg = snapScene(), text = noticeText(); if (!text) { render(); return; }
   const id = n.who < 14 ? [...Array(14).keys()].find(k => st[0xfd8 + 16 * k + 14] === n.who) ?? n.who : 100;
   const L = noticeLast, inset = L && (L.line.flags_a & 15) === 13 && L.place && L.place !== g.w(0x114e) ? L.place : null;   // action 13 (a28e): a place other than Paul's
-  V.notice = { w: { id, name: PEOPLE[id] ?? 'A Fremen' }, text, bg, inset }; persist(); render();
+  // 2c23-2c43: a troop's leader (0x0E / 0x0F) speaks with the face of a troop there: troop 3 for message 0x0E, else the first one listed at the place
+  // ([di+9]); his look from the troop number (9123)
+  let w = { id, name: PEOPLE[id] ?? 'A Fremen' };
+  if (n.who >= 14 && n.place) { const tid = n.code === 0x0e ? 3 : st[n.place + 9]; if (tid) { const o = 0x8aa + 27 * (tid - 1), num = st[o], kind = num % 3;
+    w = { id: 15, name: 'A Fremen', troopO: o, headSheet: 'FRM' + (kind + 1), face: Math.floor(num / 3) % (kind ? 17 : 15) }; } }
+  V.notice = { w, text, bg, inset, vision: !noticeSpeakerHere(n) }; persist(); render();   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
 // Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map
@@ -1252,11 +1279,15 @@ async function render() {
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
-    sc.className = 'room'; for (const n of V.notice.bg) sc.append(n); const w = V.notice.w;
-    if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; }
+    sc.className = 'room'; const w = V.notice.w, vis = V.notice.vision ? await visionCanvas() : null;
+    if (vis) { sc.append(vis); if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = true; sc.append(await headCanvas(w)); } }   // 2c9a: VIS, then the speaker (96d8)
+    else { for (const n of V.notice.bg) sc.append(n);
+      if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset) sc.append(await mapInset(V.notice.inset));
-    if (HEADS && HEADSHEET[w.id]) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
-    return show(sc, [[COMMAND1[160], () => { V.notice = null; V.cuOn = false; stopVoice(); render(); }]], null);
+    if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
+    const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
+    if (V.notice.vision) { sc.onclick = done; return show(sc, [], null); }   // a vision leaves the command list empty (the real recording); a click goes on
+    return show(sc, [[COMMAND1[160], done]], null);
   }
   if (g.extra.over === 'THE END') {   // 16f1: the game stays on the last credit scene, waiting; after a reload ours shows the final picture (14c9)
     if (V.endScene) { sc.className = V.endScene.className; sc.append(...V.endScene.children); V.endScene = sc; }   // (the scene's own canvases move across, so the picture is kept)
@@ -1633,6 +1664,7 @@ const PALACE_SHEET = { 0: 'POR', 1: 'POR', 2: 'POR', 3: 'POR', 4: 'PROUGE', 5: '
 function panelPal() {
   let sheet = null; const K = V.kind === 'mixer' ? V.back : V.kind;
   if (K === 'cave') { const s = here(), area = areaOf(s), rec = area?.rooms[V.rec - 1]; sheet = s.k === 0 ? PALACE_SHEET[rec?.layout] : held(s) ? 'BUNK' : 'SIET1'; }
+  if (V.notice?.vision) return PANELDATA.sheets.VIS;   // VIS sets the whole palette: the panel turns light blue while a vision is up
   if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
@@ -1706,7 +1738,7 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside') for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && !V.notice?.vision && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)
@@ -1944,7 +1976,7 @@ function subtitleCanvas(text) {
 }
 // a close-up's words: the game shows only the line (no speaker's name, no quotes) - with the Mixer on Balloons (not ported: draw_speech_bubble 8f28) as
 // subtitles too; with no subtitles, nothing
-function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); return t.replace(/^"(.*)"$/s, '$1'); }
+function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); else t = t.replace(/^[^:"\n]{1,40}: (?=")/, ''); return t.replace(/^"(.*)"$/s, '$1'); }
 function closeUpWords(sc, msg, w) { if (!msg || (V.mix?.sub ?? 0) === 2) return; sc.append(subtitleCanvas(spokenText(msg, w))); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };

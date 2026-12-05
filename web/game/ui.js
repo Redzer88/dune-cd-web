@@ -989,6 +989,7 @@ function talk(w, topic) {
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
+  if (topic === 5 && w.leader === 'un') st[0x23] = 0;   // 95f2: the answer said, [23] back to 0
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
@@ -1271,6 +1272,7 @@ const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8
 function readMail() {
   const m = g.mail.inbox.shift(); if (!m) return; g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(ax => (ax & 255) === 1);   // 2a7f: the comms room clears 'a message has arrived'
   g.mailRead(m);                                         // 292f: marked read; a demand read lets Duncan talk about it ([BF] 0x20)
+  V.pendingReact = 6;   // 29b8-29c7: the message put away (the next click), [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   if (m.ax) { V.msg = `${SENDER[m.ax & 255] ?? 'MESSAGE'}: "${mailText(m)}"`; persist(); render(); return; }
   if (m.n >= 163) g.st[0xbf] &= ~1;
   V.msg = `EMPEROR SHADDAM IV: "${emperorText(m)}"` + (m.n <= 162 ? `  [demand: ${fmt(m.dem)} kg]` : '');
@@ -1307,9 +1309,13 @@ function wormRide(s, fromMap = false) {
   playSfx(8);
 }
 const startWorm = (from, s) => startFlight(from, s, null, false, true);
-function flyTo(s, desert = null) {
+function flyTo(s, desert = null, reacted = false) {
   if (V.mode === 'worm' && s && !desert) return wormRide(s);
   const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
+  // 40d5: before the ornithopter leaves, [23] = 7 and the people at Paul's spot react (36d3: 'I'm staying here.'); companions whose +0F bit 2 is set stay
+  // behind (40e6 -> 9556 / 9655)
+  if (orni && !reacted) { const spoke = reactAtSpot(7, from, V.kind === 'cave' ? V.rec ?? 2 : 1); for (const n of companions()) if (g.st[0xfd8 + 16 * n + 15] & 2) leave(n);
+    if (spoke) { persist(); render(); const t0 = Date.now(), wait = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 1500 && (!a || a.ended || a.paused) || Date.now() - t0 > 12000) { clearInterval(wait); V.conv = null; V.talkTo = null; V.msg = ''; flyTo(s, desert, true); } }, 200); return; } }   // the line is said, then the ornithopter goes
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one; one leaves the
   // stock where you take off (seg000:4789) and joins the stock where it lands (4fdc: [11C5] + 0x15) - they run when [11C9] & 3 = 1: the cockpit sets 4
   // (42fa) and the flight start makes it 5 (4709: [11C9] |= [11C9] >> 2)
@@ -2193,6 +2199,7 @@ function origPanel(cmds0) {
     cv.addEventListener('pointerdown', e => { const [x, y] = at(e); const d = y >= 20 && y < 30 ? (x >= 258 && x < 266 ? -4 : x >= 283 && x < 291 ? 4 : 0) : 0; if (!d) return; steer(d); stop(); rep = setInterval(() => steer(d), 100); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cv.addEventListener(ev, stop); }
   cv.addEventListener('click', e => {
+    if (V.pendingReact) { const c = V.pendingReact; V.pendingReact = 0; V.msg = ''; if (reactAtSpot(c, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); return; } }
     const [x, y] = at(e);
     const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
     if (i >= 0) { if (rest.length > 5 && i === rows.length - 1) { V.menuPage = (pg + 1) % pages; return render(); } const c = shown[i]; if (c && !c[2]) { V.menuPage = 0; c[1](); } return; }

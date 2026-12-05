@@ -1583,7 +1583,11 @@ async function renderMap(sc, flight = false) {
   if (mp.mode === 'troop' && t) {
     if (mp.infoText == null) troopInfo(t, mp);
     { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
-    cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
+    // out of reach (780a: the distance above [1176]) the menu is only NEXT TROOP / NO MORE ORDERS (DS:2122 -> 86fa, 8770)
+    const endContact = () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; g.st[0x4c] = 0; render(); };
+    if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
+      cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
+    else cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[78], () => { mp.mode = 'occ'; render(); }], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }], [COMMAND1[79], () => { V.order = { troop: t.i, max: t.nib === 1 ? 3 : 1, picked: [] }; mp.mode = 'move'; render(); }], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]);
   } else if (mp.mode === 'occ' && t) {
     // CHANGE TROOP OCCUPATION (seg000:69b3) picks its menu by the troop's work: a new troop (job 2) the three specialities (DS:215A); a spy only
     // ATTACK (219A); otherwise by the job's group (693b): spice (216E), army (2182), ecology (21A6), each GO & SEARCH FOR EQUIPMENT first (greyed
@@ -1722,7 +1726,6 @@ function troopInfo(t, mp) {
 function clickTroop(t) {
   const mp = V.mp ??= { mode: 'idle' };
   if (V.order) return;
-  if (!inReach(t.at)) { V.tip = 'TOO FAR TO BE CONTACTED (Paul\'s powers too low)'; V.sel = null; return render(); }
   V.sel = t.i; V.tip = ''; mp.troop = t.i; mp.mode = 'troop'; mp.more = false; mp.infoPos = 0; mp.infoText = null; g.st[0x4c] = 0; mp.intro = false; render();   // a new contact: the last one ended (7b65: [4C] = 0)
 }
 function doneOrder() {

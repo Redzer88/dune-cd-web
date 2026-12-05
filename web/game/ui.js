@@ -24,7 +24,7 @@ let mixBg = null, testAudio = null;   // the Mixer's voice test is Gurney's line
 /** The picture under the Mixer Panel is the scene it was opened from: copies of its pictures (canvases copied pixel by pixel). */
 function snapScene() {
   const sc = document.getElementById('scene'); if (!sc) return [];
-  return [...sc.querySelectorAll(':scope > img, :scope > canvas.pic, :scope > canvas.p3c')].map(n => { if (n.tagName === 'IMG') return n.cloneNode(); const c = document.createElement('canvas'); c.width = n.width; c.height = n.height; c.className = n.className; c.getContext('2d').drawImage(n, 0, 0); return c; });
+  return [...sc.querySelectorAll(':scope > img, :scope > canvas.pic, :scope > canvas.p3c')].map(n => { if (n.tagName === 'IMG') return n.cloneNode(); const c = document.createElement('canvas'); c.width = n.width; c.height = n.height; c.className = n.className; const st0 = n.getAttribute('style'); if (st0) c.setAttribute('style', st0); c.getContext('2d').drawImage(n, 0, 0); return c; });   // (the copy keeps its place and size: a person's canvas without them was stretched over the whole view)
 }
 // When the hour turns the game fades to the new time-of-day palette (driver call [394d] instead of the instant [38bd], seg000:39b9): here the old picture is laid over the new one and fades out
 async function fadeToNewHour() {

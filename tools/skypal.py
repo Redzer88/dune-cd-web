@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import img  # noqa: E402
 
 TABLE = [8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 11, 11, 11]
-PREFIXES = ("DF", "DH", "DN", "DP", "DS", "DV", "VIL")
+PREFIXES = ("DF", "DH", "DN", "DP", "DS", "DV", "VIL", "SUN")   # SUN: the sun of a long walk in the open (seg000:37ad, resource 0x22)
 
 
 def main(unp_dir, out_dir):

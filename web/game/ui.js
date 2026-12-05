@@ -404,11 +404,53 @@ const roomImg = s => salOf(s).files[(areaOf(s).rooms[firstRec(s) - 1] ?? areaOf(
 /** The panel's arrows outside (seg000:3f27, core walk): at the place an exit into the room list enters it, an exit with bit 0x80 steps out into the
  * desert that way; in the open each arrow is a step, and stepping back onto a place's spot arrives there (4002 -> 401f, shot on arrival 503c). */
 function outsideArrow(bp) {
+  if (V.blocked) return;
   const s = here(), d = ['', 'up', 'right', 'down', 'left'][bp], ex = V.desert ? null : areaOf(s)?.rooms[0]?.neighbours[d] ?? 0;
   if (!V.desert && !(ex & 0x80)) { if (ex && canEnter(s)) enter(s); return; }
   const r = g.walk(bp, ex);
   if (r?.place) { const k = g.sietches.find(q => q.o === r.place)?.k ?? V.k; V.desert = false; V.k = k; V.view = 0; V.msg = ''; if (shotOnArrival(g.sietch(k))) V.pendingShot = true; persist(); render().then(shotAfterLanding); return; }
-  V.desert = true; V.view = 0; V.msg = ''; persist(); render();
+  V.desert = true; V.view = 0; V.msg = ''; persist();
+  const sun = g.exposure(); if (sun) return sunPause(sun);
+  render();
+}
+// seg000:3723: from 20 steps in the open, every 16 the sun (SUN.HSQ in the hour's palette) for units x 256 timer ticks (1.28 s each); at 55 steps or more
+// that moment ends in the collapse (3757)
+async function sunPause(ex) {
+  V.blocked = true; V.sun = true; await render();
+  setTimeout(() => { V.sun = false; if (ex.collapse) collapse(); else { V.blocked = false; render(); } }, ex.sun * 1280);
+}
+// seg000:3757-37a7: WORMSUIT and DEAD3's pictures one by one (0e77: 5 times the next picture brought in by transition 0x3c; about 2 s a picture on the
+// user's recording - the transition's own timing is not decoded), 5 hours pass, Paul is carried to the last place (core rescue), and the view comes in
+// with transition 0x34 (the dissolve)
+async function collapse() {
+  const gen = V.gen; V.blocked = true; musicOverride = 'WORMSUIT'; applyMusic();
+  await dead3Stages(); if (V.gen !== gen) return;
+  g.advanceHours(5); g.rescue();
+  const s = g.sietches.find(q => q.o === g.w(0x1150)); V.k = s.k; V.desert = false; V.view = 0;
+  if (g.st[4] > 1) { V.kind = 'cave'; V.rec = g.st[4]; } else V.kind = 'outside';
+  musicOverride = null; applyMusic(); V.blocked = false; persist();
+  await dissolve(() => render()); greetOnArrival();
+}
+async function dead3Stages() {
+  const sc = document.getElementById('scene'); if (!sc) return;
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:8;background:#000;image-rendering:pixelated' }); sc.append(cv);
+  const x = cv.getContext('2d'), vid = h('video', { src: fresh('assets/video/DEAD3.mp4'), muted: true, preload: 'auto' }), tmp = h('canvas', { width: 320, height: 152 }), tx = tmp.getContext('2d');
+  await new Promise(r => { vid.onloadeddata = r; vid.onerror = r; vid.load(); });
+  const frame = k => new Promise(r => { vid.onseeked = () => { tx.drawImage(vid, 0, 0, 320, 152); r(); }; vid.currentTime = (k + 0.5) / 12; });
+  await frame(0); x.drawImage(tmp, 0, 0);
+  for (let k = 1; k < 6; k++) {
+    await new Promise(r => setTimeout(r, 1200)); const prev = x.getImageData(0, 0, 320, 152); await frame(k);
+    for (let t = 1; t <= 16; t++) { x.putImageData(prev, 0, 0); x.globalAlpha = t / 16; x.drawImage(tmp, 0, 0); x.globalAlpha = 1; await new Promise(r => setTimeout(r, 50)); }
+  }
+  await new Promise(r => setTimeout(r, 1500)); cv.remove();
+}
+// After the rescue the person in the room speaks their arrival line (script 8n + 4; with [E7] set: "You were found unconscious in the desert..."), as
+// the user's recording shows Leto doing. NOT DECODED: the game's general rule for who speaks on arriving in a room.
+function greetOnArrival() {
+  if (V.kind !== 'cave') return; const s = here(), rec = areaOf(s)?.rooms[V.rec - 1]; if (!rec) return;
+  for (const w of peopleHere(s, rec, V.rec)) { if (w.id >= 16) continue; prep(g.st, w.id); const r = lineFor(g.st, w.id, 4); if (!r) continue;
+    const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(g.st, g.dlg, r, e => ev.push(e)); V.conv.last = r; startVoice(w, r);
+    V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), ctx())}`; persist(); render(); return; }
 }
 function enter(s) { V.kind = 'cave'; V.rec = firstRec(s); V.msg = ''; render(); }
 // The two companion boxes (DS:1152/1153, drawn by loc_0d763 as ICONES 65 + portrait, empty frame = 64). Joining (loc_09673):
@@ -943,7 +985,7 @@ async function render() {
   if (!V.conv && g.nextNotice) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
   if (V.kind === 'outside') {
-    const desert = !!V.desert, op = outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
+    const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
     if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
     const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;

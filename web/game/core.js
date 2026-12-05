@@ -765,7 +765,7 @@ export class Game {
       const dl = exitByte; if (!dl) return null;
       if (!(dl & 0x80)) { const si = this.w(0x114e); if (!(st[si + 10] & 0x10)) { st[si + 10] |= 0x10; if (st[5] < 0x20) st[0x25] = st[0x25] + 1 & 255; st[0x26] = 0xff; } st[0xc] = dl; st[0x23] = 1; return { room: dl }; }
       st[0xe7] = 0; dir = 0x100 - dl & 255; const si = this.w(0x114e); this.setw(0x114e, 0); dx = this.w(si + 2); bx = st[si + 4]; st[8] = 0xff; st[9] = 0xff;
-    } else if (st[0xf4] < 0x14) st[0xf4]++;
+    } else { const n = ((this.extra.exposure ?? 0) & 0x7f) + 1; this.extra.exposure = Math.min(0x7f, n) | 0x80; if (st[0xf4] < 0x14) st[0xf4]++; }   // 3f49: [4735] the steps in the open (bit 7: just stepped)
     const ax = [0x209, 0xff00, 0x0001, 0x0100, 0x00ff][dir] ?? 0;   // DS:1454
     let ah = ax >> 8 & 255, bl = bx & 255, bh = bx >> 8 & 255;
     if (ah) { const sum = bh + ah; if (!(ah & 0x80)) { bh = sum & 255; if (sum > 255) { const nbl = (bl + 1) & 255; if ((nbl << 24 >> 24) < 0x62) bl = nbl; else bh = bh - ah & 255; } }
@@ -785,7 +785,7 @@ export class Game {
    * a fort is marked visited (+0A 0x10), the people move (2170), Paul's companions come with him (40c3), then [4] / [6] and [0B] / [0D].
    * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */
   paulArrives(si, news = m => this.say(m)) {
-    const st = this.st; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);
+    const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si);   // 401f: [4735] = 0 this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);
     const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;
     st[8] = dh; st[9] = bh; if (dh >= 0x20) st[si + 10] |= 0x10;
     this.peopleMove();
@@ -823,6 +823,28 @@ export class Game {
     }
     if (!di) return;
     this.setw(p, st[di + 8] << 8 | 1); this.setw(p + 2, ((di - 0x100) / 28 + 1) << 8 | 0x80); if (((di - 0x100) / 28 + 1) === st[9]) st[p + 15] |= 4;
+  }
+  /** seg000:2e62 -> 3723 (drawing the view after a step in the open): [4735] loses its bit 7; from 20 steps, every 16 (20, 36, 52, 68...) the sun
+   * (SUN.HSQ) shows for min(10, (steps - 20) / 16 + 1) x 256 timer ticks (wait_a_bit e387), and from 55 steps that moment is the collapse.
+   * Returns { sun: units, collapse } or null. ([4735] lives outside the saved block: extra.exposure.) */
+  exposure() {
+    let v = this.extra.exposure ?? 0; if (!(v & 0x80)) return null; v &= 0x7f; this.extra.exposure = v;
+    const a = v - 0x14; if (a < 0 || (a & 15)) return null;
+    return { sun: Math.min(10, (a >> 4) + 1), collapse: v >= 0x37 };
+  }
+  /** seg000:3771-37a3, after the collapse (WORMSUIT, DEAD3 0e77) and 5 hours (0fd9): Paul is carried to the last place ([1150], 401f), inside it (dl 2, or
+   * 10 at the palace; a village or fort stays outside), his companions with him (4057), [E7] + 1 (the "found unconscious" lines). */
+  rescue(news = m => this.say(m)) {
+    this.paulArrives(this.w(0x1150), news);
+    let dx = this.w(4); const dh = dx >> 8; if (dh < 0x21) dx = dh << 8 | (dh === 0x20 ? 0x0a : 2);
+    this.standAt(dx, this.w(6)); this.st[0xe7] = this.st[0xe7] + 1 & 255;
+  }
+  /** seg000:4057 (without 2dbf / the ending check): Paul's companions where he is go with him to (dx, bx) (40c3), then [4] = dx, [0D] = [0B], [0B] = dl, [6] = bx. */
+  standAt(dx, bx) {
+    const st = this.st, dl = dx & 255;
+    const px = this.w(4), pb = this.w(6);
+    for (let k = 0; k < 16; k++) { const p = 0xfd8 + 16 * k; if (this.w(p + 2) === pb && this.w(p) === px && (st[p + 15] & 0x40)) { this.setw(p, dx); this.setw(p + 2, bx); } }
+    this.setw(4, dx); st[0xd] = st[0xb]; st[0xb] = dl; this.setw(6, bx);
   }
   /** seg000:1771: an event script (a cutscene: byte code at cs:ax, tools/eventscripts.py) starts: [477A] = ax, [4778] = 0 (no cast yet), [4774] + 1 and
    * [4776] = Paul's room [4] (and [46E0]) to come back to at its end (1736). The page plays it (ui.js runScript) and clears extra.script. */

@@ -2698,13 +2698,13 @@ async function renderMap(sc, flight = false) {
     for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
       const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
-    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => clickTroop(t)); } }
+    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => figureClick(t)); } }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
     const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await addFig(troopFrames(q, dir), px, py, q);
-    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') hs(px, py, 12, 14, `troop ${q.id}`, () => clickTroop(q)); }
+    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') hs(px, py, 12, 14, `troop ${q.id}`, () => figureClick(q)); }
   const animFigs = !flight;
   // (with the density window up the troops and places outside it can still be picked: 5c76 tests the window first, then 6946 and 5e6d)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
@@ -3021,6 +3021,8 @@ function troopInfo(t, mp) {
 }
 // seg000:5cb4 -> 872c: a click on a troop's figure on the map, also while another troop's box is up (not while one of its submenus is: [46F5],
 // 7cbb): the same troop says its next line (7c02); another one ends the contact (8685 -> 7b58) and opens its own, the panel flipping to it
+// 872c-8750: a click on a troop's figure on the Dune Map: with the short reach ([1176] < 2) nothing at all unless the troop is where Paul is
+function figureClick(t) { if (g.w(0x1176) < 2 && g.w(t.o + 4) !== g.w(0x114e)) return; clickTroop(t); }
 function clickTroop(t) {
   const mp = V.mp ??= { mode: 'idle' };
   if (V.order) return;

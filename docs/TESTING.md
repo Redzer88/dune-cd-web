@@ -29,6 +29,10 @@ Items built from the code (or measured once) that still want a capture of the re
 - The Fremen (0x0F) in a cast drawn with PERS 30 / 31.
 - Chapter 3's comms-room scene played through in ours (rooms, casts and lines in order); compare with a recording.
 
+## Moving with the arrows
+- Reported by the user: at the palace and at sietches, the direction you travel when picking the panel's arrows does not match the
+  arrow picked. To check against the game's code (where each arrow leads) and a capture of the real game.
+
 ## Worm rides
 - The worm drawn over DFL2 (VER.BIN frames, one per picture): position and motion against a recording of a real ride.
 - The destination window when calling a worm ([473E] = 0, 439f): ours shows the ornithopter cockpit.

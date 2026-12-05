@@ -94,6 +94,9 @@ Items built from the code (or measured once) that still want a capture of the re
 - Expected from the code, to confirm in DOSBox: a travelling prospector troop can say "Prospection will be completed very soon." after a few
   ASK FOR MORE INFORMATION (condition 569 checks only job 1 and progress [46] > 84; the progress word +0E is kept on departure, 84a6 / 6ebf).
   On DUNE37S3 the sixth ask gives it, after "My troop of prospectors is currently going to ...".
+- A three-place prospecting trip (troop 3 from Oxtyn-Tabr on DUNE37S2 to Oxtyn-Tuek, Oxtyn-Timin, Sihaya-Harg: walk, prospect, move on, the
+  last one reported, 47 hours) checked hour by hour in the emulator: 114 runs, all equal (tools/emu_cases.sh case 'prospect'). In a real game,
+  still to watch: the density map colouring each field as it is done, and miners then working it.
 - Still differs: the zoomed room behind a chief's close-up shows another part of the chamber (the zoom's centre is ours).
 - A sixth troop arriving later stood far right, by the cave wall (busy_sietch_six_real.png, day 31): not yet compared.
 - Still to compare: a refused rally (low charisma).

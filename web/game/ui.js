@@ -2891,7 +2891,7 @@ async function renderMap(sc, flight = false) {
   // the Dune Map scrolls by the game's steps (881f-882e): 4098/65536 of a turn across (it goes round), 12 rows up or down within +-75
   // ui_click_map_left/right/up/down (881f-8831, the compass DS:1CE4-1D0E): 4098 across or 12 rows ([145E]-[146A]); with the density window open
   // ([46EB] & 0x40) the same steps move the window's own view ([1980] / [1982], 8858) and only the window is drawn again (542f)
-  const mapScroll = (dx, dy) => { if (V.overlay && !flight && mp.dens) { if (dx) mp.dens.u += Math.sign(dx) * 4098 / 256; if (dy) mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + Math.sign(dy) * 12)); return render(); }
+  const mapScroll = (dx, dy) => { if ((V.overlay || mp.mode === 'move') && !flight && mp.dens) { if (dx) mp.dens.u += Math.sign(dx) * 4098 / 256; if (dy) mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + Math.sign(dy) * 12)); return render(); }
     const v = mp.view; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12)); render(); };
   if (!flight) { const st = (dx, dy) => () => mapScroll(dx, dy);   // the compass scrolls the map
     if (mp.view.row > -75) cmds.push(['Forward', st(0, -1)]); cmds.push(['Right', st(1, 0)]); if (mp.view.row < 75) cmds.push(['Back', st(0, 1)]); cmds.push(['Left', st(-1, 0)]); }

@@ -76,6 +76,10 @@ Items built from the code (or measured once) that still want a capture of the re
 - Still differs: the map inset's frame and the compass window keep their own colours (the game draws them in VIS's blues), and the inset's
   map (the real one is closer, with the sietch icons and the troop's figure; the driver's placing is not decoded).
 
+- Notice voices (2c4a -> 9ef1 -> a6f8, [47DC] = 1): the speaker's letter and 0x3E7 + the line's place in the notices' list (person 16), the outdoor
+  take ([EA] holds the code, a8e3); all 17 notice lines have their clip (e.g. PO3F4 'The Harkonnens are attacking...', PO3F6 the prospectors,
+  PH3F1 Chani's cure). After a troop leader's line with action 13 the place's name follows (a28e / a789). To confirm by ear against the original.
+
 ## Pointing at people
 - Confirmed in DOSBox (source_assets/compare/hover_name_highlight_real.jpg): with the pointer below and to the right of Leto, DUKE LETO ATREIDES is
   highlighted and his figure is unchanged, as the code's test (9285) gives.

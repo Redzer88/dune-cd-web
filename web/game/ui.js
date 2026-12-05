@@ -853,11 +853,11 @@ setInterval(() => {
   if (n.who >= 14 && n.place) { const tid = n.code === 0x0e ? 3 : st[n.place + 9]; if (tid) { const o = 0x8aa + 27 * (tid - 1), num = st[o], kind = num % 3;
     w = { id: 15, name: 'A Fremen', troopO: o, headSheet: 'FRM' + (kind + 1), face: Math.floor(num / 3) % (kind ? 17 : 15) }; } }
   const vision = !noticeSpeakerHere(n);
-  if (!vision) { V.notice = { w, text, bg, inset, vision }; persist(); render(); return; }
+  if (!vision) { V.notice = { w, text, bg, inset, vision, voice: noticeLast?.voice, then: noticeLast?.then }; persist(); render(); return; }
   // 2c92: transition 6 into the vision (DNVGA CS:2F53): the view in 2x2, 4x4 then 8x8 blocks (36 ticks each), the new picture and palette (0b0c),
   // then the vision coming in through 8x8, 4x4 and 2x2 blocks - the scene 'swelling' just as it starts
   V.fx = true;
-  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision }; persist(); return render(); })
+  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: noticeLast?.voice, then: noticeLast?.then }; persist(); return render(); })
     .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
@@ -892,9 +892,21 @@ async function mapInset(place, palette = null) {
   x.drawImage(full, 104, 48, 112, 56, 176, 32, 112, 56);
   return cv;
 }
+// The notice's voice (seg000:2c4a -> 9ef1 -> 9efd, [47DC] = 1 -> a6f8): the speaker's letter ('A' + person, 'O' from 14 on) and number 0x3E7 + the
+// line's place in the notices' list (person 16; the table entry DS:D814 is its first phrase less one), the take by its words (voiceVariant);
+// [EA] holds the message code meanwhile, so the outdoor recording is taken (a8e3)
+function noticeVoice(who, line) {
+  if (!line || line.phrase == null) return null; const b = phraseBase(16); if (!isFinite(b)) return null;
+  const base = `P${String.fromCharCode(65 + Math.min(who, 14))}${(0x3e8 + line.phrase - b).toString(16).toUpperCase().padStart(3, '0')}`, take = voiceVariant(line), tl = take ? String.fromCharCode(65 + take) : '';
+  for (const k of ['O', 'I']) if (base + k + tl in LIPS) return base + k + tl;
+  for (const k of ['O', 'I']) if (base + k in LIPS) return base + k;
+  return null;
+}
+function playNoticeVoice(name, next = null) { stopVoice(); if (!name || V.mix?.voice === false) return; const audio = new Audio(fresh(`assets/voice/${name}.wav`)); audio.volume = mixVol(0); const v0 = voice = { audio, lip: LIPS[name]?.l || [], name, segs: null }; audio.play().catch(() => {});
+  if (next) audio.addEventListener('ended', () => { if (voice !== v0) return; const a2 = new Audio(fresh(`assets/voice/${next}.wav`)); a2.volume = mixVol(0); voice = { audio: a2, lip: LIPS[next]?.l || [], name: next, segs: null }; a2.play().catch(() => {}); }); }   // a28e / a789: a troop leader's place name after the line
 function noticeText() {
   const n = g.nextNotice, st = g.st, p = g.sietchByPtr(n.place); st[0xea] = n.code;
-  const line = lineFor(st, 16, 4); st[0xea] = 0xff; g.noticeDrop(); persist(); noticeLast = line ? { line, place: n.place } : null;
+  const line = lineFor(st, 16, 4); const vname = noticeVoice(n.who, line); st[0xea] = 0xff; g.noticeDrop(); persist(); noticeLast = line ? { line, place: n.place, voice: vname, then: n.who >= 14 && (line.flags_a & 15) === 13 ? placeClip(n.place, false) : null } : null;
   if (!line) return null;
   let who = PEOPLE[n.who] ?? '';
   if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
@@ -1323,6 +1335,7 @@ async function render() {
       if (HEADS && HEADSHEET[w.id]) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis) sc.append(await mapInset(V.notice.inset));
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
+    if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
     if (V.notice.vision) { sc.onclick = done; return show(sc, [], null); }   // a vision leaves the command list empty (the real recording); a click goes on
     return show(sc, [[COMMAND1[160], done]], null);

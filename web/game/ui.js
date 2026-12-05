@@ -708,9 +708,11 @@ function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
 // seg000:503c, on arriving: unless the place is under attack (+0A bit 2) or a fort the Atreides took (5d36), Harkonnen troops there (5098) and
 // no Fremen attacking them means Paul is shot (event 4)
+// 402e -> 503c runs as Paul enters the place, after the landing: its picture is shown first, then the game ends (the user's recording)
+function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false; setTimeout(() => gameOver(4), 600); }
 function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
-function endPlayer(s, approached = false) { if (shotOnArrival(s)) return gameOver(4); const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
-  V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render(); } else land(s, 0); }
+function endPlayer(s, approached = false) { if (shotOnArrival(s)) V.pendingShot = true; const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
+  V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
 // The footage, drawn as the game draws it: the clips hold palette indices and take their colours from the sky palette of the hour (seg000:380c sets
@@ -795,9 +797,9 @@ async function renderFlying(sc) {
 function land(s, hrs) {
   const gen = V.gen;
   const kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : s.area < 0x28 ? 8 : s.area < 0x30 ? 9 : 10;
-  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { if (V.gen !== gen) return; gotoSietch(s.k, hrs); render(); } }); return; }
+  if (kind === 6 || kind === 7 || kind === 9) { playFull(`assets/video/${kind === 6 ? 'SIET' : kind === 7 ? 'PALACE' : 'FORT'}.mp4`, document.getElementById('scene'), { sound: false, onEnd: () => { if (V.gen !== gen) return; gotoSietch(s.k, hrs); render().then(shotAfterLanding); } }); return; }
   gotoSietch(s.k, hrs); V.landing = true; V.takeoff = 0x1f;
-  render().then(() => takeOff(g.sietch(s.k), () => { V.landing = false; render(); }, true));
+  render().then(() => takeOff(g.sietch(s.k), () => { V.landing = false; render().then(shotAfterLanding); }, true));
 }
 function gotoSietch(k, hours) { V.orniFlight = false; V.desert = false; V.mode = null; V.bust = 0; setTimeout(() => animateBust(10), 400); V.view = 0; V.k = k; V.kind = 'outside'; V.chamber = 0; V.sel = null; V.order = null; g.advanceHours(hours); persist(); }
 
@@ -935,7 +937,21 @@ async function render() {
   else if (V.kind === 'flying') { if (!V.fly) { V.kind = 'outside'; return render(); } return await renderFlying(sc); }
   else if (V.kind === 'zonewarn') {   // seg000:3637: the cockpit's background (439f) and the warning at (102,78); CHANGE DESTINATION or IGNORE WARNING (DS:1F9E)
     if (!V.fly) { V.kind = 'outside'; return render(); }
-    sc.className = 'room'; const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    sc.className = 'room';
+    // with someone travelling with Paul ([1152], 366f) the game shows the cabin (ORNYCAB, resource 0x34: 36ae) with that person, who says the line of
+    // the notices' list for [23] = 4 (96d8: "Watch out! We are entering the Harkonnen zone...!"), and the menu keeps " WHAT ? " (3572)
+    const comp = companions()[0];
+    if (comp != null && HEADSHEET[comp]) {
+      if (V.flyBox) sc.append(V.flyBox);   // the flight's picture, paused, seen through the cabin's windows (c2f2 draws ORNYCAB over the screen)
+      const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+      const st = g.st, keep = st[0x23]; st[0x23] = 4; const line = lineFor(st, 16, 4); st[0x23] = keep;
+      const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; };
+      if (!V.zoneSaid) { V.zoneSaid = true; say(); }
+      const hc = await headCanvas({ id: comp, name: PEOPLE[comp] }); hc.style.zIndex = '3'; sc.append(hc, h('div', { class: 'cap', style: 'z-index:4' }, V.msg));
+      show(sc, [[COMMAND1[87], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flight'; V.mp = null; render(); }], [COMMAND1[173], () => { V.zoneSaid = false; V.msg = ''; V.kind = 'flying'; render(); }], [COMMAND1[148], () => { say(); render(); }]], null);
+      return;
+    }
+    const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
     const SKYH = [20, 20, 20, 18]; for (let k = 0; k < 4; k++) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, SKYH[k]); for (let px = 0; px < 320; px += 40) c.drawImage(band, px, 20 * k); }
     for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); }
     COMMAND1[190].split('\n').forEach((ln, i) => smallText(c, ln, 102, 78 + i * 8, 'rgb(255,255,255)')); sc.append(cv);

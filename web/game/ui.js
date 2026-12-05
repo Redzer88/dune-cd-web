@@ -1803,6 +1803,20 @@ async function render() {
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
     if (cuW) zoomBack(sc, cuW);
+    // 4d06 -> 4d57 -> 4c92: by the last sietch ([F6], core.harvesterInView) its harvester (MOIS, resource 0x31) at x 5 + 4 * [7], y 0x29: sequence 1's first
+    // list once (4d34, 4bdf), then - when no more steps out than its troops mining with a harvester (job 0, +19 bit 0x80: 4e04) - sound SN5 and
+    // sequence 0, one list every 0x10 ticks (4d43-4d53: frame task 4bb9, 80 ms)
+    if (desert && !cuW && g.st[0xf6] && HEADS?.MOIS) {
+      const H = HEADS.MOIS, d = g.w(0x1150), step = g.st[7], ox = 5 + 4 * step, oy = 0x29;
+      const working = g.listed(d).filter(o => g.st[o + 3] === 0 && (g.st[o + 0x19] & 0x80)).length, live = step <= working;
+      const ids = new Set(H.frames.flat().map(e => e[0] - 1)); await Promise.all([...ids].map(i => headPic('MOIS', i)));
+      const mc = h('canvas', { class: 'pic', width: 320, height: 152 }), mx = mc.getContext('2d'); mx.imageSmoothingEnabled = false;
+      const draw = list => { for (const id of list) for (const [sp, x, y] of H.frames[id - 2] || []) { const im = headPics['MOIS' + (sp - 1)]; if (im?.naturalWidth) mx.drawImage(im, ox + x, oy + y); } };
+      const drawList = list => { mx.clearRect(0, 0, 320, 152); draw(H.seqs[1][0]); draw(list); };   // 4bb9: the view with the first picture (kept in fb2 at 4d3a) back, then the next list over it
+      drawList([]); sc.append(mc);
+      if (live) { const L = H.seqs[0]; let i = 0; if (V.mois !== `${d}|${step}`) playSfx(5); V.mois = `${d}|${step}`;
+        const t = setInterval(() => { if (!mc.isConnected) return clearInterval(t); drawList(L[i]); i = (i + 1) % L.length; }, 80); }
+    } else V.mois = null;
     if (at && !cuW) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size

@@ -2274,7 +2274,9 @@ function origPanel(cmds0) {
       let m;
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       // 2efb: the room's own lines straight after SEE DUNE MAP (2f69: room 8's messages, DS:21E8; 2f9e: room 9's LOOK AT MIRROR, DS:21F0)
-      if (it.raw === COMMAND1[0x98] || it.raw === 'View new messages' || it.raw === 'Messages already seen') return { ...it, key: 0.5 };
+      if (it.raw === COMMAND1[0x98]) return { ...it, key: 0.5 };
+      if (it.raw === 'View new messages') return { ...it, label: COMMAND1[0xd6], key: 0.5 };   // DS:21E8: the game's own strings (COMMAND1 0xD6 / 0xD7)
+      if (it.raw === 'Messages already seen') return { ...it, label: COMMAND1[0xd7], key: 0.5 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
       // 2fc6: WAIT FOR EVENING while the hour ([2] & 15) is below 0x0B, else WAIT FOR MORNING. 0f48 / 0f67: evening runs to hour 0x0C, morning to hour 0 of

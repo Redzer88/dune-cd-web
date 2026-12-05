@@ -859,8 +859,9 @@ setInterval(() => {
   V.fx = true;
   // 96d8 (in the transition's redraw, 2caa) already says the line - its voice starts while the vision comes in - and when the transition is over
   // 2c4a (9ef1, [47DC] = 1) loads the line's recording again and starts it over (a take chosen at random each time where the words do not choose)
-  const who = n.who, nline = noticeLast?.line;
-  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: noticeLast?.voice, then: noticeLast?.then }; persist(); return render(); })
+  // (c108 runs the redraw - 2c9a, the line said - before the transition's six steps: the first start comes while the old view is still there)
+  const who = n.who, nline = noticeLast?.line, first = noticeLast?.voice, then = noticeLast?.then; playNoticeVoice(first, then);
+  mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: first, then, voiced: true }; persist(); return render(); })
     .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2]))
     .then(() => { if (V.notice?.vision) { const again = noticeVoice(who, nline) ?? V.notice.voice; V.notice.voice = again; playNoticeVoice(again, V.notice.then); } })
     .finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
@@ -1327,7 +1328,7 @@ async function render() {
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
-  if (!V.conv) stopVoice();
+  if (!V.conv && !V.notice) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it)
   const s = here();
   if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text

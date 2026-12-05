@@ -1534,8 +1534,9 @@ function nearestPlace(p) { let best = null, bd = 0xffff; for (const s of g.sietc
 // the warning ([23] = 4 -> 3637), the eighth shoots the ornithopter down (event 2, [46D9] = 2); off their land the count starts again.
 function zoneStep(f) {
   if (f.worm) return false;   // 4182: only for an ornithopter ([11C9] & 3 = 1)
-  const p = f.path[f.step], d = g.sietch(f.to), taken = d.area >= 0x28 && (g.st[d.o + 10] & 8);
-  if ((!f.dir && taken) || g.mapFlag(mapCell(p.xw, p.row)) !== 0x30) { f.zone = 0; f.overZone = false; return false; }
+  // 4192-4199: flying to a place, the zone is only checked when that place is a fort the Harkonnens hold (5d36 without carry: area 0x28+ and +0A bit 8 clear)
+  const p = f.path[f.step], d = g.sietch(f.to), notHarkFort = !(d.area >= 0x28 && !(g.st[d.o + 10] & 8));
+  if ((!f.dir && notHarkFort) || g.mapFlag(mapCell(p.xw, p.row)) !== 0x30) { f.zone = 0; f.overZone = false; return false; }
   const first = !f.zone; f.overZone = true; f.zone = ((f.zone ?? 0) - 0x20) & 255;
   if (!f.zone) { gameOver(2); return true; }
   if (first) { f.paused = true; V.kind = 'zonewarn'; render(); return true; }
@@ -2799,13 +2800,28 @@ async function renderMap(sc, flight = false) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
     // the game names what you pick: Sietch / Palace / Village / Fort (COMMAND1 67-70); a palace is shown as Carthag (Atreides), a fort or village by its name
     const title = COMMAND1[pal ? 68 : village ? 69 : fort ? 70 : 67], name = pal ? s.name.replace(/-(.+)$/, ' ($1)') : s.name;
-    // seg000:600e: the box gives the place's type and name; its contents are chosen by 6252: an ordinary sietch, palace or village is kind 2, whose
-    // height (the table at DS:11D0: 88, 60, 30) is 30, so nothing else is shown (water and equipment only for the forts 5d36 marks; the
-    // equipment seen with "Ask for more information" is the troop box, 79bf). Placed by 5f25: 15 right of the place (130 back past x 210),
-    // centred on it, within rows 4..148, 106 wide
-    const [sx0, sy0] = SP(g.w(s.o + 2), s.y), hgt = 30, px0 = Math.round(sx0) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(sy0) - (hgt >> 1)));
-    boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
+    // seg000:600e: the box gives the place's type and name; its size and contents come from 6252 (heights DS:11D0: 88, 60, 30): a battle there (627e:
+    // +0A bit 2) 1; a fort the Harkonnens hold (5d36 without carry) 2; a place not visited yet (+0A bit 0x10) 2; otherwise by its kind (6231): a sietch
+    // or a taken fort 0, a village 1, the palaces 2. Placed by 5f25: 15 right of the place (130 back past x 210), centred on it, within rows 4..148, 106 wide
+    const st = g.st, o = s.o, hfort = s.area >= 0x28 && !(st[o + 10] & 8), battle = !!(st[o + 10] & 2), ltype = s.area < 0x20 ? 0 : s.area === 0x20 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1;
+    const kind = battle ? 1 : hfort || !(st[o + 10] & 0x10) ? 2 : ltype === 0 || ltype === 3 ? 0 : ltype === 2 ? 1 : 2, hgt = [88, 60, 30][kind];
+    const [sx0, sy0] = SP(g.w(s.o + 2), s.y), px0 = Math.round(sx0) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(sy0) - (hgt >> 1)));
+    boxAt(x, bx, by, 106, hgt, 'rgb(65,105,170)', 'rgb(105,138,178)');   // 7b1b with DS:1668: fill colour 16 (not in ONMAP's palette: the shade of your capture), outline 248 (ONMAP: 105,138,178)
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
+    if (kind !== 2) { let y = by + 13;
+      if (kind === 0 && (st[0x0a] & 0x20)) {   // 605c: water (small font, colour 0x90): the amount with a wind-trap (+0A bit 0x20; +1B), else "No wind-trap"
+        y += 10; smallText(x, COMMAND1[0x6b] + ((st[o + 10] & 0x20) ? String(st[o + 0x1b]) : ''), bx + 4, y, 'rgb(190,190,190)'); y += 7; if (!(st[o + 10] & 0x20)) smallText(x, COMMAND1[0x6c], bx + 10, y, 'rgb(190,190,190)'); }
+      y += 12;
+      if (battle) tallText(x, COMMAND1[0x4b], bx + 4, y, 'rgb(234,198,0)');   // 60d6: "Battle:" (its gauge, sprite 0x8E + the odds, not drawn yet)
+      else { tallText(x, COMMAND1[0x6d], bx + 4, y, 'rgb(234,198,0)'); y += 10;   // 60c3: "Equipment:", then 7e3d: the place's stock (+14..+1A)
+        const kit = [0, 1, 2, 3, 4, 5, 6].map(b => st[o + 0x14 + b]);
+        if (kit.every(n => !n)) tallText(x, COMMAND1[0x68], bx + 4 + 12, y + 5, 'rgb(190,190,190)');   // 7e58: none
+        else { let cx = bx + 4; const bottom = by + hgt;
+          for (let b = 0; b < 7; b++) { const n = kit[b]; if (!n) continue; const im = await onmap(KITSPR[b]); if (!im) continue;
+            // 61d3: one column per kind, the copies one under another (height + 2 apart), closer together when they would pass the box's bottom
+            let step = im.height + 2, cnt = n; const room = bottom - y; if (Math.floor(room / cnt) < step) { step = Math.floor((room - step) / cnt); if (step < 2) { step = 2; cnt = room >> 1; } }
+            for (let k = 0, yy = y; k < cnt; k++, yy += step) x.drawImage(im, cx, yy);
+            cx += im.width + 1; } } } }
     if (!flight && V.mapFrom?.desert && (g.st[0x0a] & 0x40) && s.k !== here().k) cmds.push([COMMAND1[89], () => wormRide(s, true)]);   // 5ff9: Paul in the open ([8] = FF) and [0A] bit 0x40 (chapter 0x50): GO THERE RIDING A WORM (50ea)
     else if (!flight && s.k !== here().k && !(here().area >= 0x20 && (V.mapFrom?.room ?? 1) >= 3) && !(V.mapFrom?.desert)) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // 5fb0: not offered from room 3 on at a palace, village or fort, nor in the desert (5ff9 offers another line there); greyed without a free ornithopter   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);

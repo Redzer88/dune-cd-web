@@ -1590,6 +1590,8 @@ function clipEnded(name) {
 // palette of the moment (the map's own colours 20-31), with the small place icons (5e42); it stays where it is and is drawn again around the ornithopter
 // only when it leaves x 214-305 / y 10-53 (4f78). Each step's position is kept (4a00, a ring of 276) and marked with ICONES 0x2F (4a1a, the grey line),
 // the ornithopter with 0x30 (4fa1) and the destination with 0x2E (49c6).
+// the window's land in colour 16 + height of the cockpit's palette (ORNYPAN: the user's raw capture of the real one has exactly those colours)
+let OPAL = null; fetch(fresh('assets/sky/ORNYPAN_pal.json')).then(r => r.ok ? r.json() : null).then(p => { OPAL = p; }).catch(() => {});
 async function drawFlyMap() {
   const cv = document.querySelector('#scene canvas.flymap'); if (!cv || !V.fly) return; await groundCanvas(); const f = V.fly, p = flyPos(f), T = MAPTEX.t;
   const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => T.getUint16(Math.min(98, Math.abs(r)) * 8), iw = 112, ih = 56, ix = 204, iy = 4, cxs = ix + 56, cys = iy + 27;
@@ -1599,7 +1601,7 @@ async function drawFlyMap() {
   const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw;
   for (let wy = 0; wy < ih; wy++) { const r = f.view.row - 27 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 56;
     for (let wx = 0; wx < iw; wx++) { let col; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;
-      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const c = ZCOL[20 + Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const c = OPAL ? OPAL[16 + hgt] : ZCOL[20 + Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
   x.clearRect(0, 0, 320, 152); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
   x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
   for (const s of g.sietches) { if (!s.discovered) continue; const [sx, sy] = toWin(g.w(s.o + 2), s.y); if (sx < ix - 8 || sx > ix + iw + 8 || sy < iy - 8 || sy > iy + ih + 8) continue; await dIcon(x, sietchIcon(s), sx, sy); }

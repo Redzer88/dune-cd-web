@@ -225,6 +225,10 @@ def build_sky(src, out):
     w, h, po, px, mask = img.parse_sheet(d, start)[0]
     open(os.path.join(odir, "XPLAIN9.bin"), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
     json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "XPLAIN9_pal.json"), "w"))
+    # the flight's map window is drawn in the cockpit sheet's palette, colour 16 + height (sky/ORNYPAN_pal.json; the user's raw DOSBox capture has exactly
+    # ORNYPAN's entries 20-29)
+    pal, start = img.parse_palette(open(os.path.join(src, "unpacked", "ORNYPAN.unp"), "rb").read())
+    json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "ORNYPAN_pal.json"), "w"))
     # the intro's night attack (seg000:0acd) opens ATTACK.HSQ in ONMAP's place: its sprites as indices (sky/ATTACK_<k>.bin) and its palettes
     # (sky/ATTACK.json: "base" the sheet's own, "steps" sub-resources 0x35-0x37 laid over it, the flashes of 0d0d)
     d = open(os.path.join(src, "unpacked", "ATTACK.unp"), "rb").read()

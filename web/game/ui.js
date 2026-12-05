@@ -351,6 +351,7 @@ async function scriptStep() {
   const S = g.extra.script; if (!S) return scriptEnd(); if (S.credits) return;   // 167c never returns to the script
   for (;;) {
     const op = sb(S.pc++);
+    if ([0, 4, 6, 0x0a, 0x0c, 0x12].includes(op)) V.scriptWhat = false; else if (op === 2 || op === 0x0e) V.scriptWhat = true;   // 1392 / 1399: DS:1FBA (Continue...) or DS:1FAE (with " WHAT ? ")
     if (op === 0 || op === 0x12) {                       // 13c8: the room and its cast; 148d (0x12): after a transition, and Paul's companions leave
       const room = sb(S.pc); S.cast = S.pc + 1; S.pc += 2 + sb(S.pc + 1); g.st[4] = room; V.kind = 'cave'; V.rec = room; V.conv = null; V.msg = ''; stopVoice();
       if (op === 0) continue;
@@ -374,7 +375,7 @@ async function scriptStep() {
 }
 /** 1736: the end: Paul's room [4] back as it was ([4776]), [4774] = 0. */
 function scriptEnd() {
-  const S = g.extra.script; g.extra.script = null; V.script = null; V.conv = null; V.msg = ''; stopVoice();
+  const S = g.extra.script; g.extra.script = null; V.script = null; V.scriptWhat = undefined; V.conv = null; V.msg = ''; stopVoice();
   if (S) { g.st[4] = S.back; if (V.kind === 'cave') { if (S.back > 1) V.rec = S.back; else V.kind = 'outside'; } }
   persist(); render();
 }
@@ -1823,7 +1824,7 @@ async function render() {
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
     cmds = [['See Dune map', () => go('map')]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
-    if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], [COMMAND1[0x94], scriptReplay, !V.conv?.last]], null);   // a cutscene: a click goes on (1fba / 1fae)
+    if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 8) cmds.push(['View new messages', readMail, !g.mail.inbox.length], ['Messages already seen', () => { V.msg = g.mail.seen.length ? g.mail.seen.slice(-3).map(m => '"' + mailText(m) + '"').join('  ·  ') : 'No messages.'; render(); }, !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
@@ -2267,7 +2268,8 @@ function origPanel(cmds0) {
     });
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside' && !V.notice) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
-    if (!V.plan && !V.notice?.vision && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
+    if (!V.plan && !V.notice && !V.conv && !V.script && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)
@@ -3004,7 +3006,7 @@ async function renderMap(sc, flight = false) {
   // 5c76 -> 5cca: with only the density window up, a click on the open map outside it closes it (58fa)
   hot.addEventListener('click', ev => { if (ev.target !== hot || flight || !V.overlay || mp.mode !== 'idle') return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;
     if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
-  if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], [COMMAND1[0x94], scriptReplay]);   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
+  if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], ...(V.scriptWhat !== false ? [[COMMAND1[0x94], scriptReplay]] : []));   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   mapDoneGen = Math.max(mapDoneGen, gen);
   show(sc, cmds, info);
 }

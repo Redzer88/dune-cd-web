@@ -1005,7 +1005,7 @@ function drawSlots(sc, sheet, layout, slots) {
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
     for (const q of [sp, w.sprite2].filter(x => x && x.w > 10))
-      sc.append(h('img', { src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+      sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
@@ -1733,7 +1733,7 @@ async function render() {
     const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;
     const vis = V.notice.vision ? await visionCanvas(over, head, subs) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
-    else { for (const n of V.notice.bg) if (!(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // the room behind, without its people (as the game's close-ups)
+    else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
       if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, '70% 40%'); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
     if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)

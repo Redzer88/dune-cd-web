@@ -30,7 +30,7 @@ a handful of direct calls in the game's code, and the chapter handlers that run 
 | 1ec3 -> 1ed3 | 0x64 | a troop Chani released ends its talk in phases 0x60-0x63 | built (core.endTalk) |
 | 2388 (line action 8, the smuggler) | 0x3C | through set_game_phase | built |
 | 4273 (in 425b) | 0x10 | the place whose first word is 0x603 becomes known | built, emulator-checked (`Game.reveal`, also on landing) |
-| 47a0 (from 4754 / 4795) | 0x50 | the end of a journey (4703: by ornithopter 4569 or sandworm 5116) with [46EB] >= 0 and mode != 4 | missing: needs the sandworm journeys ([46EB]) |
+| 47a0 (from 4754 / 4795) | 0x50 | a worm called and its destination picked with the Dune Map closed (mode [11C9] = 8; 4 is an ornithopter) | built (ui.js wormRide; see FLIGHT.md) |
 | 66e8 | 0x4C | rallied troops reach `[1178]` | built (core.rally) |
 | 6c46 -> 6c6b | 0x30 | Gurney at a sietch where troops train, phases 0x2D-0x2F | built (core.gurneyTrainers) |
 
@@ -75,5 +75,5 @@ over, [47C2] = 0x80; the line's own action runs), 04 the room again, 06 a person
 
 ## Order of work
 1. ~~The chapter handlers~~ done.
-2. ~~Direct triggers~~ done except 0x50 (sandworm journeys) and 0xC8 (the ending).
+2. ~~Direct triggers~~ done except 0xC8 (the ending).
 3. ~~Event scripts and line action 3~~ done. The missing line actions: 1 / 2 / 7, 4 / 5, 8 for 0x0C, 9, 10, 13, 15.

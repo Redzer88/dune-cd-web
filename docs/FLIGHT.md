@@ -105,3 +105,20 @@ Full table: indexes 00 ICONES ... d1 DNSBP (dump with the snippet in this file's
 - The flight itself (DN20-38 choice and movement, from 55d5), the small map, "Skip to destination" / "Change destination",
   directional flight's arrows and "Back to starting point".
 - The approach videos per place type (MNT1-4, SIET, PALACE, FORT .HNM) and which place gets which.
+
+
+## Worm rides (from the code)
+
+- Commands (menu tables DS:20D8-221E, string n = COMMAND1[n - 1]): out in the open (2faa) SEE DUNE MAP, CALL A WORM (42d1, greyed before
+  phase 0x4F), WAIT FOR EVENING / MORNING (hour < 11 / else); at a place (2f13) TAKE AN ORNITHOPTER (42e9), or with a battle there ([2B])
+  MASSIVE ATTACK, FIGHT FOR A WHOLE DAY and CALL A WORM; on the Dune Map with Paul in the open ([8] = FF) and [0A] bit 0x40 (chapter 0x50's
+  handler 117b) GO THERE RIDING A WORM (50ea; GO THERE FLYING AN ORNI 50db otherwise).
+- Mode [11C9]: TAKE AN ORNITHOPTER sets 4 (42fa, [487E] = 2), CALL A WORM 8 (4285: VER.BIN loaded at cs:015F, VER.HSQ, [487E] = 1). The
+  journey start ORs in the mode >> 2 (4709): 5 = flying an ornithopter (state 1), 0x0A = riding a worm (state 2).
+- The destination picked (4534) -> 4703 -> 4795: an ornithopter (mode 4) takes off (47ce); a worm with the map closed ([46EB] >= 0) moves the
+  story to 0x50 (47a8), [E8] = 0, and VER.HNM plays with SN8 (4913 / 491c). From the Dune Map ([46EB] negative) neither happens.
+- The ride uses the flight's steps (0x300 ticks, 16 an hour) in state 2: the footage is DFL2 all the way (4ec6: [487E] < 2), and DFL2's
+  HNM entry has flag 0x20, so each picture gets the worm drawn on it (ccae -> 4aeb -> 4d6c): VER.BIN's frame list (238 frames, each a list
+  of groups of (sprite, dx, dy) of VER.HSQ at (0, 9) + (dx, dy), clipped to 318 x 152, looping at FF), in the picture's palette.
+- No Harkonnen zone check (4182 is for state 1), no ornithopter taken or left (4fd2), no landing video (2dfb: [4732] = [11C9] & 1).
+- NOT PORTED: the destination window's own look for a worm ([473E] = 0: 439f draws ORNYPAN differently; ours shows the cockpit).

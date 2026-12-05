@@ -57,6 +57,42 @@ def frames(path):
     return out
 
 
+def worm(raw):
+    """The worm drawn over DFL2 (its HNM table entry has flag 0x20: hnm_decode_video_frame ccae -> 4aeb -> 4d6c, once a picture).
+    VER.BIN is loaded at cs:015F (4285): its first 8 bytes go to DS:AA66 (x, y, then the clip width and height), the word at 0167 + 0167 points
+    at a word giving the frame list (P + [P]); a frame is a list of group numbers (1 n = 0x100 + n) ended by 0, the list ends with FF (back to
+    the start); group g's entries (sprite, dx, dy; sprite 0 ends) are at 0169 + [0169 + 2 (g - 2)], each sprite of VER.HSQ drawn at x + dx, y + dy."""
+    b = open(os.path.join(raw, "VER.BIN"), "rb").read()
+    A = lambda a: a - 0x15F
+    w = lambda a: struct.unpack_from("<H", b, A(a))[0]
+    x0, y0, cw, ch = struct.unpack_from("<4h", b, 0)
+    P = 0x167 + w(0x167); a = P + w(P)
+    def group(g):
+        q = 0x169 + w(0x169 + 2 * (g - 2)); out = []
+        while b[A(q)]:
+            out.append(list(b[A(q):A(q) + 3])); q += 3
+        return out
+    frames_ = []
+    while b[A(a)] != 0xFF:
+        fr = []
+        while True:
+            g = b[A(a)]; a += 1
+            if g == 0:
+                break
+            if g == 1:
+                g = 0x100 | b[A(a)]; a += 1
+            fr += group(g)
+        frames_.append(fr)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import img
+    d = hsq.decompress(open(os.path.join(raw, "VER.HSQ"), "rb").read())
+    pal, start = img.parse_palette(d)
+    sheet = img.parse_sheet(d, start)
+    sprites = [{"w": sp[0], "h": sp[1], "px": zlib.compress(bytes(v if m else 0 for v, m in zip(sp[3], sp[4] or bytes(1 if v else 0 for v in sp[3])))).hex()} for sp in sheet]
+    pd = {str(i): pal[i] for i in sorted(pal.defined)} if pal else {}
+    return {"x": x0, "y": y0, "w": cw, "h": ch, "frames": frames_, "sprites": sprites, "pal": pd}
+
+
 def main(raw, out):
     od = os.path.join(out, "flight")
     os.makedirs(od, exist_ok=True)
@@ -67,6 +103,9 @@ def main(raw, out):
         info[name] = len(fr)
         print(name, len(fr), "frames", os.path.getsize(os.path.join(od, name + ".idx")) // 1024, "KB")
     json.dump(info, open(os.path.join(od, "flight.json"), "w"))
+    wm = worm(raw)
+    json.dump(wm, open(os.path.join(od, "worm.json"), "w"))
+    print("worm:", len(wm["frames"]), "frames,", len(wm["sprites"]), "sprites, palette entries", len(wm["pal"]))
 
 
 if __name__ == "__main__":

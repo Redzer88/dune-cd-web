@@ -559,7 +559,20 @@ const fmt = n => n.toLocaleString('en');
 // the ornithopter ledger: the total over all places only changes by a flight moving one; anything else is reported (and logged) with the last events
 const orniTotal = () => g.sietches.reduce((a, q) => a + g.st[q.o + 21], 0) + (V.fly?.orni || V.airborne ? 1 : 0);   // the one in the air counts
 function orniCheck() { if (!g) return; const n = orniTotal(); if (V.orniTot != null && n !== V.orniTot) { const msg = `ornithopter count changed ${V.orniTot} -> ${n} outside a flight; last events: ${g.log.slice(-3).join(' / ')}`; g.say(msg); console.warn(msg); } V.orniTot = n; }
+// A worm ride (CALL A WORM 42d1 -> 4285: [11C9] = 8, [487E] = 1; GO THERE RIDING A WORM on the Dune Map 50ea). The place picked (4534) starts it: with the
+// map closed ([46EB] >= 0, 4795) the story moves to 0x50 (47a8: set_game_phase, only forward), [E8] = 0 and VER.HNM plays with sound SN8 (4913 / 491c);
+// then the journey runs on the flight's steps in state 2 (4709: [11C9] |= 8 >> 2): DFL2 all the way, no Harkonnen zone (4182), no ornithopter moved, no
+// landing video (4fb6). From the Dune Map (50ea, [46EB] negative) there is neither the video nor the phase change.
+function wormRide(s, fromMap = false) {
+  const from = here(); V.mode = null; g.say(`rode a worm to ${s.name}`);
+  if (fromMap) return startWorm(from, s);
+  const ev = []; g.setPhase(0x50, e => ev.push(e)); g.st[0xe8] = 0; if (ev.length) V.msg = ev.join('  ');
+  V.kind = 'outside'; render().then(() => playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => startWorm(from, s) }));
+  playSfx(8);
+}
+const startWorm = (from, s) => startFlight(from, s, null, false, true);
 function flyTo(s, desert = null) {
+  if (V.mode === 'worm' && s && !desert) return wormRide(s);
   const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
   // the command is greyed when the place has none (seg000:2f4a, 87b6: [46FF] = the place's ornithopters), so a flight never makes one; one leaves the
   // stock where you take off (seg000:4789) and joins the stock where it lands (4fdc: [11C5] + 0x15) - they run when [11C9] & 3 = 1: the cockpit sets 4
@@ -693,7 +706,7 @@ function groundHeight(xw, row) { const r = Math.max(-98, Math.min(98, Math.round
 // [11C5] is the place it lands at when its map cell is reached: the destination, or for a desert flight the place it left ([1150])
 async function beginLeg(F) {
   await groundCanvas(); const old = V.fly; clearInterval(old?.timer); if (!old) g.paulLeaves();   // 3fd2: Paul leaves the place ([114E] = 0, [8] = FF)
-  V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni }; V.airborne = false;
+  V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni, worm: F.worm ?? old?.worm }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
   V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
@@ -701,9 +714,9 @@ async function beginLeg(F) {
     f.next = nextClip(f.clip, aheadHeight(f)); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();
 }
-async function startFlight(from, s, pos = null, orni) {
+async function startFlight(from, s, pos = null, orni, worm) {
   await groundCanvas(); const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, { path, steps } = flyPath(p0, s);
-  return beginLeg({ to: s.k, p0, path, steps, dir: false, home: from?.k, orni });
+  return beginLeg({ to: s.k, p0, path, steps, dir: false, home: from?.k, orni, worm });
 }
 // a desert flight: the heading from where you are to the point picked (4950: b5f9 turns the click into a map position, 5133 the heading), then kept
 function startDirectional(from, target, pos = null, orni) {
@@ -721,6 +734,7 @@ function nearestPlace(p) { let best = null, bd = 0xffff; for (const s of g.sietc
 // byte's owner bits = 0x30) SKIP TO DESTINATION is greyed (21FD |= 0x40) and a count [4726] goes down by 0x20 a step: the first step over it raises
 // the warning ([23] = 4 -> 3637), the eighth shoots the ornithopter down (event 2, [46D9] = 2); off their land the count starts again.
 function zoneStep(f) {
+  if (f.worm) return false;   // 4182: only for an ornithopter ([11C9] & 3 = 1)
   const p = f.path[f.step], d = g.sietch(f.to), taken = d.area >= 0x28 && (g.st[d.o + 10] & 8);
   if ((!f.dir && taken) || g.mapFlag(mapCell(p.xw, p.row)) !== 0x30) { f.zone = 0; f.overZone = false; return false; }
   const first = !f.zone; f.overZone = true; f.zone = ((f.zone ?? 0) - 0x20) & 255;
@@ -762,7 +776,7 @@ function endFlight(skip = false) { const f = V.fly; if (!f || f.arriving) return
 // seg000:488a: at a sietch (SAL index 6) or the palace (7) the flight footage runs on over open ground (4ec6 with height 0) until MNT1 reaches frame 0x3C
 // (sietch) or 0x16 (palace), whose picture is the approach video's first (48b4-48c6), which then plays to its end; a fort plays FORT (c8fb), the rest land
 function arrive() { const f = V.fly; if (!f || f.arriving) return; clearInterval(f.timer); const s = g.sietch(f.to), kind = s.area < 0x20 ? 6 : s.area < 0x21 ? 7 : 8;
-  if (kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
+  if (f.worm || kind > 7 || !V.flyBox || V.kind !== 'flying') return endPlayer(s);
   f.arriving = { name: kind === 6 ? 'SIET' : 'PALACE', frame: kind === 6 ? 0x3c : 0x16 }; f.next = nextClip(f.clip, 0); preloadClip(f.arriving.name); }
 // seg000:503c, on arriving: unless the place is under attack (+0A bit 2) or a fort the Atreides took (5d36), Harkonnen troops there (5098) and
 // no Fremen attacking them means Paul is shot (event 4)
@@ -771,8 +785,9 @@ function shotAfterLanding() { if (!V.pendingShot) return; V.pendingShot = false;
 function shotOnArrival(s) { if (g.st[s.o + 10] & 2) return false; if (s.area >= 0x28 && (g.st[s.o + 10] & 8)) return false; const [h, f] = g.fighters(s.o); return f === 0 && h > 0; }
 function endPlayer(s, approached = false) { g.paulArrives(s.o); if (shotOnArrival(s)) V.pendingShot = true;   // 401f: Paul's place, the people move, his companions with him
   const f = V.fly; clearInterval(f?.timer); if (f?.orni && g.st[s.o + 21] < 255) { g.st[s.o + 21]++; g.say(`ornithopter: lands at ${s.name}, ${g.st[s.o + 21] - 1} -> ${g.st[s.o + 21]}`); } V.fly = null; V.orniTot = orniTotal(); clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null;
-  V.orniFlight = false; if (approached) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }
+  V.orniFlight = false; if (approached || f?.worm) { gotoSietch(s.k, 0); render().then(shotAfterLanding); } else land(s, 0); }   // a worm: no landing video (2dfb: [4732] & 1)
 function nextClip(cur, hgt) {   // seg000:4ec6 ([487E] = 2)
+  if (V.fly?.worm) return 1;   // a worm ride ([487E] = 1, 4285): DFL2 all the way (4ece: below 2 the clip is [487E])
   if (hgt < 8) return cur <= 2 ? 2 : cur <= 4 ? 5 : 2; return cur <= 2 || cur === 5 ? 3 : 4; }
 // The footage, drawn as the game draws it: the clips hold palette indices and take their colours from the sky palette of the hour (seg000:380c sets
 // [22E3] = 1, so set_sky_palette 388d loads SKYDN entry TABLE[hour] + 4 * day; SKY.palettes are those); when the hour's palette changes the game fades
@@ -782,6 +797,20 @@ const FLIGHTCLIP = {};
 const flightClip = name => FLIGHTCLIP[name] ??= (async () => {
   const r = await fetch(`assets/flight/${name}.idx`); const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
   return { px: b, n: b.length / (320 * 152) }; })();
+// The worm over DFL2 (tools/flightclips.py worm.json, from VER.BIN / VER.HSQ): DFL2's HNM entry has flag 0x20, so each picture decoded gets the next
+// frame of the worm's list drawn on it (ccae -> 4aeb -> 4d6c: sprites of VER.HSQ at (x + dx, y + dy), clipped to the window at DS:AA66), in the picture's
+// own palette (VER.HSQ has none). The list runs on across the clip's loops and starts again after its last frame (FF, 4d70).
+const WORM = (async () => { const w = await fetch('assets/flight/worm.json').then(r => r.ok ? r.json() : null).catch(() => null); if (!w) return null;
+  const hex = t => Uint8Array.from(t.match(/../g), v => parseInt(v, 16));
+  w.spr = await Promise.all(w.sprites.map(async sp => ({ w: sp.w, h: sp.h, px: new Uint8Array(await new Response(new Blob([hex(sp.px)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()) })));
+  return w; })();
+let wormData = null; WORM.then(w => { wormData = w; });
+function drawWorm(buf, k) {
+  const w = wormData; if (!w) return; const fr = w.frames[k % w.frames.length];
+  for (const [n, dx, dy] of fr) { const sp = w.spr[n - 1]; if (!sp) continue; const X = w.x + dx, Y = w.y + dy;
+    for (let y = 0; y < sp.h; y++) { const yy = Y + y; if (yy < 0 || yy >= Math.min(152, w.h)) continue;
+      for (let x = 0; x < sp.w; x++) { const xx = X + x, v = sp.px[y * sp.w + x]; if (v && xx >= 0 && xx < Math.min(320, w.w)) buf[yy * 320 + xx] = v; } } }
+}
 function flyPalette(P) {   // the palette now, stepped toward the hour's (3916)
   if (P.fixed && P.cur) { if (!P.lut) { P.lut = new Uint32Array(256); for (let i = 0; i < 256; i++) P.lut[i] = 0xff000000 | Math.round(P.cur[3 * i + 2]) << 16 | Math.round(P.cur[3 * i + 1]) << 8 | Math.round(P.cur[3 * i]); } return P.lut; }
   const phase = skyPhase(), want = SKY.palettes[phase];
@@ -795,7 +824,7 @@ function flyPlayer() {
   if (V.flyBox) return V.flyBox;
   const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:1;background:#000' });
   const x = cv.getContext('2d'), img = x.createImageData(320, 152), out = new Uint32Array(img.data.buffer), P = {};
-  let clip = null, name = '', k = 0, busy = false;
+  let clip = null, name = '', k = 0, busy = false, wk = 0;
   cv.show = async nm => { busy = true; clip = await flightClip(nm); name = nm; k = 0; busy = false; };
   // seg000:0d45-0d87: the hour's palette is the target (0d48 -> 39b9); three times the flash palette (sky entry 0x28) is put on at once (0d58 -> 398c)
   // and stepped back toward the target (3916, [46D7] = 0x20) until [46D7] drops under 0x10; then the last 16 steps bring it home: 3 ticks a step
@@ -803,12 +832,17 @@ function flyPlayer() {
     for (let r = 0; r < 3; r++) { plan.push('flash'); for (let n = 0x20; n > 0x10; n--) plan.push(n); } for (let n = 0x10; n > 0; n--) plan.push(n);
     const t = setInterval(() => { const n = plan.shift(); if (n == null) { clearInterval(t); return done?.(); }
       if (n === 'flash') { for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] = flashPal[i]; } else for (let i = 73 * 3; i < 224 * 3; i++) P.cur[i] += (home[i] - P.cur[i]) / n; P.lut = null; }, 15); };
-  cv.timer = setInterval(() => { const f = V.fly; if (!f || !clip || busy || V.kind !== 'flying') return;
+  const tick = () => { const f = V.fly; if (!f || !clip || busy || V.kind !== 'flying') return;
     if (k >= clip.n) { clipEnded(name); return; }
     // while arriving, cut to the approach at MNT1's frame 0x3C / 0x16 (48b4-48c6): that frame's picture is the approach video's first
     if (f.arriving && !f.approach && name === 'MNT1' && k === f.arriving.frame) { f.approach = f.arriving.name; cv.show(f.approach); return; }
-    const lut = flyPalette(P), px = clip.px, o = k * 320 * 152; for (let i = 0; i < 320 * 152; i++) out[i] = lut[px[o + i]];
-    x.putImageData(img, 0, 0); k++; }, 80);   // 16 ticks a picture (the HNM table: MNT1-4, SIET, PALACE)
+    const lut = flyPalette(P), o = k * 320 * 152; let px = clip.px, base = o;
+    if (name === 'DFL2') { const fb = clip.px.slice(o, o + 320 * 152); drawWorm(fb, wk++); px = fb; base = 0; }   // flag 0x20: the worm drawn on each picture
+    for (let i = 0; i < 320 * 152; i++) out[i] = lut[px[base + i]];
+    x.putImageData(img, 0, 0); k++; };
+  // each clip at its own speed from the HNM table ([DBFF], 5 ms ticks): MNT1-4, SIET, PALACE 16 (80 ms), DFL2 18 (90 ms)
+  const loop = () => { if (!cv.isConnected && V.flyBox !== cv) return; tick(); cv.timer = setTimeout(loop, (HNM_TICKS[name] ?? 16) * 5); };
+  cv.timer = setTimeout(loop, 80);
   return V.flyBox = cv;
 }
 const preloadClip = name => flightClip(name);
@@ -851,7 +885,7 @@ async function renderFlying(sc) {
   const change = [COMMAND1[87], () => { V.kind = 'flight'; V.mp = null; render(); }];
   const cmds = !f.dir ? [[COMMAND1[168], () => endFlight(true), !!f.overZone], change]
     : [[COMMAND1[171], () => startFlight(null, g.sietch(f.home), flyPos(f))], ...(g.phase >= 0x32 ? [[COMMAND1[169], () => startFlight(null, nearestPlace(flyPos(f)), flyPos(f))]] : []), change];
-  show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `Flying to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
+  show(sc, cmds, h('div', { class: 'dim' }, f.dir ? `Flying over the desert, heading ${flyPos(f).h} of 256 (seg000:4950).` : `${f.worm ? 'Riding a worm' : 'Flying'} to ${g.sietch(f.to).name}: ${f.steps} steps of 3.84 s, an hour every 16 (seg000:4b3b).`));
 }
 function land(s, hrs) {
   const gen = V.gen;
@@ -916,7 +950,7 @@ async function render() {
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg ? [h('div', { class: cuW ? 'cap cu' : 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
-    if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }], ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ['Turn left', () => { V.view = (V.view ?? 0) - 1; render(); }], ['Turn right', () => { V.view = (V.view ?? 0) + 1; render(); }], ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
@@ -1804,7 +1838,7 @@ async function renderMap(sc, flight = false) {
     const [sx0, sy0] = SP(g.w(s.o + 2), s.y), hgt = 30, px0 = Math.round(sx0) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(sy0) - (hgt >> 1)));
     boxAt(x, bx, by, 106, hgt, 'rgb(34,24,26)', 'rgb(60,100,170)');
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
-    if (flight && V.mode === 'worm') cmds.push([COMMAND1[89], () => flyTo(s)]);   // (the cockpit has only Cancel: a place picked in its window takes off at once)
+    if (!flight && V.mapFrom?.desert && (g.st[0x0a] & 0x40) && s.k !== here().k) cmds.push([COMMAND1[89], () => wormRide(s, true)]);   // 5ff9: Paul in the open ([8] = FF) and [0A] bit 0x40 (chapter 0x50): GO THERE RIDING A WORM (50ea)
     else if (!flight && s.k !== here().k && !(here().area >= 0x20 && (V.mapFrom?.room ?? 1) >= 3) && !(V.mapFrom?.desert)) cmds.push([COMMAND1[88], () => { if (canFlyFromMap()) flyTo(s); }, !canFlyFromMap()]);   // 5fb0: not offered from room 3 on at a palace, village or fort, nor in the desert (5ff9 offers another line there); greyed without a free ornithopter   // seg000:5fb0: another place picked on the Dune Map: GO THERE FLYING AN ORNI, greyed without an ornithopter ([46FF])
     cmds.push([COMMAND1[162], () => { mp.mode = 'idle'; mp.sk = null; render(); }]);
   } else if (mp.mode === 'contact') {

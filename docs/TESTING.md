@@ -28,3 +28,8 @@ Items built from the code (or measured once) that still want a capture of the re
 - The pictures of op 0A (evening, DS:2290) and 0C (Chani, DS:2298): not drawn yet.
 - The Fremen (0x0F) in a cast drawn with PERS 30 / 31.
 - Chapter 3's comms-room scene played through in ours (rooms, casts and lines in order); compare with a recording.
+
+## Worm rides
+- The worm drawn over DFL2 (VER.BIN frames, one per picture): position and motion against a recording of a real ride.
+- The destination window when calling a worm ([473E] = 0, 439f): ours shows the ornithopter cockpit.
+- VER.HNM with SN8 at the start; DFL2 at 18 ticks a picture.

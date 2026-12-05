@@ -634,12 +634,11 @@ async function sunrsScene(list) {
 const SUNRS_LIST = [[2, 0, 0], [3, 0, 0x19], [4, 0, 0x32], [5, 0, 0x4a], [6, 0x86, 0x5c], [0, 0, 0x66]];   // DS:1500
 async function introPic(name) { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const im = await introImg(name); if (im.naturalWidth) x.drawImage(im, 0, 0); return cv; }
 async function introRoom(area, room) { const fake = area === 0x20 ? g.sietch(0) : { k: 1, area }, rec = areaOf(fake)?.rooms[room - 1], cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d');
-  x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); if (rec) { const im = new Image(); im.src = 'assets/rooms/' + salOf(fake).files[rec.layout]; try { await im.decode(); x.drawImage(im, 0, 0, 320, 152); } catch {} } return cv; }   // 008f0 + 037b2: the room dl of area dh
+  x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); if (rec) { const im = new Image(); im.src = 'assets/rooms/' + salOf(fake).files[rec.layout]; try { await im.decode(); x.drawImage(im, 0, 0); } catch {} } return cv; }   // 008f0 + 037b2: the room dl of area dh (our room files are 320 x 200, the picture in their top 152 rows)
 async function introBackCv(list, fill) { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); await introBack(x, list); if (fill) { /* drawn first by the caller */ } return cv; }
-async function introNight() {   // 0acd: ONMAP sprite 2 tiled over rows 0-0x51 (DS:1582), sprite 3 over 0x51-0x86 (158A), then DS:11DD: sprite 0x31 at (0, 0), 1 at (0, 0x86)
-  const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
-  const tile = async (k, y0, y1) => { const im = await introImg('ONMAP_' + String(k).padStart(3, '0')); if (!im.naturalWidth) return; x.save(); x.beginPath(); x.rect(0, y0, 320, y1 - y0); x.clip(); for (let yy = y0; yy < y1; yy += im.height) for (let xx = 0; xx < 320; xx += im.width) x.drawImage(im, xx, yy); x.restore(); };
-  await tile(2, 0, 0x51); await tile(3, 0x51, 0x86); for (const [k, X, Y] of [[0x31, 0, 0], [1, 0, 0x86]]) { const im = await introImg('ONMAP_' + String(k).padStart(3, '0')); if (im.naturalWidth) x.drawImage(im, X, Y); } return cv; }
+// 0acd: the night attack opens ATTACK.HSQ in ONMAP's place (it patches the resource number at cs:C13C to 0x2B) and draws its sprites 2 and 3 tiled
+// (DS:1582, 158A), then DS:11DD, with particles (0b45). ATTACK.HSQ is not laid out as our other sheets: NOT DECODED yet, the scene is left black
+async function introNight() { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); return cv; }
 const HEADV = n => n < 0x10 ? `P${String.fromCharCode(65 + Math.min(n, 14))}190I` : null;   // 9efd: load_voc_and_lipsync_data with phrase [4780] = 0x190 of person [47C4]
 async function openingIntro() {
   const gen = V.gen; V.blocked = true; V.story = true;
@@ -656,13 +655,18 @@ async function openingIntro() {
   // MODEL: the driver's transitions (0x10, 0x30, 0x36, 0x38, 0x3A) are not decoded: a short fade through black
   const put = async (kids, tr) => { skip = false; if (tr >= 0) { layer.style.opacity = '0'; await wait(350); } layer.replaceChildren(...kids); if (tr >= 0) { layer.style.opacity = '1'; await wait(350); } };
   const voiceWait = async (ticks, name) => { if (name && V.mix?.voice !== false) { playNoticeVoice(name); await new Promise(r => { const a = voice?.audio; if (!a) return r(); const done = () => r(); a.addEventListener('ended', done); a.addEventListener('error', done); const t = setInterval(() => { if (quit || skip || a.ended || a.paused && a.currentTime > 0) { clearInterval(t); if (skip) stopVoice(); r(); } }, 100); }); } else await wait(ticks * 5); };
-  const video = (name, { subs } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:#000' }), 0);
+  // the clips 06f3 / 0711 load are drawn 24 rows down ([DBDA] += 0x1E0 paragraphs): their pictures are the top 152 rows of our files; IRULAN's sits 5 rows
+  // higher in the game than in ours (rows 5-185 in your recording, its subtitles below at 190)
+  const VY = { MTG1: 24, MTG2: 24, MTG3: 24, PLANT: 24, VER: 24, IRULAN: -5 };
+  const video = (name, { subs } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:transparent' }), 0); v.style.top = (VY[name] ?? 0) / 2 + '%';
     v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate(name + '.mp4'); });
     const kids = [v]; let tm = 0; if (subs) { const sc = at(h('canvas', { width: 320, height: 18 }), 0); sc.style.top = '95%'; sc.style.height = '9%'; kids.push(sc); const sx = sc.getContext('2d'); let shown = -1;
       tm = setInterval(async () => { if (!v.duration) return; const f = v.currentTime / v.duration * subs.frames; let k = -1; for (let i = 0; i + 1 < subs.at.length; i += 2) if (f >= subs.at[i] && f < subs.at[i + 1]) k = i >> 1; if (k === shown) return; shown = k; sx.clearRect(0, 0, 320, 18); if (k >= 0) { const im = await introImg(`IRUL1_${String(k).padStart(3, '0')}`); if (shown !== k) return; sx.drawImage(im, 0, 0); const c = subs.pal?.[118], id = sx.getImageData(0, 0, 320, 18); if (c) for (let i = 0; i < id.data.length; i += 4) { const on = id.data[i + 3] > 128 && id.data[i] + id.data[i + 1] + id.data[i + 2] > 0; id.data[i] = c[0]; id.data[i + 1] = c[1]; id.data[i + 2] = c[2]; id.data[i + 3] = on ? 255 : 0; } sx.putImageData(id, 0, 0); } }, 40); }   // the letters are colour 118, in IRULAN.HNM's palette
     layer.replaceChildren(...kids); layer.style.opacity = '1'; let q = 0; const end = () => { clearInterval(tm); clearInterval(q); r(); }; v.onended = end; v.onerror = end; q = setInterval(() => { if (quit || skip) { clearInterval(q); v.pause(); end(); } }, 100); v.play().catch(end); });
   // IRULn_HSQ (cefc / cf4b): the subtitles of IRULAN.HNM, sprite k of IRUL1 (the language's file) at (0, 190) from frame F[2k] to F[2k + 1], the table DS:35A8
   const IRUL_AT = [119, 137, 138, 173, 186, 238, 248, 269, 270, 305, 314, 338, 348, 358, 360, 388, 389, 415, 425, 460, 470, 518, 528, 571, 576, 604, 605, 659, 660, 685, 693, 744, 746, 757, 761, 818, 827, 866, 875, 945, 950, 1000, 1012, 1042, 1044, 1075, 1085, 1119, 1120, 1142, 1147, 1169, 1172, 1214, 1226, 1259, 1266, 1285, 1294, 1315];
+  // a room behind a speaker is drawn as it is (your recording: Leto before the whole throne room)
+  const closeRoom = async (area, room) => at(await introRoom(area, room));
   const head = async (id, dx = 0) => { V.cuOn = true; const hc = await headCanvas({ id, name: '' }); at(hc); if (dx) hc.style.left = dx / 3.2 + '%'; return hc; };
   try {
     while (!quit && V.gen === gen) {
@@ -678,15 +682,15 @@ async function openingIntro() {
       if (quit) break; await video('MTG1'); await wait(Math.max(0, 32000 - 26800));      // 12: MTG1.HNM (06ce) for 6400 ticks
       if (quit) break; await put([at(await introRoom(0x20, 2))], 0x10); await wait(665);                    // 13: the palace's equipment room (0972)
       if (quit) break; await put([at(await introRoom(0x20, 4))], 0x10); await wait(665);                    // 14: room 4 (098a)
-      if (quit) break; await put([at(await introRoom(0x20, 10)), await head(0)], 0x10); await voiceWait(600, HEADV(0));   // 15: Leto in room 10 (0995)
-      if (quit) break; await put([at(await introRoom(0x20, 4)), await head(1)], 0x10); await voiceWait(600, HEADV(1));   // 16: Jessica in room 4 (0771)
+      if (quit) break; await put([await closeRoom(0x20, 10), await head(0)], 0x10); await voiceWait(600, HEADV(0));   // 15: Leto in room 10 (0995)
+      if (quit) break; await put([await closeRoom(0x20, 4), await head(1)], 0x10); await voiceWait(600, HEADV(1));   // 16: Jessica in room 4 (0771)
       if (quit) break; await put([at(await introBackCv([[0, 0, 0], [1, 52, 25], [2, 108, 51]])), await head(0x2d)], 0x10); await wait(1000);   // 17: Paul on BACK (07ee)
       if (quit) break; await put([at(await introPic('PALAIS'))], 0x10); await wait(665);                     // 18: the palace outside (09a5)
       if (quit) break; await video('MTG2'); await wait(Math.max(0, 49000 - 40500));                          // 19: MTG2.HNM (06d3), 9800 ticks
       if (quit) break; await put([at(await introRoom(8, 3))], 0x10); await wait(665);                        // 20: inside a sietch (077c: area 8, room 3)
-      if (quit) break; await put([at(await introRoom(8, 3)), await head(7)], -1); await voiceWait(600, HEADV(7));   // 21: Chani (0788)
+      if (quit) break; await put([await closeRoom(8, 3), await head(7)], -1); await voiceWait(600, HEADV(7));   // 21: Chani (0788)
       if (quit) break; { const k = at(await sunrsScene([...SUNRS_LIST, [1, 0x54, 0x0b]])); await put([k, await head(6)], 0x10); await voiceWait(600, HEADV(6)); }   // 22: Kynes over SUNRS sprite 1 (07a3)
-      if (quit) break; await put([at(await introRoom(8, 2)), await head(5)], 0x10); await voiceWait(600, HEADV(5));    // 23: Stilgar in room 2 (07c6)
+      if (quit) break; await put([await closeRoom(8, 2), await head(5)], 0x10); await voiceWait(600, HEADV(5));    // 23: Stilgar in room 2 (07c6)
       if (quit) break; { const mn = at(await sunrsScene([...SUNRS_LIST, [7, 0x13, 0x4a]])); mn.setPal(0x0b); await put([mn], 0x10); mn.fade(0x0c, 30, 80).then(() => mn.fade(0x0d, 10, 80)); await wait(4000); }   // 24: midnight (0868 / 087b)
       if (quit) break; { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'), bp = await fetch(fresh('assets/sky/BACK_pal.json')).then(r => r.json()).catch(() => null);
         await introBack(x, [[0x4004, 0, 0], [4, 236, 0]], `rgb(${bp?.[0xde] ?? [0, 0, 0]})`);   // 0886: DS:1470 filled with colour 0xDE, BACK by DS:154E, then the list DS:155C

@@ -195,6 +195,30 @@ def build_sky(src, out):
     d = open(os.path.join(src, "unpacked", "STARS.unp"), "rb").read()
     pal, start = img.parse_palette(d)
     json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "STARS_pal.json"), "w"))
+    # IRULAN.HNM's palette: IRUL1-3.HSQ (Irulan's subtitles) have none of their own, their letters (colour 118) take the video's (sky/IRULAN_pal.json)
+    import hnm
+    d = open(os.path.join(src, "raw", "IRULAN.HNM"), "rb").read(); hpal = [(0, 0, 0)] * 256
+    hnm.read_palette(d, 2, struct.unpack_from("<H", d, 0)[0], hpal)
+    json.dump([list(c) for c in hpal], open(os.path.join(odir, "IRULAN_pal.json"), "w"))
+    # BACK.HSQ's palette: the intro's Feyd scene fills its picture with colour 0xDE first (seg000:0886) (sky/BACK_pal.json)
+    pal, start = img.parse_palette(open(os.path.join(src, "unpacked", "BACK.unp"), "rb").read())
+    json.dump([list(pal[i]) for i in range(256)], open(os.path.join(odir, "BACK_pal.json"), "w"))
+    # the intro's sunrise and midnight (seg000:07fd / 0868): SUNRS.HSQ sprites 0-7 as indices (sky/SUNRS_<k>.bin) and its palettes (sky/SUNRS.json):
+    # "base" = the sheet's own (set when the resource opens), "steps" = sheet entries 8-13, each a block laid over it (first, count, RGB), the
+    # palettes the frame task 0826 fades through ([46D6] = the entry)
+    d = open(os.path.join(src, "unpacked", "SUNRS.unp"), "rb").read()
+    pal, start = img.parse_palette(d)
+    n = struct.unpack_from("<H", d, start)[0] // 2
+    offs = [struct.unpack_from("<H", d, start + 2 * i)[0] for i in range(n)]
+    meta = {"base": [list(pal[i]) for i in range(256)], "sprites": [], "steps": {}}
+    for k in range(8):
+        w, h, po, px, mask = img._sprite(d, start + offs[k], start + offs[k + 1])
+        open(os.path.join(odir, "SUNRS_%03d.bin" % k), "wb").write(bytes(px) if mask is None else bytes(p if m else 0 for p, m in zip(px, mask)))
+        meta["sprites"].append([w, h])
+    for k in range(8, n):
+        a = start + offs[k]; size = struct.unpack_from("<H", d, a + 2)[0]; first, count = d[a + 4], d[a + 5]; rgb = d[a + 6:a + 4 + size]
+        meta["steps"][k] = [first, [[rgb[3 * j] * 255 // 63, rgb[3 * j + 1] * 255 // 63, rgb[3 * j + 2] * 255 // 63] for j in range(count)]]
+    json.dump(meta, open(os.path.join(odir, "SUNRS.json"), "w"))
     return "sky/sky.json"
 
 

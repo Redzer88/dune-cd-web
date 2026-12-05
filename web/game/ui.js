@@ -77,7 +77,7 @@ function tuneFor() {
 }
 function applyMusic() {
   const m = V.mix?.music ?? 1;
-  if (m === 0) { try { musicAudio?.pause(); } catch {} musicAudio = null; musicName = null; return; }
+  if (m === 0 || musicOverride === 'SILENT') { try { musicAudio?.pause(); } catch {} musicAudio = null; musicName = null; return; }
   const want = musicOverride || (m === 2 ? (musicName && CD_ORDER.includes(musicName) ? musicName : CD_ORDER[cdIdx % CD_ORDER.length]) : tuneFor());
   if (want && want !== musicName) {
     try { musicAudio?.pause(); } catch {}
@@ -564,7 +564,7 @@ async function introGlobe(x, timers) {
   draw(); let last = performance.now();
   timers.push(setInterval(() => { const n = performance.now(); gl.rot = (gl.rot + (n - last) / 1000 * 1.85) % 398; last = n; draw(); }, 120));
 }
-async function introBack(x, list) { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);   // draw_icons_list_at_si on BACK.HSQ: sprite (0x4000 = mirrored), x, y
+async function introBack(x, list, fill = '#000') { x.fillStyle = fill; x.fillRect(0, 0, 320, 152);   // draw_icons_list_at_si on BACK.HSQ: sprite (0x4000 = mirrored), x, y
   for (const [k, X, Y] of list) { const im = await introImg('BACK_' + String(k & 0x1ff).padStart(3, '0')); x.save(); if (k & 0x4000) { x.translate(X + im.width, Y); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, Y); x.restore(); } }
 const STORY = [
   { draw: x => introStars(x, 0) },                                                    // 02de: the stars, c = 0
@@ -610,7 +610,105 @@ async function storyPages() {
     timers.forEach(clearInterval); removeEventListener('keydown', onKey); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic(); render();
   }
 }
+window.openingIntro = () => openingIntro();
 async function newGame() { await start('DUNE37S0.SAV'); await storyPages(); }
+// ---------- the opening (play_intro, seg000:0580, the script CS:0337) ----------
+// Each step is six words: a music time, the drawing (into the back buffer, the picture area 24 rows down: [3939] = 0x18), a second music time, the
+// transition (negative: none), what plays, and the wait (wait_for_pcm_voice_interruptable: to the end of the voice when one is open, else that many
+// ticks of 5 ms). With the CD's voices ([DBCD] >= 0) check_midi does not wait for the music, so the times are not used. Any key or click ends it all
+// (stc_on_user_input, 05e4); at the end it starts again (05a1).
+let SUNRS = null;
+async function sunrsData() {
+  if (SUNRS) return SUNRS; const m = await fetch(fresh('assets/sky/SUNRS.json')).then(r => r.json());
+  m.px = await Promise.all(m.sprites.map((_, k) => fetch(fresh(`assets/sky/SUNRS_${String(k).padStart(3, '0')}.bin`)).then(r => r.arrayBuffer()).then(b => new Uint8Array(b)))); return SUNRS = m; }
+const sunrsPal = (m, step) => { const p = m.base.map(c => [...c]); if (step != null) { const [first, cols] = m.steps[step]; cols.forEach((c, j) => { p[first + j] = c; }); } return p.flat(); };
+// a picture of SUNRS sprites in its palette; .fade(step, n, ms): the palette stepped toward entry `step` n times, one step every ms (3916 / 391d)
+async function sunrsScene(list) {
+  const m = await sunrsData(), buf = new Uint8Array(320 * 152), cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'), im = x.createImageData(320, 152);
+  for (const [k, X, Y] of list) { const [w, hh] = m.sprites[k], px = m.px[k]; for (let y = 0; y < hh; y++) { const yy = Y + y; if (yy < 0 || yy >= 152) continue; for (let xx0 = 0; xx0 < w; xx0++) { const v = px[y * w + xx0], xx = X + xx0; if (v && xx >= 0 && xx < 320) buf[yy * 320 + xx] = v; } } }
+  let cur = Float32Array.from(sunrsPal(m, null)); const paint = () => { const d = im.data; for (let i = 0; i < buf.length; i++) { const c = buf[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); };
+  cv.setPal = step => { cur = Float32Array.from(sunrsPal(m, step)); paint(); };
+  cv.fade = (step, n, ms) => new Promise(r => { const t = sunrsPal(m, step); let left = n; const tm = setInterval(() => { if (!cv.isConnected && left < n) { clearInterval(tm); return r(); } for (let i = 0; i < 768; i++) cur[i] += (t[i] - cur[i]) / left; paint(); if (--left <= 0) { clearInterval(tm); r(); } }, ms); });
+  paint(); return cv;
+}
+const SUNRS_LIST = [[2, 0, 0], [3, 0, 0x19], [4, 0, 0x32], [5, 0, 0x4a], [6, 0x86, 0x5c], [0, 0, 0x66]];   // DS:1500
+async function introPic(name) { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const im = await introImg(name); if (im.naturalWidth) x.drawImage(im, 0, 0); return cv; }
+async function introRoom(area, room) { const fake = area === 0x20 ? g.sietch(0) : { k: 1, area }, rec = areaOf(fake)?.rooms[room - 1], cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); if (rec) { const im = new Image(); im.src = 'assets/rooms/' + salOf(fake).files[rec.layout]; try { await im.decode(); x.drawImage(im, 0, 0, 320, 152); } catch {} } return cv; }   // 008f0 + 037b2: the room dl of area dh
+async function introBackCv(list, fill) { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); await introBack(x, list); if (fill) { /* drawn first by the caller */ } return cv; }
+async function introNight() {   // 0acd: ONMAP sprite 2 tiled over rows 0-0x51 (DS:1582), sprite 3 over 0x51-0x86 (158A), then DS:11DD: sprite 0x31 at (0, 0), 1 at (0, 0x86)
+  const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
+  const tile = async (k, y0, y1) => { const im = await introImg('ONMAP_' + String(k).padStart(3, '0')); if (!im.naturalWidth) return; x.save(); x.beginPath(); x.rect(0, y0, 320, y1 - y0); x.clip(); for (let yy = y0; yy < y1; yy += im.height) for (let xx = 0; xx < 320; xx += im.width) x.drawImage(im, xx, yy); x.restore(); };
+  await tile(2, 0, 0x51); await tile(3, 0x51, 0x86); for (const [k, X, Y] of [[0x31, 0, 0], [1, 0, 0x86]]) { const im = await introImg('ONMAP_' + String(k).padStart(3, '0')); if (im.naturalWidth) x.drawImage(im, X, Y); } return cv; }
+const HEADV = n => n < 0x10 ? `P${String.fromCharCode(65 + Math.min(n, 14))}190I` : null;   // 9efd: load_voc_and_lipsync_data with phrase [4780] = 0x190 of person [47C4]
+async function openingIntro() {
+  const gen = V.gen; V.blocked = true; V.story = true;
+  const ov = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:50;cursor:pointer;display:flex;align-items:center;justify-content:center' });
+  const box = h('div', { style: 'position:relative;width:min(100vw,133.333vh);aspect-ratio:4/3;overflow:hidden' });
+  const layer = h('div', { style: 'position:absolute;inset:0;opacity:1;transition:opacity .35s linear' }); box.append(layer); ov.append(box); document.body.append(ov);
+  // the game ends the whole opening on any input; here (the user's wish) a click or key goes on to the next part, and Esc ends it and goes on to the
+  // story pages (as the user describes the original: Esc, the VGA intro, Esc, the game); a skip lasts until the next part starts (put / video)
+  let quit = false, skip = false, next = null; const onSkip = () => { skip = true; next?.(); }, onKey = e => { if (e.key === 'Escape') quit = true; onSkip(); };
+  ov.onclick = onSkip; addEventListener('keydown', onKey);
+  const wait = ms => new Promise(r => { if (quit || skip) return r(); const t = setTimeout(r, ms); next = () => { clearTimeout(t); r(); }; });
+  const music = name => { musicOverride = name; applyMusic(); };
+  const at = (el, y = 24) => { el.style.cssText += `;position:absolute;left:0;top:${y / 2}%;width:100%;height:${(y ? 152 : 200) / 2}%;image-rendering:pixelated`; return el; };
+  // MODEL: the driver's transitions (0x10, 0x30, 0x36, 0x38, 0x3A) are not decoded: a short fade through black
+  const put = async (kids, tr) => { skip = false; if (tr >= 0) { layer.style.opacity = '0'; await wait(350); } layer.replaceChildren(...kids); if (tr >= 0) { layer.style.opacity = '1'; await wait(350); } };
+  const voiceWait = async (ticks, name) => { if (name && V.mix?.voice !== false) { playNoticeVoice(name); await new Promise(r => { const a = voice?.audio; if (!a) return r(); const done = () => r(); a.addEventListener('ended', done); a.addEventListener('error', done); const t = setInterval(() => { if (quit || skip || a.ended || a.paused && a.currentTime > 0) { clearInterval(t); if (skip) stopVoice(); r(); } }, 100); }); } else await wait(ticks * 5); };
+  const video = (name, { subs } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:#000' }), 0);
+    v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate(name + '.mp4'); });
+    const kids = [v]; let tm = 0; if (subs) { const sc = at(h('canvas', { width: 320, height: 18 }), 0); sc.style.top = '95%'; sc.style.height = '9%'; kids.push(sc); const sx = sc.getContext('2d'); let shown = -1;
+      tm = setInterval(async () => { if (!v.duration) return; const f = v.currentTime / v.duration * subs.frames; let k = -1; for (let i = 0; i + 1 < subs.at.length; i += 2) if (f >= subs.at[i] && f < subs.at[i + 1]) k = i >> 1; if (k === shown) return; shown = k; sx.clearRect(0, 0, 320, 18); if (k >= 0) { const im = await introImg(`IRUL1_${String(k).padStart(3, '0')}`); if (shown !== k) return; sx.drawImage(im, 0, 0); const c = subs.pal?.[118], id = sx.getImageData(0, 0, 320, 18); if (c) for (let i = 0; i < id.data.length; i += 4) { const on = id.data[i + 3] > 128 && id.data[i] + id.data[i + 1] + id.data[i + 2] > 0; id.data[i] = c[0]; id.data[i + 1] = c[1]; id.data[i + 2] = c[2]; id.data[i + 3] = on ? 255 : 0; } sx.putImageData(id, 0, 0); } }, 40); }   // the letters are colour 118, in IRULAN.HNM's palette
+    layer.replaceChildren(...kids); layer.style.opacity = '1'; let q = 0; const end = () => { clearInterval(tm); clearInterval(q); r(); }; v.onended = end; v.onerror = end; q = setInterval(() => { if (quit || skip) { clearInterval(q); v.pause(); end(); } }, 100); v.play().catch(end); });
+  // IRULn_HSQ (cefc / cf4b): the subtitles of IRULAN.HNM, sprite k of IRUL1 (the language's file) at (0, 190) from frame F[2k] to F[2k + 1], the table DS:35A8
+  const IRUL_AT = [119, 137, 138, 173, 186, 238, 248, 269, 270, 305, 314, 338, 348, 358, 360, 388, 389, 415, 425, 460, 470, 518, 528, 571, 576, 604, 605, 659, 660, 685, 693, 744, 746, 757, 761, 818, 827, 866, 875, 945, 950, 1000, 1012, 1042, 1044, 1075, 1085, 1119, 1120, 1142, 1147, 1169, 1172, 1214, 1226, 1259, 1266, 1285, 1294, 1315];
+  const head = async (id, dx = 0) => { V.cuOn = true; const hc = await headCanvas({ id, name: '' }); at(hc); if (dx) hc.style.left = dx / 3.2 + '%'; return hc; };
+  try {
+    while (!quit && V.gen === gen) {
+      music('MORNING'); await video('VIRGIN');                                         // 0: VIRGIN.HNM (061c: MORNING)
+      if (quit) break; await put([], 0x3a);                                             // 1: the screen cleared
+      music('CRYOMUS'); await video('CRYO'); if (quit) break; await video('CRYO2');     // 2-3: CRYO.HNM (064d: tune 10), CRYO2.HNM
+      if (quit) break; await video('PRESENT');                                          // 5: PRESENT.HNM
+      if (quit) break; music('SILENT'); await video('IRULAN', { subs: { at: IRUL_AT, frames: 1319, pal: await fetch(fresh('assets/sky/IRULAN_pal.json')).then(r => r.json()).catch(() => null) } });   // 6: Irulan (cefc / cf1b), then MORNING (cf42)
+      if (quit) break; music('MORNING'); await put([], 0x3a);                            // 7
+      await video('TITLE');                                                             // 8-10: TITLE.HNM (069e), to frame 0x56, then on to its end
+      if (quit) break;
+      { const sr = at(await sunrsScene(SUNRS_LIST)); sr.setPal(8); await put([sr], 0x3a); sr.fade(9, 30, 45).then(() => sr.fade(10, 30, 45)); await wait(6000); }   // 11: 07fd / 085d: SUNRS palette 8, then the frame task (9 ticks) fades to 9 and 10, 30 steps each
+      if (quit) break; await video('MTG1'); await wait(Math.max(0, 32000 - 26800));      // 12: MTG1.HNM (06ce) for 6400 ticks
+      if (quit) break; await put([at(await introRoom(0x20, 2))], 0x10); await wait(665);                    // 13: the palace's equipment room (0972)
+      if (quit) break; await put([at(await introRoom(0x20, 4))], 0x10); await wait(665);                    // 14: room 4 (098a)
+      if (quit) break; await put([at(await introRoom(0x20, 10)), await head(0)], 0x10); await voiceWait(600, HEADV(0));   // 15: Leto in room 10 (0995)
+      if (quit) break; await put([at(await introRoom(0x20, 4)), await head(1)], 0x10); await voiceWait(600, HEADV(1));   // 16: Jessica in room 4 (0771)
+      if (quit) break; await put([at(await introBackCv([[0, 0, 0], [1, 52, 25], [2, 108, 51]])), await head(0x2d)], 0x10); await wait(1000);   // 17: Paul on BACK (07ee)
+      if (quit) break; await put([at(await introPic('PALAIS'))], 0x10); await wait(665);                     // 18: the palace outside (09a5)
+      if (quit) break; await video('MTG2'); await wait(Math.max(0, 49000 - 40500));                          // 19: MTG2.HNM (06d3), 9800 ticks
+      if (quit) break; await put([at(await introRoom(8, 3))], 0x10); await wait(665);                        // 20: inside a sietch (077c: area 8, room 3)
+      if (quit) break; await put([at(await introRoom(8, 3)), await head(7)], -1); await voiceWait(600, HEADV(7));   // 21: Chani (0788)
+      if (quit) break; { const k = at(await sunrsScene([...SUNRS_LIST, [1, 0x54, 0x0b]])); await put([k, await head(6)], 0x10); await voiceWait(600, HEADV(6)); }   // 22: Kynes over SUNRS sprite 1 (07a3)
+      if (quit) break; await put([at(await introRoom(8, 2)), await head(5)], 0x10); await voiceWait(600, HEADV(5));    // 23: Stilgar in room 2 (07c6)
+      if (quit) break; { const mn = at(await sunrsScene([...SUNRS_LIST, [7, 0x13, 0x4a]])); mn.setPal(0x0b); await put([mn], 0x10); mn.fade(0x0c, 30, 80).then(() => mn.fade(0x0d, 10, 80)); await wait(4000); }   // 24: midnight (0868 / 087b)
+      if (quit) break; { const cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'), bp = await fetch(fresh('assets/sky/BACK_pal.json')).then(r => r.json()).catch(() => null);
+        await introBack(x, [[0x4004, 0, 0], [4, 236, 0]], `rgb(${bp?.[0xde] ?? [0, 0, 0]})`);   // 0886: DS:1470 filled with colour 0xDE, BACK by DS:154E, then the list DS:155C
+        for (const [k, X, Y] of [[5, -58, 12], [6, -58, 12], [5, -5, 17], [6, -5, 17], [7, 204, 14], [8, 204, 14]]) x.drawImage(await introImg('BACK_' + String(k).padStart(3, '0')), X, Y);
+        await put([at(cv), await head(0x0a, 0x3a)], 0x30); await voiceWait(600, HEADV(0x0a)); }               // 25: Feyd (09c7 dx 0x3A)
+      if (quit) break; await put([at(await introBackCv([[0x4004, 0, 0], [4, 236, 0], [3, 83, 0]])), await head(9, 0x52)], 0x30); await voiceWait(600, HEADV(9));   // 26: the Baron (09ad)
+      if (quit) break; await wait(250);                                                                       // 27: his guards (08b6)
+      if (quit) break; await put([at(await introNight())], 0x10); playSfx(3); await wait(10000);             // 28: the night attack (0acd, sound 3)
+      if (quit) break; await video('MTG3'); await wait(Math.max(0, 16000 - 30000));                           // 29: MTG3.HNM (06d8)
+      for (const [name, tr] of [['INT05', 0x3a], ['INT10', 0x10], ['INT08', 0x10], ['INT04', 0x10], ['INT09', 0x10], ['INT11', 0x10], ['INT02', 0x10], ['INT06', 0x10]]) { if (quit) break; await put([at(await introPic(name))], tr); await wait(2000); }   // 30-37: INT05 .. INT06 (0x58 ..), 400 ticks each
+      if (quit) break; playSfx(4); await put([at(await introRoom(8, 4))], 0x10); await wait(6000);           // 38: water in the cave (07e0: sound 4, area 8 room 4)
+      if (quit) break; await video('PLANT'); await wait(2500);                                               // 39: PLANT.HNM (06ea)
+      if (quit) break; await put([at(await introPic('INT07'))], 0x10); await wait(2000);                     // 40: INT07
+      if (quit) break; playSfx(8); await video('VER');                                                       // 41: VER.HNM with sound 8 (0711 / 071d)
+      for (const [name, tr, ms] of [['INT15', 0x3a, 2000], ['INT13', 0x10, 2000], ['INT14', 0x10, 1000]]) { if (quit) break; await put([at(await introPic(name))], tr); await wait(ms); }   // 42-44
+      if (quit) break; await put([], 0x3a); await put([at(await introPic('INT15'))], 0x36); await wait(2000); await put([], 0x38);   // 45-47
+    }
+  } finally {
+    removeEventListener('keydown', onKey); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic();
+  }
+  if (quit && V.gen === gen) await storyPages(); else render();
+}
 async function dead3Stages() {
   const sc = document.getElementById('scene'); if (!sc) return;
   const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:8;background:#000;image-rendering:pixelated' }); sc.append(cv);
@@ -1994,7 +2092,7 @@ function show(sc, cmds, info) {
     h('button', { onclick: () => { clockOn = !clockOn; clockLast = performance.now(); try { localStorage.setItem('dune.clock', clockOn ? '1' : '0'); } catch {} render(); }, title: 'The game clock runs in real time, as in the original (a day is 16 minutes)' }, clockOn ? 'Clock: running' : 'Clock: stopped'),
     h('button', { onclick: () => { muted = !muted; try { localStorage.setItem('dune.mute', muted ? '1' : '0'); } catch {} if (musicAudio) musicAudio.volume = musicVol(); if (muted) stopVoice(); render(); }, title: 'Mute all sound (the page\'s own switch; the Mixer Panel keeps its settings)' }, muted ? 'Sound: off' : 'Sound: on'),
     h('button', { onclick: () => { crt = !crt; try { localStorage.setItem('dune.crt', crt ? '1' : '0'); } catch {} render(); }, title: 'Colours and scanlines like DOSBox\'s CRT shader' }, crt ? 'CRT look: on' : 'CRT look: off'),
-    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; newGame(); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
+    h('button', { onclick: () => { if (V.newArmed) { clearTimeout(V.newArmed); V.newArmed = 0; newGame(); } else { V.newArmed = setTimeout(() => { V.newArmed = 0; render(); }, 5000); render(); } }, title: 'Start again from day 1 (click twice)' }, V.newArmed ? 'Click again: new game' : 'New game'), h('button', { onclick: () => openingIntro(), title: 'The game\'s opening (a click or key ends it)' }, 'Intro'), h('button', { onclick: () => { if (V.kind !== 'globe') V.globeBack = V.kind; go('globe'); } }, 'Globe'), h('button', { onclick: () => { persist(); V.msg = 'Saved in this browser.'; render(); } }, 'Save'),
     h('select', { onchange: e => start(e.target.value) }, h('option', {}, 'Load…'), M.saves.map(n => h('option', { value: n }, n))));
   if (V.mix?.subs === false && V.conv) sc.classList.add('nosubs');   // the Mixer Panel's subtitles switch
   const orig = origUI && sc.classList.contains('room') ? origPanel(cmds) : null;

@@ -722,9 +722,10 @@ export class Game {
   advanceHours(n) { for (let k = 0; k < n; k++) this.tick(); }
   /** seg000:0fd9 + 1b23: one hour. [1174] keeps the last hour seen; when its day nibble changes the daily update 1c46 runs ([46DE]).
    * While [00C2] < 7: 1d9f (Chani's release), the troops (6c6f), the handler for this hour of the day (1db3: 3 the Emperor, 4 Harkonnen raids, 8 the demand reminder, 15 Harkonnen growth),
-   * then 331e for the place last looked at ([11CE]). NOT PORTED: 1a0f, 38e1, map_func_qq, 1c18 (screen work). */
+   * then 331e for the place last looked at ([11CE]). NOT PORTED: 38e1, map_func_qq, 1c18 and the date panel 1a0f (screen work). */
   tick() {
     const st = this.st; this.setw(2, this.time + 1);
+    { let a = (st[0xf4] - 1) & 255; if ((a << 24 >> 24) < 0x10) { a = 0; st[0xf5] = 0; } st[0xf4] = a; }   // 1b23-1b3d (every clock step, ef9b -> [46DD]): the steps in the open [F4] wear off by 1; below 0x11 they go to 0 and [F5] (Jessica's remark on Paul's tired face) with them
     const t = this.time, old = this.w(0x1174); this.setw(0x1174, t);
     const nd = ((old & 0xf0) - (t & 0xf0)) & 255;        // [46DE]
     if (nd) this.dailyUpdate();
@@ -795,7 +796,7 @@ export class Game {
    * In the page: 503c (shot on arrival) and the drawing (2dbf). The ending at map position 0x3002 (4072) is not reached from a place. */
   /** seg000:4d06 (every desert view, 37eb -> 37f1): [F6] = 1 when the last place [1150] is on Paul's cell ([4] = its +2), it has harvesters
    * ([4733] high = its +14h, set at 4df6), Paul stands on its row ([6] = its +4) and no further out than that count ([7] <= harvesters).
-   * Gurney's and Chani's harvester lines read it. NOT PORTED: the harvester drawn in the view there (4d57, 4bdf) and its sound (SN5, 4d45). */
+   * Gurney's and Chani's harvester lines read it. The page draws the harvester there (4d57, 4bdf, SN5 4d45). */
   harvesterInView() {
     const st = this.st, d = this.w(0x1150); st[0xf6] = 0; if (!d) return;
     const n = st[d + 0x14]; if (this.w(d + 2) === this.w(4) && n && st[6] === st[d + 4] && st[7] <= n) st[0xf6] = 1;

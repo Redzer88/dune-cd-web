@@ -879,7 +879,11 @@ function peopleAt(s, recIdx) {
     for (let n = 0; n < 14; n++) { const r = g.st.subarray(0xfd8 + 16 * n, 0xfd8 + 16 * n + 16); if (r[1] === 0x20 && r[0] === dl && r[3] !== 0xff) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
     return [...out, ...troopLeaders(s, recIdx)];
   }
-  const out = companions().map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }));   // companions are in whatever room Paul is in
+  // 36ee: the person records (DS:0FD8, 16 of them) whose position words equal Paul's ([4] room / area, [6] place) - Gurney waits in Carthag-Tuek's
+  // room 2 at the start; then the companions, who are in whatever room Paul is in
+  const comp = companions(), out = [];
+  for (let n = 0; n < 16; n++) { const o = 0xfd8 + 16 * n; if (comp.includes(n) || g.st[o + 3] === 0xff) continue; if (g.w(o) === g.w(4) && g.w(o + 2) === g.w(6) && PEOPLE[n]) out.push({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] }); }
+  out.push(...comp.map(n => ({ id: n, name: PEOPLE[n], sprite: PERS[2 * n] })));
   return [...out, ...troopLeaders(s, recIdx)];   // 3127: the troops' leaders by the code's rooms
 }
 // The game's rule (seg000:3d83 and 3d12): person n takes slot (n + low nibble of [C5h]) mod markers (first free slot if taken;
@@ -2182,7 +2186,7 @@ function show(sc, cmds, info) {
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
   root.replaceChildren(hud, sc, panel, news);
   applyMusic();
-  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') for (const el of sc.querySelectorAll('img, canvas.pic')) p3Swap(el);
+  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') for (const el of sc.querySelectorAll('img, canvas.pic:not(.p3c)')) p3Swap(el);   // a talking head draws its own CRT picture (p3c) and animates: copying it froze it unseen
 }
 
 // ---------- the Fremen chief ----------
@@ -2344,7 +2348,8 @@ function subtitleCanvas(text) {
 }
 // a close-up's words: the game shows only the line (no speaker's name, no quotes) - with the Mixer on Balloons (not ported: draw_speech_bubble 8f28) as
 // subtitles too; with no subtitles, nothing
-function spokenText(msg, w) { let t = String(msg ?? ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); else t = t.replace(/^[^:"\n]{1,40}: (?=")/, ''); return t.replace(/^"(.*)"$/s, '$1'); }
+// our story notes ('  [...]' after a line) stay out of the game's subtitle
+function spokenText(msg, w) { let t = String(msg ?? '').replace(/\s+\[[^\]]*\]\s*$/, ''); if (w?.name && t.startsWith(w.name + ': ')) t = t.slice(w.name.length + 2); else t = t.replace(/^[^:"\n]{1,40}: (?=")/, ''); return t.replace(/^"(.*)"$/s, '$1'); }
 // The Mixer on Balloons ([28E7] = 1, 8d8a / draw_speech_bubble 8f28): the first of the boxes DS:2224 (80,14) 192x72, DS:222C (80,16) 200x86,
 // DS:2234 (80,8) 208x97 the lines fit in (10 rows each), with an even chance of the next one (8dcd); the box tiled with ICONES 0x1C (the sand
 // paper, colours 250 / 251 of the room's palette); the lines justified to the box less the side margins ([4784] / [4786]: left by earlier screens -

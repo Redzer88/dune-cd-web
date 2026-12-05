@@ -80,6 +80,9 @@ function applyMusic() {
   if (m === 0 || musicOverride === 'SILENT') { try { musicAudio?.pause(); } catch {} musicAudio = null; musicName = null; return; }
   const want = musicOverride || (m === 2 ? (musicName && CD_ORDER.includes(musicName) ? musicName : CD_ORDER[cdIdx % CD_ORDER.length]) : tuneFor());
   if (want && want !== musicName) {
+    // WARSONG's entry (0x85 at DS:375C) has bit 7: the tune playing is faded out over 0x12C ticks (adbe -> the driver, 1.5 s) before it starts
+    if (want === 'WARSONG' && !musicOverride && musicAudio && !musicAudio.paused) { const old = musicAudio, v0 = old.volume, t0 = performance.now(); musicName = want; musicAudio = null;
+      const step = setInterval(() => { const k = (performance.now() - t0) / 1500; if (k < 1 && musicName === want) { old.volume = Math.max(0, v0 * (1 - k)); return; } clearInterval(step); try { old.pause(); } catch {} if (musicName === want && !musicAudio) { musicName = null; applyMusic(); } }, 50); return; }
     try { musicAudio?.pause(); } catch {}
     musicName = want; const a = new Audio(`assets/music/${want}_adlib.flac`); a.loop = m === 1 || !!musicOverride;
     a.onended = () => { if (m === 2 && !musicOverride) { cdIdx = (CD_ORDER.indexOf(musicName) + 1) % CD_ORDER.length; musicName = null; applyMusic(); } };

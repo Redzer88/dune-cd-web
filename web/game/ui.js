@@ -857,8 +857,13 @@ setInterval(() => {
   // 2c92: transition 6 into the vision (DNVGA CS:2F53): the view in 2x2, 4x4 then 8x8 blocks (36 ticks each), the new picture and palette (0b0c),
   // then the vision coming in through 8x8, 4x4 and 2x2 blocks - the scene 'swelling' just as it starts
   V.fx = true;
+  // 96d8 (in the transition's redraw, 2caa) already says the line - its voice starts while the vision comes in - and when the transition is over
+  // 2c4a (9ef1, [47DC] = 1) loads the line's recording again and starts it over (a take chosen at random each time where the words do not choose)
+  const who = n.who, nline = noticeLast?.line;
   mosaicEffect([2, 4, 8]).then(() => { V.notice = { w, text, bg, inset, vision, voice: noticeLast?.voice, then: noticeLast?.then }; persist(); return render(); })
-    .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
+    .then(() => new Promise(r => setTimeout(r, 60))).then(() => mosaicEffect([8, 4, 2]))
+    .then(() => { if (V.notice?.vision) { const again = noticeVoice(who, nline) ?? V.notice.voice; V.notice.voice = again; playNoticeVoice(again, V.notice.then); } })
+    .finally(() => { V.fx = false; });   // after the wait (2bd2): over VIS
 }, 100);
 let noticeLast = null;
 // Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map
@@ -1337,7 +1342,11 @@ async function render() {
     if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
     const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
-    if (V.notice.vision) { sc.onclick = done; return show(sc, [], null); }   // a vision leaves the command list empty (the real recording); a click goes on
+    // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: ~15 s, as in the user's recording) or a click, then closes
+    // through transition 6 back to the view (189a)
+    const close = () => { if (!V.notice || V.notice.closing) return; V.notice.closing = true; clearTimeout(V.visionTimer); V.fx = true;
+      mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
+    if (V.notice.vision) { sc.onclick = close; if (!V.notice.timed) { V.notice.timed = true; clearTimeout(V.visionTimer); V.visionTimer = setTimeout(close, 15000); } return show(sc, [], null); }   // a vision leaves the command list empty (the real recording)
     return show(sc, [[COMMAND1[160], done]], null);
   }
   if (g.extra.over === 'THE END') {   // 16f1: the game stays on the last credit scene, waiting; after a reload ours shows the final picture (14c9)

@@ -1349,6 +1349,7 @@ const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInt
 const senderOf = m => (m.ax ?? 0x0b) & 0x3f;
 const commRows = () => {
   const c = V.comm; if (!c) return [];
+  if (c.stage === 'call') return (V.shownRows ?? []).map(r => [r[0], () => {}, r[2]]);   // the menu stays as it was while the glow and the portrait play (the user's recording: the panel flips once, when the list or the close-up comes)
   if (c.stage === 'list') { const list = (c.which === 'new' ? g.mail.inbox : g.mail.seen).slice().reverse(); return [...list.map(m => [COMMAND1[0x77 + senderOf(m)], () => commPick(m)]), [COMMAND1[0xa2], () => commEnd(false)]]; }   // 2864-289e: a row per message (the sender's name, 0x78 + sender), then Cancel
   if (c.stage === 'show') return [[COMMAND1[0xd8], () => commEnd(true)], [COMMAND1[0x94], () => { if (c.line) startVoice({ id: c.sender, name: PEOPLE[c.sender] }, c.line); }]];   // 1FF2: Viewed, WHAT ?
   return [];
@@ -1373,8 +1374,8 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
   if (V.comm !== c) return; await commVoiceDone(5000);
   await dissolve(async () => { c.portrait = sender; await render(); }); playSfx(10);   // 28b5: sprite 0x1E + sender, SN 0A
-  if (V.comm !== c) return; await commWait(600);   // the portrait stays in the middle of the screen, then the picture cuts to the close-up (96f1; MODEL: our dissolve for the cut, the time is a guess)
-  await dissolve(async () => { c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render(); });
+  if (V.comm !== c) return; await commWait(600);   // the portrait stays in the middle of the screen, then the picture cuts to the close-up at once (96f1; the user's recording: no transition; the 600 ms is a guess)
+  c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
 }
 const SHIP = [[46, 129, 77], [47, 129, 77], [46, 128, 77], [47, 128, 77], [46, 127, 77], [47, 127, 77], [46, 126, 77], [47, 126, 77], [46, 126, 77], [47, 127, 77], [46, 127, 77], [47, 128, 77], [46, 128, 77], [48, 128, 77], [48, 129, 77], [49, 129, 77], [48, 130, 78], [48, 131, 78], [50, 132, 77], [50, 133, 77], [51, 135, 77], [52, 138, 78], [53, 140, 78], [54, 143, 78]];   // DS:15B2, 24 rows of (STARS sprite, x, y)
 async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call picture, the glow in, Arrakis on the screen (SN 0A), voice 0x27, the carrier (SN 01) for 24 steps of 12 ticks, then the glow out
@@ -1984,7 +1985,7 @@ async function render() {
     if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
     if (V.comm && palace && V.rec === 8) { const showing = V.comm.stage === 'show', cw = showing ? { id: V.comm.sender, name: PEOPLE[V.comm.sender] } : null;
       sc.append(await commCanvas(showing ? { portrait: null } : {}));   // (the portrait on the screen is the picture before the cut; the close-up replaces it)
-      if (showing && HEADS && HEADSHEET[cw.id]) { const [px, py] = COMM_PORTRAIT[cw.id] ?? [157, 12]; (V.roomSpots ??= [])[cw.id] = [px + 15, py + 30]; V.cuOn = false; zoomBack(sc, cw); }   // MODEL: the background close-up is centred on the portrait's place (the game's own spot for a caller is not found)
+      if (showing && HEADS && HEADSHEET[cw.id]) { const [px, py] = COMM_PORTRAIT[cw.id] ?? [157, 12]; (V.roomSpots ??= [])[cw.id] = [px, 9]; V.cuOn = false; const tags = [...sc.querySelectorAll(':scope > .tag, :scope > .cap')]; zoomBack(sc, cw); sc.append(...tags); }   // MODEL: the background close-up is the 80x38 window (zoomBack: dx, by) fitted to the user's capture: the red screens at the bottom right, so it starts at the portrait's place (the game's own spot for a caller is not found)
       if (V.comm.stage === 'show') { const w = cw; if (HEADS && HEADSHEET[w.id]) { V.cuOn = true; sc.append(await headCanvas(w)); closeUpWords(sc, V.comm.text, w); } else closeUpWords(sc, V.comm.text); }   // 296f -> 96f1: the caller speaks the line as in a conversation, his head close up (the user's capture: the Emperor with the canister showing the amount); MODEL: the backdrop is the room's picture, not the game's zoom
       return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
     // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
@@ -2541,6 +2542,7 @@ function origPanel(cmds0) {
   return cv;
 }
 function show(sc, cmds, info) {
+  V.shownRows = cmds;
   const m = g.menTotals();
   const hud = h('div', { class: 'hud' }, h('span', {}, h('b', {}, `Day ${g.day}`), ` · hour ${g.hour} (${HOURNAME(g.hour)})`), h('span', {}, 'spice ', h('b', {}, fmt(g.spice)), ' kg'), h('span', {}, 'production ', h('b', {}, g.production())),
     g.st[0xbf] & 0x80 ? h('span', {}, 'Emperor ', h('b', {}, g.st[0xbf] & 0x10 ? `wants ${fmt(g.w(0xbc) * 10)} kg` + (g.day - 1 > g.w(0x118d) ? ` (${g.day - 1 - g.w(0x118d)}d late)` : ' today') : `next in ${g.st[0xcf]}d`)) : '',

@@ -1373,7 +1373,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
   if (V.comm !== c) return; await commVoiceDone(5000);
-  await dissolve(async () => { c.portrait = sender; await render(); }); playSfx(10);   // 28b5: sprite 0x1E + sender, SN 0A
+  playSfx(10); await lfsrDissolve(async () => { c.portrait = sender; await render(); });   // 28b5: sprite 0x1E + sender, SN 0A
   if (V.comm !== c) return; await commWait(600);   // the portrait stays in the middle of the screen, then the picture cuts to the close-up at once (96f1; the user's recording: no transition; the 600 ms is a guess)
   c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
 }
@@ -1383,7 +1383,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
   if (V.comm !== c) return; c.glow = commFade(12);
-  await dissolve(async () => { c.planet = true; await render(); }); playSfx(10); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
+  playSfx(10); await lfsrDissolve(async () => { c.planet = true; await render(); }); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
   await commWait(24 * 60);   // 25fd-2617: transition 6 and 24 steps of 12 ticks (MODEL: nothing is drawn in them)
   playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
@@ -1393,8 +1393,9 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   if (V.comm === c) { V.comm = null; persist(); render(); }
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
-  const c = V.comm; if (!c) return; stopVoice();
-  if (c.portrait != null || c.stage === 'show') { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
+  const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
+  if (c.stage === 'show') { c.stage = 'call'; await render(); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // the room again with the caller, who goes the way he came (the user's recording)
+  if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
   V.comm = null; if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   persist(); render();
 }
@@ -2398,6 +2399,31 @@ async function tvCollapse(change) {
     const [al, ah] = TV4[cl]; set(2 * tvRows(al, ah) / 152); await sleep(30);   // 253D: 6 ticks a step
   }
   const e = el(); if (e) { e.style.transform = ''; e.style.visibility = ''; e.style.transformOrigin = ''; }
+}
+
+// DNVGA transition 8 (CS:2A15, table CS:25A9 entry al/2): the new picture is copied onto the old one pixel by pixel in the order of a 15-bit shift register
+// (cx >>= 1, a carry xors 0x4400; period 32767), 150 states per timer tick of 5 ms (about 1.1 s), each state copying the offset cx and cx + 0x7FFE (the second
+// only inside the picture). Where the pictures are the same nothing seems to change: the caller on the comms screen materialises and goes the same way.
+function sceneShot() {
+  const sc = document.getElementById('scene'); if (!sc) return null;
+  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
+  const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height;
+  for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
+    const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
+  return sx.getImageData(0, 0, 320, 152);
+}
+async function lfsrDissolve(change) {
+  const old = sceneShot(), sc = document.getElementById('scene'); if (!old || !sc) return change();
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d');
+  cx.putImageData(old, 0, 0); sc.append(cv);   // the old picture stays on top while the new one is drawn under it
+  await change(); const sc2 = document.getElementById('scene'); if (!sc2) return;
+  sc2.querySelectorAll('canvas[style*="z-index:7"]').forEach(n => { if (n !== cv) n.remove(); });
+  cv.style.visibility = 'hidden'; const now = sceneShot(); cv.style.visibility = ''; if (!now) { cv.remove(); return; }
+  sc2.append(cv); const out = old, N = 320 * 152; let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+  const step = to => { while (done < to && done < total) { for (const p of [reg, reg + 0x7ffe]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; } cx.putImageData(out, 0, 0); };
+  await new Promise(res => { const tick = () => { step(Math.floor((performance.now() - t0) / 5) * 150); if (done >= total) res(); else requestAnimationFrame(tick); }; tick(); });
+  cv.remove();
 }
 async function dissolve(change, spiral = false) {
   if (spiral === 4) return tvCollapse(change);

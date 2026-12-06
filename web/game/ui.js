@@ -27,12 +27,13 @@ function snapScene() {
   return [...sc.querySelectorAll(':scope > img, :scope > canvas.pic, :scope > canvas.p3c')].map(n => { if (n.tagName === 'IMG') return n.cloneNode(); const c = document.createElement('canvas'); c.width = n.width; c.height = n.height; c.className = n.className; const st0 = n.getAttribute('style'); if (st0) c.setAttribute('style', st0); c.getContext('2d').drawImage(n, 0, 0); return c; });   // (the copy keeps its place and size: a person's canvas without them was stretched over the whole view)
 }
 // When the hour turns the game fades to the new time-of-day palette (driver call [394d] instead of the instant [38bd], seg000:39b9): here the old picture is laid over the new one and fades out
+/* 38e1 -> 38f1: a new sky palette starts [46d7] = 0x40 steps of frame task 3916 (bp 0x10 = 16 ticks of 5 ms), 64 x 80 ms = 5.12 s */
 async function fadeToNewHour() {
   const old = snapScene(); await render(); const sc = document.getElementById('scene'); if (!sc || !old.length) return;
   const first = sc.querySelector(':scope > .cap, :scope > .tag, :scope > div');
-  for (const n of old) { n.style.transition = 'opacity 4s linear'; n.style.opacity = '1'; n.style.zIndex = '1'; n.style.pointerEvents = 'none'; first ? sc.insertBefore(n, first) : sc.append(n); }
+  for (const n of old) { n.style.transition = 'opacity 5.12s linear'; n.style.opacity = '1'; n.style.zIndex = '1'; n.style.pointerEvents = 'none'; first ? sc.insertBefore(n, first) : sc.append(n); }
   requestAnimationFrame(() => requestAnimationFrame(() => old.forEach(n => { n.style.opacity = '0'; })));
-  setTimeout(() => old.forEach(n => n.remove()), 4300);
+  setTimeout(() => old.forEach(n => n.remove()), 5400);
 }
 const MIXDEF = [0.89, 0.79, 0.44];
 let muted = (() => { try { return localStorage.getItem('dune.mute') === '1'; } catch { return false; } })();   // the page's own mute (not the game's mixer): every sound goes through mixVol
@@ -2449,7 +2450,7 @@ function origPanel(cmds0) {
       if (it.raw === 'Wait one hour') { const morning = g.hour >= 0x0b; return { raw: 'Wait one hour', label: COMMAND1[morning ? 165 : 164], dis: false, key: V.desert ? 1.5 : 9, fn: async () => {
         const h0 = g.hour; if (!morning && h0 >= 0x0c) return; let n = morning ? 16 - h0 : 0x0c - h0;
         V.blocked = true; try {
-          if (morning ? h0 < 0x0d : h0 < 2) { g.advanceHours(2); n -= 2; persist(); await fadeToNewHour(); await new Promise(r => setTimeout(r, 4000)); }
+          if (morning ? h0 < 0x0d : h0 < 2) { g.advanceHours(2); n -= 2; persist(); await render(); }   /* 0fb2: [46d7] is 0, so the palette of the hour two on is set at once (398c), no fade, no pause */
           await dissolve(async () => { g.advanceHours(n); persist(); await render(); }, true);
         } finally { V.blocked = false; } } }; }
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };

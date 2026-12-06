@@ -775,12 +775,12 @@ export class Game {
   /** seg000:1071: chapter 0x15 written directly (from the idle loop 2b2a, see ui.js): [FB]... the records, the Emperor's demands begin (2090: [118D] = the day,
    * then the first demand 20d2), notices on ([0A] bit 1) and notice 1. NOT PORTED: b17a. */
   chapter15(news = m => this.say(m)) {
-    const st = this.st; st[0xff] = 0; st[0x2a] = 0x15; news('Story: chapter 5.1'); st[0xfdb] = 1; this.setw(0x1018, 0x200b); this.setw(0x101a, 0x180); st[0xfe8] = 10; st[0xd5] = 0xff;
+    const st = this.st; st[0xff] = 0; st[0x2a] = 0x15; st[0xfdb] = 1; this.setw(0x1018, 0x200b); this.setw(0x101a, 0x180); st[0xfe8] = 10; st[0xd5] = 0xff;
     this.setw(0x118d, this.time >> 4); this.newDemand(); st[0x0a] |= 1; this.notice(1);
   }
   setPhase(ph, news = m => this.say(m)) {
     const st = this.st; if (ph <= st[0x2a]) return;
-    st[0x2a] = ph; st[0xff] = 0; news(`Story: chapter ${ph >> 2}.${ph & 3}`);
+    st[0x2a] = ph; st[0xff] = 0;
     if (ph <= 0x6c) this.chapter(ph, news);
   }
   /** seg000:425b: place record di becomes known (+0A bit 7 cleared, +0B = 0); a sietch (+8 < 0x20) counts in [27], and the one whose first word is 0x603 starts phase 0x10 (4273). */

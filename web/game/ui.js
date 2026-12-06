@@ -443,7 +443,7 @@ const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 
   0x8f3: [0x35, 113, 89], 0x8f4: [0x36, 113, 89], 0x8f5: [0x33, 113, 89], 0x8f6: [0x34, 113, 89], 0x8f7: [0x34, 113, 89], 0x8f8: [0x35, 113, 89],
   0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89] };
 function cardFor(w) {
-  const r = V.conv?.last; if (!r || (r.flags_a & 15) !== 10) return null; const e = CARDS[r.phrase + 0x801]; if (!e) return null;
+  const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || (r.flags_a & 15) !== 10) return null; const e = CARDS[r.phrase + 0x801]; if (!e) return null;
   if (e[0] >= 0x38) return { n: e[0] === 0x38 ? g.w(0x20) : g.st[0x9d] };
   return { n: 0, id: e[0], text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
 }
@@ -453,7 +453,7 @@ function cardNumber(w) {
   return null;
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
-const CARDSEQ = (sheet, seq, purple) => sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
+const CARDSEQ = (sheet, seq, purple) => sheet === 'EMPR' ? [5, 5] : sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
 async function headCanvas(w) {
   const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
@@ -471,11 +471,11 @@ async function headCanvas(w) {
     const talking = vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
     if (n != null) last = V.cardLast = { n, purple };
     if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
-    else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: H.seqs[l], i: 0 }; }   // and lowers
+    else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // and lowers (the Emperor's canister: MODEL, the same frames backwards)
     const shownN = n ?? last.n, cardOn = n != null || anim;
     let ids;
     if (anim) { ids = [...anim.lists[anim.i]]; if (++anim.i >= anim.lists.length) anim = null; }
-    else if (n != null) ids = purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
+    else if (n != null) ids = sheet === 'EMPR' ? [...list, 45] : purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
     else ids = [...list];
     if (lipV != null) {   // the voice's own lip data: shape v is entry v (+5 per head for the smuggler) of the sheet's last sequence
       const L = H.seqs[H.seqs.length - 1], mg = mouthGroup(sheet, H);
@@ -492,7 +492,7 @@ async function headCanvas(w) {
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
-    if (purple && cardOn && ids.includes(37)) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
+    if ((purple && cardOn && ids.includes(37)) || (sheet === 'EMPR' && cardOn && ids.includes(45))) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
       c.text.split('\n').forEach((t, k) => smallText(sx, t, c.x, c.y + 7 * k, col(cw & 255), col(cw >> 8))); } }   // 9afb: the card's text at (x, y) in the small font (d075), colours from the record's 4th word (DS:1984 table: 0x462C for 0x30-0x36, 0x3338 for 0x37): low byte the glyph, high byte the cell (DNVGA 1bf5); a new line goes back to x and 7 rows down (d1d1)
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
@@ -1981,7 +1981,9 @@ async function render() {
     cmds = [['See Dune map', openMap]];
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
-    if (V.comm && palace && V.rec === 8) { sc.append(await commCanvas()); if (V.comm.stage === 'show') closeUpWords(sc, V.comm.text); return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
+    if (V.comm && palace && V.rec === 8) { sc.append(await commCanvas());
+      if (V.comm.stage === 'show') { const w = { id: V.comm.sender, name: PEOPLE[V.comm.sender] }; if (HEADS && HEADSHEET[w.id]) { V.cuOn = true; sc.append(await headCanvas(w)); closeUpWords(sc, V.comm.text, w); } else closeUpWords(sc, V.comm.text); }   // 296f -> 96f1: the caller speaks the line as in a conversation, his head close up (the user's capture: the Emperor with the canister showing the amount); MODEL: the backdrop is the room's picture, not the game's zoom
+      return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
     // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
     if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) sc.append(await commCanvas({ flick: true }));
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)

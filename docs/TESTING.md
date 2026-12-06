@@ -125,3 +125,10 @@ Items built from the code (or measured once) that still want a capture of the re
   equal); tried at Carthag-Tabr: the chief (80 -> 39, 'I can't overpower him alone...'), then Stilgar (held, 'We were enough to handcuff him...').
   Still to see in the real game; and what questioning the held captain gives (his own lines) is not checked.
 - Still to compare: a refused rally (low charisma).
+
+## Deferred until the player reaches them (ported from the code, not yet seen in play)
+- **Troop contact menu greying (seg000:7847)**: which of CHANGE TROOP OCCUPATION / MODIFY EQUIPMENT / MOVE TROOP are greyed for a held troop, the prospectors, a new troop (SELECT TROOP OCCUPATION), before phase 4 / 5, at a fort not taken, and with no kit and none free.
+- **The battle where Paul is (2DD3 -> 0ACD, 2EFB, 7317, 0FC5)**: the night attack screen, the four-line menu, MASSIVE ATTACK's rounds and losses, FIGHT FOR A WHOLE DAY. The explosions and flashes are a model; the soldier figures (ATTACK sprites 4-27) are not drawn. Needs a recording of the original's screen.
+- **A fallen troop's equipment (7F75)**: one time in four its kit (not the atomics) is lost from the place's stock.
+- **The place the lines read on arrival ([11CE] / [4E])**: a model from the original's saves; Gurney's phase 13 and 16 hints, Chani's and Harah's place lines depend on it.
+- **Comms room**: the lit room while a message waits (from a capture), the Emperor's reply after a shipment, and the Baron's / Feyd's messages (only the Emperor's first has been played through).

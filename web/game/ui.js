@@ -284,7 +284,9 @@ const SKYPICS = ['DV1', 'DV2', 'DV3', 'DV4'];
 const LIPS = await fetch('assets/voice/lip.json').then(r => r.json()).catch(() => ({}));
 let voice = null;   // { audio, lip, name, segs, stop }: the line being spoken
 let voiceWatch = null;
-const stopVoice = () => { clearInterval(voiceWatch); if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
+let sfxLoopSrc = null;   // a sound script that repeats without end (SN 0A: its 'rep' of 65536 turns) plays until the next sound starts (audio_start_voc replaces it)
+const stopSfxLoop = () => { try { sfxLoopSrc?.stop(); } catch {} sfxLoopSrc = null; };
+const stopVoice = () => { stopSfxLoop(); clearInterval(voiceWatch); if (voice) { try { voice.audio.pause(); } catch {} voice = null; } };
 // 8a3b / 8acc / 89d3: a line whose record has flag 0x10 ([47DE], our flags_a) has several takes, chosen by the first word filled in that the game knows:
 // {84} the job (the job number: 'spice mining' plain, 'Military Training' E, ecology I...), {83}/{8C} an item, {86}-{88} a skill and {85} the time
 // (lines with action 1), {89}, {8B}, and the numbers at [CF], [55] / [61], [44]; none of them: a take at random (0-3). The take is the file's 8th
@@ -1373,7 +1375,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
   if (V.comm !== c) return; await commVoiceDone(5000);
-  playSfx(10); await lfsrDissolve(async () => { c.portrait = sender; await render(); });   // 28b5: sprite 0x1E + sender, SN 0A
+  await lfsrDissolve(async () => { c.portrait = sender; await render(); }, () => playSfx(10));   // 28b5: sprite 0x1E + sender, SN 0A
   if (V.comm !== c) return; await commWait(600);   // the portrait stays in the middle of the screen, then the picture cuts to the close-up at once (96f1; the user's recording: no transition; the 600 ms is a guess)
   c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
 }
@@ -1383,7 +1385,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
   if (V.comm !== c) return; c.glow = commFade(12);
-  playSfx(10); await lfsrDissolve(async () => { c.planet = true; await render(); }); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
+  await lfsrDissolve(async () => { c.planet = true; await render(); }, () => playSfx(10)); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
   await commWait(24 * 60);   // 25fd-2617: transition 6 and 24 steps of 12 ticks (MODEL: nothing is drawn in them)
   playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
@@ -1394,7 +1396,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
-  if (c.stage === 'show') { c.stage = 'call'; await render(); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // the room again with the caller, who goes the way he came (the user's recording)
+  if (c.stage === 'show') { c.stage = 'call'; await render(); playSfx(10); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // 29b2: 28b5 draws the portrait on the screen again and starts SN 0A; 29b5 -> 28e1: transition 8 with the room (2dd3) redraw   // the room again with the caller, who goes the way he came (the user's recording)
   if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
   V.comm = null; if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   persist(); render();
@@ -1496,13 +1498,14 @@ let curSrc = null; function stopVoiceFile() { try { curSrc?.stop(); } catch {} c
 // (counter runs down from 0x1F: 1.8 s). For SN6: 0.3 s silences until the first call, so the whirl starts at 1.5 s; one pass of it, then the ending.
 const sfxScripts = fetch(fresh('assets/voice/sfx.json')).then(r => r.json()).catch(() => ({}));
 async function playScript(n, breaks = []) {
-  try { audioUnlock(); const sc = (await sfxScripts)[n]; if (!sc || !actx) return playFile(`SFX${n}`);
+  try { audioUnlock(); stopSfxLoop(); const sc = (await sfxScripts)[n]; if (!sc || !actx) return playFile(`SFX${n}`);
     const fs = []; (function walk(l) { for (const it of l) { if (it.f) fs.push(it.f); if (it.body) walk(it.body); } })(sc);
     const bufs = {}; for (const f of fs) bufs[f] = await sfxBuffer(f);
     const t0 = actx.currentTime + 0.02, gain = mixVol(0), br = breaks.slice(); let T = 0;
     const play = (f, at) => { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[f]; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + at); };
     const dur = it => it.k === 'sil' ? it.s / it.r : bufs[it.f]?.duration ?? 0;
-    for (const it of sc) { if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
+    for (const it of sc) { if (it.k === 'rep' && it.n >= 1000 && it.body.length === 1 && it.body[0].k === 'data') { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[it.body[0].f]; src.loop = true; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + T); sfxLoopSrc = src; break; }
+      if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
   } catch {}
 }
 // the night attack scene (seg000:0acd-0b21, 0b45; sheet ATTACK = resource 0x2B): the sky tile (sprite 2, 40 x 81, across rows 0-80), the ground tile (3, 40 x 53, rows 81-133),
@@ -2402,8 +2405,8 @@ async function tvCollapse(change) {
 }
 
 // DNVGA transition 8 (CS:2A15, table CS:25A9 entry al/2): the new picture is copied onto the old one pixel by pixel in the order of a 15-bit shift register
-// (cx >>= 1, a carry xors 0x4400; period 32767), 150 states per timer tick of 5 ms (about 1.1 s), each state copying the offset cx and cx + 0x7FFE (the second
-// only inside the picture). Where the pictures are the same nothing seems to change: the caller on the comms screen materialises and goes the same way.
+// (cx >>= 1, a carry xors 0x4400; period 32767), 150 states per timer tick of 5 ms (about 1.1 s), each state copying the offset cx and cx + 0x7FFF (the second
+// only inside the picture, 320 x 152). Where the pictures are the same nothing seems to change: the caller on the comms screen materialises and goes the same way.
 function sceneShot() {
   const sc = document.getElementById('scene'); if (!sc) return null;
   const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
@@ -2413,16 +2416,17 @@ function sceneShot() {
     try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
   return sx.getImageData(0, 0, 320, 152);
 }
-async function lfsrDissolve(change) {
+async function lfsrDissolve(change, sound) {
   const old = sceneShot(), sc = document.getElementById('scene'); if (!old || !sc) return change();
   const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d');
   cx.putImageData(old, 0, 0); sc.append(cv);   // the old picture stays on top while the new one is drawn under it
-  await change(); const sc2 = document.getElementById('scene'); if (!sc2) return;
+  const T0 = performance.now(); await change(); const sc2 = document.getElementById('scene'); if (!sc2) return;
   sc2.querySelectorAll('canvas[style*="z-index:7"]').forEach(n => { if (n !== cv) n.remove(); });
   cv.style.visibility = 'hidden'; const now = sceneShot(); cv.style.visibility = ''; if (!now) { cv.remove(); return; }
-  sc2.append(cv); const out = old, N = 320 * 152; let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
-  const step = to => { while (done < to && done < total) { for (const p of [reg, reg + 0x7ffe]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; } cx.putImageData(out, 0, 0); };
+  if (window.__dbg) (window.__dbg.t ??= []).push(['change', Math.round(performance.now() - T0)]); sound?.(); sc2.append(cv); const out = old, N = 320 * 152; let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+  const step = to => { while (done < to && done < total) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; } cx.putImageData(out, 0, 0); };
   await new Promise(res => { const tick = () => { step(Math.floor((performance.now() - t0) / 5) * 150); if (done >= total) res(); else requestAnimationFrame(tick); }; tick(); });
+  if (window.__dbg) window.__dbg.t.push(['effect', Math.round(performance.now() - t0)]);
   cv.remove();
 }
 async function dissolve(change, spiral = false) {

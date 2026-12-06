@@ -419,7 +419,8 @@ const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 1
 const mouthGroups = {};
 function mouthGroup(sheet, H) {
   if (mouthGroups[sheet]) return mouthGroups[sheet];
-  if (sheet === 'PAUL') return mouthGroups[sheet] = [];   // PAUL's one-sprite frames at (127,57) are the eye strips (sprites 1-9, chosen by 917a), not mouths: its lists are drawn as they are
+  if (sheet === 'PAUL') return mouthGroups[sheet] = [];
+  if (sheet === 'EMPR') return mouthGroups[sheet] = H.frames.map((f, k) => [f, k + 2]).filter(([f]) => f.some(q => q[1] === 66 && q[2] === 61)).map(([, id]) => id);   // the Emperor's mouth frames all have a sprite at (66, 61), one or two sprites: the single-sprite rule found his eyes (58, 22) and left his idle mouth moving   // PAUL's one-sprite frames at (127,57) are the eye strips (sprites 1-9, chosen by 917a), not mouths: its lists are drawn as they are
   const by = {}; H.frames.forEach((f, k) => { if (f.length === 1) (by[f[0][1] + ',' + f[0][2]] ??= []).push(k + 2); });
   return mouthGroups[sheet] = Object.values(by).sort((a, b) => b.length - a.length)[0] || [];
 }

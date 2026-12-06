@@ -1334,18 +1334,30 @@ const commWait = ms => new Promise(r => setTimeout(r, ms));
 async function commPaint(cv, o) {
   const src = cv._src ??= Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), x = src.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 320, 152);
   const put = async (n, px, py, mirror = false) => { const im = await commImg(n); if (!im) return; if (mirror) { x.save(); x.translate(px + im.width, py); x.scale(-1, 1); x.drawImage(im, 0, 0); x.restore(); } else x.drawImage(im, px, py); };
+  const star = async (n, px, py) => { const im = await loadImg(`assets/img/STARS_${String(n).padStart(3, '0')}.png`); if (im) x.drawImage(im, px, py); };
+  if (o.space != null) {   // 0a44 (cx = the step 0-25): the space scene - STARS (resource 0x2C) drawn after clearing the game area; the carrier (26ac) over it
+    cv.style.zIndex = '5'; const k = o.space, dx0 = -((k * k) >> 1) | 0, cen = async (n, cxp, cyp) => { const im = await loadImg(`assets/img/STARS_${String(n).padStart(3, '0')}.png`); if (im) x.drawImage(im, cxp - (im.width >> 1), cyp - (im.height >> 1)); };
+    x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
+    await star(0, dx0, 0); await star(1, dx0 + 0x130, 0); await star(2, dx0 + 0x260, 0);   // the three strips of stars, scrolling left by step squared / 2
+    await cen(0x24, 4 * dx0 + 0x45, 0x4e);   // a body that moves four times as fast
+    await cen((k >> 2) + 0x25, k <= 0x14 ? k * 4 + 0xf2 : 2 * dx0 + 0x3e2, 0x67);   // a small one, six pictures
+    await cen(k + 3, ((-dx0) >> 4) + 0x80, 0x4f);   // Arrakis, one picture per step (3-27), nearer as the step grows
+    if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);
+    const p3s = crt && P3_OK, ds = cv.getContext('2d', p3s ? { colorSpace: 'display-p3' } : undefined); ds.clearRect(0, 0, 320, 152); ds.drawImage(p3s ? crtCanvas(src) : src, 0, 0); return;
+  }
+  cv.style.zIndex = '';
   await put(0x12, 156, 100);
   if (o.flick) { let last = -1; for (let by = 0x67; by <= 0x70; by += 3) { let r; do r = Math.random() * 16 | 0; while (r === last); last = r; await put(0x17 + r, 163, by); } }
   const k = 0x13 + ((o.tick ?? 0) & 3); await put(k, 84, 92); await put(k, 221, 92, true);
   await put(0x0b + ((o.glow ?? 1) & 7), 100, 86);
   if (o.portrait != null) { const [px, py] = COMM_PORTRAIT[o.portrait] ?? [157, 12]; await put(0x1e + o.portrait, px, py); }
-  const star = async (n, px, py) => { const im = await loadImg(`assets/img/STARS_${String(n).padStart(3, '0')}.png`); if (im) x.drawImage(im, px, py); };
   if (o.planet) await star(0x1b, 140, 39);   // 2555: resource 0x2C (STARS) sprite 0x1B at (140,39) with SN 0A - Arrakis on the screen while the spice is sent
   if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);   // 26ac: one picture of the carrier from the table DS:15B2 (sprite, x, y)
   const p3 = crt && P3_OK, d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
 }
-const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet });
-async function commCanvas(o = {}) { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152, style: 'z-index:3' }); await commPaint(cv, { ...commState(), ...o }); return cv; }
+const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet, space: V.comm?.space ?? null });
+async function commCanvas(o = {}) { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152 }); await commPaint(cv, { ...commState(), ...o }); return cv; }   // (no z-index: the glow is part of the room's picture and the people stand in front of it, as drawn after it)
+const persFront = sc => sc.querySelectorAll('.pers').forEach(n => n.parentNode === sc && sc.append(n));
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
 const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 250 && (!a || a.paused || a.ended) || Date.now() - t0 > ms) { clearInterval(t); r(); } }, 40); });   // aba9: until the voice is done, at most 1000 ticks
@@ -1380,20 +1392,22 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   if (V.comm !== c) return; await commWait(600);   // the portrait stays in the middle of the screen, then the picture cuts to the close-up at once (96f1; the user's recording: no transition; the 600 ms is a guess)
   c.stage = 'show'; if (line) startVoice({ id: sender, name: PEOPLE[sender] }, line); await render();
 }
-const SHIP = [[46, 129, 77], [47, 129, 77], [46, 128, 77], [47, 128, 77], [46, 127, 77], [47, 127, 77], [46, 126, 77], [47, 126, 77], [46, 126, 77], [47, 127, 77], [46, 127, 77], [47, 128, 77], [46, 128, 77], [48, 128, 77], [48, 129, 77], [49, 129, 77], [48, 130, 78], [48, 131, 78], [50, 132, 77], [50, 133, 77], [51, 135, 77], [52, 138, 78], [53, 140, 78], [54, 143, 78]];   // DS:15B2, 24 rows of (STARS sprite, x, y)
+const SHIP = [[46, 129, 77], [47, 129, 77], [46, 128, 77], [47, 128, 77], [46, 127, 77], [47, 127, 77], [46, 126, 77], [47, 126, 77], [46, 126, 77], [47, 127, 77], [46, 127, 77], [47, 128, 77], [46, 128, 77], [48, 128, 77], [48, 129, 77], [49, 129, 77], [48, 130, 78], [48, 131, 78], [50, 132, 77], [50, 133, 77], [51, 135, 77], [52, 138, 78], [53, 140, 78], [54, 143, 78], [55, 150, 80], [56, 154, 81], [57, 172, 84], [58, 197, 91], [59, 252, 106], [60, 307, 125]];   // DS:15B2-1665: 30 pictures of the carrier (sprite, x, y), up to the 0xFF word   // DS:15B2, 24 rows of (STARS sprite, x, y)
 async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call picture, the glow in, Arrakis on the screen (SN 0A), voice 0x27, the carrier (SN 01) for 24 steps of 12 ticks, then the glow out
   const c = V.comm; if (!c) return; for (let i = 0; i < 40 && !document.querySelector('#scene canvas.comm'); i++) await commWait(50);
   for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
   if (V.comm !== c) return; c.glow = commFade(12);
   await lfsrDissolve(async () => { c.planet = true; await render(); }, () => playSfx(10)); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
-  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); await mosaicEffect([8, 4, 2]);   // 25fd-2605: transition 6 (DNVGA 2F53) with the redraw 0a44, which changes nothing: the screen goes to blocks and comes back
-  await commWait(24 * 60);   // 2608-2617: 24 steps of 12 ticks
-  playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done
-  playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
-  await commLive(commState()); await commWait(25 * 60);   // 2661-2675: 25 steps of 12 ticks
-  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); await mosaicEffect([8, 4, 2]);   // 2688: transition 6 with the planet redrawn (2555)
-  await lfsrDissolve(async () => { c.planet = false; await render(); });   // 269e: transition 8 with the room's redraw (26a6)
+  const space = async k => { c.space = k; await commLive({ ...commState(), space: k }); };
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = 24; c.planet = false; await render(); await mosaicEffect([8, 4, 2]);   // 25fd-2605: transition 6 with the redraw 0a44 at step 24 (cx = 0x18): the room and Arrakis give way to the space scene
+  for (let k = 23; k >= 0 && V.comm === c; k--) { await space(k); await commWait(60); }   // 2608-2617: 24 steps of 12 ticks (the frame is drawn, then the wait: e353)
+  if (V.comm !== c) return; playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27 (0ab4f), the background of the carrier's rectangle saved, 200 ticks, then until it is done
+  playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), space: 0, ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
+  await commLive({ ...commState(), space: 0 });   // 2661: 26ac with no carrier
+  for (let k = 1; k <= 25 && V.comm === c; k++) { await space(k); await commWait(60); }   // 2666-2675: 25 steps of 12 ticks, the step going up (the loop ends when cx = 0x19)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; await render(); playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
+  await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
   if (V.comm === c) { V.comm = null; persist(); render(); }
 }
@@ -1991,12 +2005,12 @@ async function render() {
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
     if (V.comm && palace && V.rec === 8) { const showing = V.comm.stage === 'show', cw = showing ? { id: V.comm.sender, name: PEOPLE[V.comm.sender] } : null;
-      sc.append(await commCanvas(showing ? { portrait: null } : {}));   // (the portrait on the screen is the picture before the cut; the close-up replaces it)
+      sc.append(await commCanvas(showing ? { portrait: null } : {})); persFront(sc);   // (the portrait on the screen is the picture before the cut; the close-up replaces it)
       if (showing && HEADS && HEADSHEET[cw.id]) { const [px, py] = COMM_PORTRAIT[cw.id] ?? [157, 12]; (V.roomSpots ??= [])[cw.id] = [px, 9]; V.cuOn = false; const tags = [...sc.querySelectorAll(':scope > .tag, :scope > .cap')]; zoomBack(sc, cw); sc.append(...tags); }   // MODEL: the background close-up is the 80x38 window (zoomBack: dx, by) fitted to the user's capture: the red screens at the bottom right, so it starts at the portrait's place (the game's own spot for a caller is not found)
       if (V.comm.stage === 'show') { const w = cw; if (HEADS && HEADSHEET[w.id]) { V.cuOn = true; sc.append(await headCanvas(w)); closeUpWords(sc, V.comm.text, w); } else closeUpWords(sc, V.comm.text); }   // 296f -> 96f1: the caller speaks the line as in a conversation, his head close up (the user's capture: the Emperor with the canister showing the amount); MODEL: the backdrop is the room's picture, not the game's zoom
       return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
     // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
-    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) sc.append(await commCanvas({ flick: true }));
+    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) { sc.append(await commCanvas({ flick: true })); persFront(sc); }
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)
@@ -3320,4 +3334,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend };

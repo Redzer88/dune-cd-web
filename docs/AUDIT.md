@@ -36,7 +36,7 @@ Game logic that affects play:
 - **Map marker 5D44 / 5D50**, **troop remark on what it got** (7BB9 with `[3D]/[3E]/[3F]`): core.js:177, 608, 1052; ui.js:2990.
 
 Pictures and transitions:
-- **Transitions 2 (DNVGA 2A68) and 4 (DNVGA 3130)**, and the two driver transitions 0x28 in the intro: our dither stands in. Transitions 6 and 8 are a wait and our dissolve in the comms-room scenes.
+- **Transitions** (DNVGA table CS:25A9, index al/2): 2 (2A68, block spiral, the map screen), 4 (3130, the mirror's squash) and 8 (2A15, the shift-register pixel copy: the caller on the comms screen and the planet) are ported; 6 (2F53, mosaic) was already (visions, the comms-room scenes). Still our dither: the two driver transitions 0x28 in the intro, and the time-of-day palette blend ([3951] at 38E1, a cross-fade in ours). Transition 4 and the block spiral have not been seen in play.
 - **Event-script pictures DS:2290 (evening) and DS:2298 (Chani)**: ui.js:368, 369.
 - **MODIFY EQUIPMENT's own layout** (7D0C): ui.js:2939.
 - **Date panel and screen work** (1A0F, 38E1, 1C18, `map_func_qq`): core.js:725.

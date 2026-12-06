@@ -1387,11 +1387,13 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
   if (V.comm !== c) return; c.glow = commFade(12);
   await lfsrDissolve(async () => { c.planet = true; await render(); }, () => playSfx(10)); await commWait(500);   // 25e6-25f7: transition 8, 100 ticks
-  await commWait(24 * 60);   // 25fd-2617: transition 6 and 24 steps of 12 ticks (MODEL: nothing is drawn in them)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); await mosaicEffect([8, 4, 2]);   // 25fd-2605: transition 6 (DNVGA 2F53) with the redraw 0a44, which changes nothing: the screen goes to blocks and comes back
+  await commWait(24 * 60);   // 2608-2617: 24 steps of 12 ticks
   playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633: voice 0x27, 200 ticks, then until it is done
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
   await commLive(commState()); await commWait(25 * 60);   // 2661-2675: 25 steps of 12 ticks
-  await dissolve(async () => { c.planet = false; await render(); });   // 2677-26a0: the screen again without it (MODEL: transitions 6 and 8 as our dissolve)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); await mosaicEffect([8, 4, 2]);   // 2688: transition 6 with the planet redrawn (2555)
+  await lfsrDissolve(async () => { c.planet = false; await render(); });   // 269e: transition 8 with the room's redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
   if (V.comm === c) { V.comm = null; persist(); render(); }
 }
@@ -2325,8 +2327,8 @@ if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e 
 // on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
 function cockpitVoice() { playFile('PZ2BCI'); }
 // SEE DUNE MAP (DS:220C -> 186b -> 5a1a -> 5a3d): the map and its panel drawn behind, the screen changed by transition 2 - no panel flip.
-// NOT PORTED: transition 2 itself (DNVGA 2A68); the dither stands in
-const openMap = () => dissolve(async () => { V.holdRender = true; try { go('map'); } finally { V.holdRender = false; } lastPanel = null; await render(); });
+// transition 2 (DNVGA 2A68) is ported in lfsrDissolve (spiral): the scene area only; the panel changes at once
+const openMap = () => lfsrDissolve(async () => { V.holdRender = true; try { go('map'); } finally { V.holdRender = false; } lastPanel = null; await render(); }, null, true);   // 5a3d: transition 2 (DNVGA 2A68)
 function go(kind) { V.plan = false; if (kind === 'flight') cockpitVoice(); if (kind === 'map' && V.kind !== 'map') V.mapFrom = { kind: V.kind, desert: !!V.desert, view: V.view ?? 0, room: V.kind === 'cave' ? V.rec ?? 2 : 1 }; if (kind === 'flight' && V.mp) V.mp.cc = null; if (kind === 'outside') V.mode = null; V.kind = kind; V.sel = null; V.order = null; V.msg = ''; persist(); render(); if ((kind === 'outside' || kind === 'cave') && (V.bust ?? 10) < 10) setTimeout(() => animateBust(10), 300); }
 // The head-and-shoulders figure at the top of the panel (seg000:17e6 / 181e): up most of the time, and it drops as the ornithopter takes off
 let bustTimer = null, panelRepaint = null, panelHighlight = () => {};
@@ -2417,14 +2419,21 @@ function sceneShot() {
     try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
   return sx.getImageData(0, 0, 320, 152);
 }
-async function lfsrDissolve(change, sound) {
-  const old = sceneShot(), sc = document.getElementById('scene'); if (!old || !sc) return change();
-  const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d');
-  cx.putImageData(old, 0, 0); sc.append(cv);   // the old picture stays on top while the new one is drawn under it
-  const T0 = performance.now(); await change(); const sc2 = document.getElementById('scene'); if (!sc2) return;
-  sc2.querySelectorAll('canvas[style*="z-index:7"]').forEach(n => { if (n !== cv) n.remove(); });
-  cv.style.visibility = 'hidden'; const now = sceneShot(); cv.style.visibility = ''; if (!now) { cv.remove(); return; }
-  if (window.__dbg) (window.__dbg.t ??= []).push(['change', Math.round(performance.now() - T0)]); sound?.(); sc2.append(cv); const out = old, N = 320 * 152; let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+async function lfsrDissolve(change, sound, spiral = false) {
+  const old = sceneShot(); if (!old || !document.getElementById('scene')) return change();
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:fixed;z-index:9000;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d');
+  const place = () => { const e = document.getElementById('scene'); if (!e) return; const b = e.getBoundingClientRect(); Object.assign(cv.style, { left: b.left + e.clientLeft + 'px', top: b.top + e.clientTop + 'px', width: e.clientWidth + 'px', height: e.clientHeight + 'px' }); };
+  cx.putImageData(old, 0, 0); place(); document.body.append(cv);   // the old picture stays over the screen while the new one is drawn under it (a fixed layer: renders replace the scene)
+  const T0 = performance.now(); await change(); if (!document.getElementById('scene')) { cv.remove(); return; }
+  cv.style.visibility = 'hidden'; const now = sceneShot(); cv.style.visibility = ''; place(); if (!now) { cv.remove(); return; }
+  if (window.__dbg) (window.__dbg.t ??= []).push(['change', Math.round(performance.now() - T0)]); sound?.();
+  const out = old, N = 320 * 152; let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+  // transition 2 (DNVGA 2A68, the map screen): 8 x 4 blocks from the block at (156, 74) in runs that turn round it (right 1, down 2, then left, up n; right, down n + 1 ...
+  // up to 37), one run at least every timer tick: the copy at 2AB0 steps di by 1280 + ax (ax = -1272 right, 0 down, -1288 left, -2560 up)
+  const runs = []; if (spiral) { let di = 74 * 320 + 156; const run = (len, ax) => { const bl = []; for (let k = 0; k < len; k++) { bl.push(di); di += 1280 + ax; } runs.push(bl); };
+    run(1, -1272); run(2, 0); let dx = 2; for (;;) { di += -1288; run(dx, -1288); di -= 1272; run(dx, -2560); di += 0x508; dx++; run(dx, -1272); di += 0x4f8; run(dx, 0); dx++; if (dx >= 0x26) break; } }
+  const block = di => { if (di < 0 || di >= N) return; const x0 = di % 320, y0 = (di / 320) | 0; for (let yy = y0; yy < Math.min(152, y0 + 4); yy++) for (let xx = x0; xx < Math.min(320, x0 + 8); xx++) { const q = (yy * 320 + xx) * 4; for (let k = 0; k < 4; k++) out.data[q + k] = now.data[q + k]; } };
+  if (spiral) { await new Promise(res => { const tick = () => { const to = Math.floor((performance.now() - t0) / 5) + 1; while (done < to && done < runs.length) runs[done++].forEach(block); cx.putImageData(out, 0, 0); if (done >= runs.length) res(); else requestAnimationFrame(tick); }; tick(); }); cv.remove(); return; }
   const step = to => { while (done < to && done < total) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; } cx.putImageData(out, 0, 0); };
   await new Promise(res => { const tick = () => { step(Math.floor((performance.now() - t0) / 5) * 150); if (done >= total) res(); else requestAnimationFrame(tick); }; tick(); });
   if (window.__dbg) window.__dbg.t.push(['effect', Math.round(performance.now() - t0)]);

@@ -1168,12 +1168,12 @@ const VISDATA = { px: null, pal: null };
 const visPalette = async () => { if (!VISDATA.pal) VISDATA.pal = await fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null); return VISDATA.pal; };
 async function visionCanvas(over = null, live = null, top = null) {   // top: drawn over the speaker, also rippling (the subtitle: the user's capture)   // live: the speaker's head canvas, drawn into the clean picture every step (it waves too)   // over: a 320x152 canvas drawn into the clean picture (the map window: a306 copies it to fb2), so it ripples too
   if (!VISDATA.px) { const [b, p] = await Promise.all([fetch(fresh('assets/sky/VIS.bin')).then(r => r.ok ? r.arrayBuffer() : null), fetch(fresh('assets/sky/VIS_pal.json')).then(r => r.ok ? r.json() : null)]); if (!b || !p) return null; VISDATA.px = new Uint8Array(b); VISDATA.pal = p; }
-  const W = 320, H = 152, back = Uint32Array.from(VISDATA.px), scr = Uint32Array.from(back), cv = h('canvas', { class: 'pic', width: W, height: H }), cx = cv.getContext('2d'), im = cx.createImageData(W, H);
+  const W = 320, H = 152, back = Uint32Array.from(VISDATA.px), scr = Uint32Array.from(back), p3 = crt && P3_OK, cv = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: W, height: H }), cx = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined), src = h('canvas', { width: W, height: H }), sx = src.getContext('2d'), im = sx.createImageData(W, H);   /* with the CRT look the picture draws itself through crtCanvas (p3Swap would copy it once and it would freeze, with the speaker and the line) */
   const WAVE = [1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,3,3,3,3,3,3,2,2,2,2,2,1,1,1,1,0,0,0,-1,-1,-1,-2,-2,-2,-2,-3,-3,-3,-3,-3,-4,-4,-4,-4,-4,-4,-5,-5,-5,-5,-5,-5,-5,-5,-5,-4,-4,-4,-4,-4,-4,-3,-3,-3,-3,-3,-3,-2,-2,-2,-2,-2,-2,-2,-1,-1,-1,-1,-1,-1,-1,-1];
   if (over) { const od = over.getContext('2d').getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) if (od[4 * i + 3] > 128) back[i] = scr[i] = 0x1000000 | od[4 * i] << 16 | od[4 * i + 1] << 8 | od[4 * i + 2]; }   // (values above 0xFFFF are fixed colours)
   const X1 = 8, Y1 = 0, X2 = 312, Y2 = 148, n = X2 - X1; let rot = 0, phase = 0, prev = 5;
   const put = (from, to, len) => { for (let k = 0; k < len; k++) { const a = to + k, b = from + k; if (a >= 0 && a < W * H && b >= 0 && b < W * H) scr[a] = back[b]; } };
-  const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const v = scr[i], c = v > 0xffff ? [v >> 16 & 255, v >> 8 & 255, v & 255] : P[0x80 + (v - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } cx.putImageData(im, 0, 0); };
+  const paint = () => { const P = VISDATA.pal, d = im.data; for (let i = 0; i < W * H; i++) { const v = scr[i], c = v > 0xffff ? [v >> 16 & 255, v >> 8 & 255, v & 255] : P[0x80 + (v - 0x80 + rot & 63)] ?? [0, 0, 0], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; } sx.putImageData(im, 0, 0); cx.clearRect(0, 0, W, H); cx.drawImage(p3 ? crtCanvas(src) : src, 0, 0); };
   const td = top ? top.getContext('2d').getImageData(0, 0, W, H).data : null;
   if (td && !live) for (let i = 0; i < W * H; i++) if (td[4 * i + 3] > 128) back[i] = scr[i] = 0x1000000 | td[4 * i] << 16 | td[4 * i + 1] << 8 | td[4 * i + 2];
   const base = Uint32Array.from(back), lx = live?.getContext('2d');
@@ -1893,7 +1893,7 @@ async function render() {
     if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
     if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: paulSeq() }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
-    const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; lastPanel = null; await render(); }, false);   // 0eb9: transition 4 back to the room
+    const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; lastPanel = null; await render(); }, 4);   // 0eb9: transition 4 back to the room
     let menu = [[COMMAND1[0xb9], () => { V.mirror = false; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }], [COMMAND1[0x9c], away]];
     if (V.globeMenu) menu = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });
     return show(sc, menu, null);
@@ -1985,7 +1985,7 @@ async function render() {
     if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) sc.append(await commCanvas({ flick: true }));
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
-    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); })]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6); NOT PORTED: transition 4 (DNVGA 3130), our dither stands in
+    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
     if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
@@ -2377,7 +2377,23 @@ const DITHER = [[1, 1], [3, 0], [2, 3], [0, 2], [1, 0], [3, 2], [0, 0], [2, 1], 
 // DNVGA transition 0x2A (CS:2EEA): one pixel of every 8x8 cell at a time, in the spiral of the table CS:2E66 (65 entries, row/column in the cell),
 // read backwards to black (from the centre out), the new palette, then forwards for the new picture; 3 ticks (15 ms) a step
 const SPIRAL8 = [[7,0],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[7,7],[6,7],[5,7],[4,7],[3,7],[2,7],[1,7],[0,7],[0,6],[0,5],[0,4],[0,3],[0,2],[0,1],[0,0],[1,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[6,5],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[1,2],[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[5,5],[4,5],[3,5],[2,5],[2,4],[2,3],[2,2],[3,2],[4,2],[4,3],[4,4],[3,4],[3,3]];
+// DNVGA transition 4 (CS:3130; the mirror in and out, 0EA6 / 0EB9: AL = 4, DX = 0): the picture on the screen is squashed towards the middle line - each half's 76
+// rows are taken from the source in groups, `al` rows copied, `ah` skipped (the table CS:30F0 by step) - and the bands left over are cleared; step 9 is black and
+// swaps the source for the new picture, which then opens the same way: steps 17 down to 1, one every 6 ticks (30 ms). MODEL: the squash is the browser's scaleY on the
+// scene (the game drops rows).
+const TV4 = [null, [17, 1], [7, 1], [4, 1], [2, 1], [3, 2], [4, 5], [1, 2], [1, 5], null, [1, 5], [1, 2], [4, 5], [3, 2], [2, 1], [4, 1], [7, 1], [17, 1]];
+const tvRows = (al, ah) => { let dx = 76, n = 0, a = al; for (;;) { if (--dx < 0) break; n++; if (--a) continue; dx -= ah; if (dx <= 0) break; a = al; } return n; };   // 3193-31b9
+async function tvCollapse(change) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms)), el = () => document.getElementById('scene');
+  const set = f => { const e = el(); if (!e) return; e.style.transformOrigin = '50% 50%'; e.style.transform = f >= 1 ? '' : `scaleY(${Math.max(f, 0.001)})`; e.style.visibility = f > 0 ? '' : 'hidden'; };
+  for (let cl = 17; cl >= 1; cl--) {
+    if (cl === 9) { set(0); await change(); set(0); await sleep(30); continue; }   // 311A: black, then the new picture is the source
+    const [al, ah] = TV4[cl]; set(2 * tvRows(al, ah) / 152); await sleep(30);   // 253D: 6 ticks a step
+  }
+  const e = el(); if (e) { e.style.transform = ''; e.style.visibility = ''; e.style.transformOrigin = ''; }
+}
 async function dissolve(change, spiral = false) {
+  if (spiral === 4) return tvCollapse(change);
   const area = () => { const a = document.getElementById('scene')?.getBoundingClientRect(), b = document.querySelector('canvas.origpanel')?.getBoundingClientRect();
     return a ? { left: a.left, top: a.top, width: a.width, height: (b ? b.bottom : a.bottom) - a.top } : null; };
   const r0 = area(); if (!r0) return change();

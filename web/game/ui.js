@@ -1364,7 +1364,7 @@ async function commPaint(cv, o) {
     if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);
     const p3s = crt && P3_OK, ds = cv.getContext('2d', p3s ? { colorSpace: 'display-p3' } : undefined); ds.clearRect(0, 0, 320, 152); ds.drawImage(p3s ? crtCanvas(src) : src, 0, 0); return;
   }
-  cv.style.zIndex = o.planet || o.portrait != null ? '3' : '';   // Arrakis and the caller float above the console (the room's later items); the glow alone lies under the people
+  cv.style.zIndex = '3';   // over the room picture, its people and its console (the game draws these after the room)
   await put(0x12, 156, 100);
   if (o.flick) { let last = -1; for (let by = 0x67; by <= 0x70; by += 3) { let r; do r = Math.random() * 16 | 0; while (r === last); last = r; await put(0x17 + r, 163, by); } }
   const k = 0x13 + ((o.tick ?? 0) & 3); await put(k, 84, 92); await put(k, 221, 92, true);
@@ -1376,7 +1376,7 @@ async function commPaint(cv, o) {
 }
 const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet, space: V.comm?.space ?? null });
 async function commCanvas(o = {}) { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152 }); await commPaint(cv, { ...commState(), ...o }); return cv; }   // (no z-index: the glow is part of the room's picture and the people stand in front of it, as drawn after it)
-const commPut = (sc, cv) => { const p = sc.querySelector(':scope > .pers'); p ? sc.insertBefore(cv, p) : sc.append(cv); };   // the glow belongs to the room's picture: under the people and the room's later items (the table covers Duncan: the overlays after each marker)
+const commPut = (sc, cv) => { cv.style.zIndex = cv.style.zIndex || '3'; sc.append(cv); };   // 2806 / 276d: the panels, the glow, the caller and Arrakis are drawn after the room picture (people and the console included), so over them; with Duncan at his place behind the console the glow lies on the console, not on him   // the glow belongs to the room's picture: under the people and the room's later items (the table covers Duncan: the overlays after each marker)
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
 const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 250 && (!a || a.paused || a.ended) || Date.now() - t0 > ms) { clearInterval(t); r(); } }, 40); });   // aba9: until the voice is done, at most 1000 ticks

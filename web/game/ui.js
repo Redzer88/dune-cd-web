@@ -240,13 +240,12 @@ function restore() {
     if (!g.extra.fixKit0) { const st = g.st;
       for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0x40) || (st[o + 3] & 3) !== 3 || g.w(o + 4)) continue;
         const x = g.w(o + 6), y = g.w(o + 8); let best = 0xffff, at = 0;
-        for (let d = 0x100; g.w(d) !== 0xff; d += 28) { if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28) continue;
+        for (let d = 0x100; g.w(d) !== 0xffff; d += 28) { if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28) continue;
           const c = Math.max(Math.abs((g.w(d + 2) - x) << 16 >> 16) >> 8, Math.abs((g.w(d + 4) - y) << 16 >> 16) & 255); if (c < best) { best = c; at = d; } }
         if (at) { g.setw(o + 4, at); g.setw(o + 0xc, at); g.say(`troop ${st[o]} (lost on an equipment trip) heads for ${g.sietchByPtr(at)?.name}`); } }
       g.extra.fixKit0 = true; }
-    // the first version of that repair searched past the place table's end (0x00FF) and sent some troops to a place that does not exist: any troop
-    // whose place is not a record of the table is sent to the nearest known place that is not a fort (same approximation)
-    if (!g.extra.fixKit1) { const st = g.st; let end = 0x100; while (g.w(end) !== 0xff && end < 0x8aa) end += 28;
+    // any troop whose place is not a record of the place table (the table ends with 0xFFFF) is sent to the nearest known place that is not a fort (same approximation)
+    if (!g.extra.fixKit2) { const st = g.st; let end = 0x100; while (g.w(end) !== 0xffff && end < 0x8aa) end += 28;
       for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i, a = g.w(o + 4); if (a === 0xfbc || (a >= 0x100 && a < end && (a - 0x100) % 28 === 0)) continue; if (st[o + 3] === 0xa0 && !st[o + 0x1a]) continue;
         const x = g.w(o + 6), y = g.w(o + 8); let best = 0xffff, at = 0;
         for (let d = 0x100; d < end; d += 28) { if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28) continue;
@@ -254,7 +253,7 @@ function restore() {
         if (!at) continue; g.listRemove(o); g.setw(o + 4, at); g.setw(o + 0xc, at);
         if (st[o + 3] & 0x40) { if ((st[o + 3] & 3) !== 3) st[o + 3] = st[o + 3] & 0xfc | 3; } else g.settle(o);
         g.say(`troop ${st[o]} (sent to no place) heads for ${g.sietchByPtr(at)?.name}`); }
-      g.extra.fixKit1 = true; }
+      g.extra.fixKit2 = true; }
     if (!g.extra.fixEA8) { if (g.dlg && g.dlg[0xea8] & 0x80 && g.st[0x2a] === 0x25) { g.st[0x2a] = 0x26; g.st[0xff] = 0; } g.extra.fixEA8 = true; }
     // our autosave can fall inside a talk (the game only saves from the mirror, never during one) and the talk itself is not kept: its end (97cf) is
     // done here for everyone, so the companion boxes ([1152]/[1153]) agree with who is with Paul (record +0F bit 0x40) - else someone told STAY HERE

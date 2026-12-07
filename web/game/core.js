@@ -427,7 +427,7 @@ export class Game {
    *  there for b (+3 bits 0x40 and 3, +0E low byte b) are counted out; at Paul's place ([1150]) before phase 0x50 one ornithopter stays. Starts at record 0x138. */
   kitSource(o, b) {
     const st = this.st, home = this.w(o + 4), hx = this.w(home + 2), hy = this.w(home + 4); let best = 0xffff, at = null;
-    for (let d = 0x138; this.w(d) !== 0xff; d += 28) {   // 7fa5: the place table ends with the word 0x00FF
+    for (let d = 0x138; this.w(d) !== 0xffff; d += 28) {   // 7fa5: the place table ends with 0xFFFF (cmp word ptr [di], 0ffh: the byte is sign-extended)
       if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28 || d === home) continue;
       const dx = Math.abs(((this.w(d + 2) - hx) << 16) >> 16) >> 8, dy = Math.abs(((this.w(d + 4) - hy) << 16) >> 16) & 255; let dist = Math.max(dx, dy);
       if (dist >= 0x32) continue; if (st[d + 8] >= 0x21) dist >>= 2; if (dist >= best) continue;
@@ -879,7 +879,7 @@ export class Game {
     dx = dx + (ax << 24 >> 24) & 0xffff; bx = bh << 8 | bl;
     if (!bh) {   // 4002: on a cell's edge: a place there?
       const row = bl << 24 >> 24, [i] = mapIndex(dx, row);
-      let si = 0; for (let q = 0x100; this.w(q) !== 0xff && q < 0x100 + 28 * 80; q += 28) if (this.w(q + 6) === i) { si = q; break; }
+      let si = 0; for (let q = 0x100; this.w(q) !== 0xffff; q += 28) if (this.w(q + 6) === i) { si = q; break; }
       if (si && this.w(si + 2) === dx) { this.paulArrives(si, news); return { place: si }; }
     }
     const px = this.w(4), pb = this.w(6);   // 4057 / 40c3
@@ -930,7 +930,7 @@ export class Game {
   /** seg000:221d: person p in the open goes to the nearest known place (5344: from its map position, the larger of the x distance's high byte and the y distance). */
   toNearest(p) {
     const st = this.st, dx = this.w(p), bx = this.w(p + 2); let bp = 0xffff, di = 0;
-    for (let si = 0x100; this.w(si) !== 0xff; si += 28) {
+    for (let si = 0x100; this.w(si) !== 0xffff; si += 28) {   // 5344: to the table's end, 0xFFFF (cmp word ptr [si], 0ffh, sign-extended)
       if (st[si + 10] & 0x80) continue;
       const cx = Math.abs((this.w(si + 2) - dx) << 16 >> 16) & 0xffff, ax = Math.abs((this.w(si + 4) - bx) << 16 >> 16) & 0xffff;
       let c = cx >> 8; if (c < (ax & 255)) c = ax; if (c < bp) { bp = c; di = si; }

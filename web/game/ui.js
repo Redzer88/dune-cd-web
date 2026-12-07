@@ -895,7 +895,10 @@ function roomMove(s, d, nb) {
   if (!g.answeredYes) { persist(); return render(); }   // 3fbd: stopped
   // 36d3 -> 3520 -> 96f1: a person staying here who spoke on the way out (Duncan: 'Paul! What about this spice shipment?...') says it in close-up with
   // the voice, here, before Paul goes; the move goes on when the talk is closed (STOP TALKING or the talk running out)
-  if (V.conv && !companions().includes(V.conv.n)) { V.pendingLeave = { s, nb }; persist(); return render(); }
+  if (V.conv && !companions().includes(V.conv.n)) {
+    const p = V.pendingLeave = { s, nb }; persist(); render();
+    (voice ? commVoiceDone(Math.max(2500, 60 * (V.msg || '').length)) : commWait(Math.max(2500, 60 * (V.msg || '').length))).then(() => { if (V.pendingLeave === p) finishMove(s, nb); });   // the line is said (its voice, or the time to read it), then Paul walks on
+    return; }
   finishMove(s, nb);
 }
 function finishMove(s, nb) {
@@ -2043,7 +2046,8 @@ async function render() {
     if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
-    if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
+    if (partner && V.pendingLeave) cmds = [];   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
+    else if (partner) { cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner)]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)
     if (!partner) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => roomMove(s, d, nb)]); }
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);

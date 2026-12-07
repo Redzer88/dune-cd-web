@@ -446,7 +446,8 @@ const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 
   0x8f3: [0x35, 113, 89], 0x8f4: [0x36, 113, 89], 0x8f5: [0x33, 113, 89], 0x8f6: [0x34, 113, 89], 0x8f7: [0x34, 113, 89], 0x8f8: [0x35, 113, 89],
   0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89] };
 function cardFor(w) {
-  const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || ![4, 5, 10].includes(r.flags_a & 15)) return null;   // actions 4 and 5 (a244 / a248, the menus) fall through into a25b, the card, as action 10 (a25b) does const e = CARDS[r.phrase + 0x801]; if (!e) return null;
+  const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || ![4, 5, 10].includes(r.flags_a & 15)) return null;   /* actions 4 and 5 (a244 / a248, the menus) fall through into a25b, the card, as action 10 (a25b) does */
+  const e = CARDS[r.phrase + 0x801]; if (!e) return null;
   if (e[0] >= 0x38) return { n: e[0] === 0x38 ? g.w(0x20) : g.st[0x9d] };
   return { n: 0, id: e[0], text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
 }

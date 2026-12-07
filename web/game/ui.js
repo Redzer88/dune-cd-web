@@ -903,7 +903,7 @@ function roomMove(s, d, nb) {
   finishMove(s, nb);
 }
 function finishMove(s, nb) {
-  const st = g.st; V.pendingLeave = null; if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
+  const st = g.st; V.pendingLeave = null; document.body.classList.remove('nocursor'); if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
   if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
   if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; if (endingCheck(s, nb)) return; }
   if (!V.conv && !(s.k === 0 && nb === 8 && g.w(0xc0) && companions().includes(3))) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room (not before the shipment scene of 35ad: the people greet after it)
@@ -1881,8 +1881,9 @@ setInterval(() => {
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
 let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
+if (!document.getElementById('nocursorCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'nocursorCss', textContent: '.nocursor #scene, .nocursor #scene *, .nocursor canvas.origpanel { cursor: none !important; }' }));
 async function render() {
-  if (!g || V.holdRender) return; renderGen++; orniCheck();
+  if (!g || V.holdRender) return; document.body.classList.toggle('nocursor', !!V.pendingLeave);   // no pointer at all while a remark on the way out is said renderGen++; orniCheck();
   g.st[0xfb] = V.kind === 'map' ? 0xff : 0;   // 5a3d: the Dune map sets [FB] = FF, leaving it clears it (5a10): a troop leader's list (person 0x0F) gives the map's figures box when > 127, his spoken lines when < 128
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];

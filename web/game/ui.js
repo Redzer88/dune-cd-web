@@ -2065,9 +2065,9 @@ async function render() {
   } else if (V.kind === 'mixer') {   // the Mixer Panel: the scene behind, the panel over it, sliders / languages / subtitles to click, the music menu below
     sc.className = 'room'; const mix = V.mix ??= { voice: true, subs: true }; mix.vol ??= MIXDEF.slice(); mix.lang ??= 0; mix.sub ??= mix.subs === false ? 2 : 0; mix.music ??= 1;
     for (const n of mixBg ?? []) sc.append(n);
-    const draw = () => drawMixer(panelPal(), mix); let cur = draw(); sc.append(cur);
+    const draw = () => { const c = drawMixer(panelPal(), mix); c.classList.add('mixer'); return c; }; let cur = draw(); sc.append(cur);
     const pt = e => { const r = sc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 320 - MIXER.x, (e.clientY - r.top) / r.height * 152 - MIXER.y]; };
-    const refresh = () => { const n = draw(); cur.replaceWith(n); cur = n; };
+    const refresh = () => { const n = draw(), live = sc.querySelector('canvas.mixer') ?? cur; live.replaceWith(n); cur = n; if (crt && P3_OK) p3Swap(n); };   // (with the CRT look the shown canvas is p3Swap's copy: the first one drawn is no longer in the page, so the sliders did not move)
     let drag = -1; const setVol = (i, y) => { mix.vol[i] = Math.max(0, Math.min(1, 1 - (y - 2.5 - MIXER.top) / MIXER.span)); if (i === 0) { mix.voice = mix.vol[0] > 0.02; if (!mix.voice) stopVoice(); } if (musicAudio) musicAudio.volume = musicVol(); refresh(); };
     const hot = h('div', { style: 'position:absolute;inset:0;z-index:4;cursor:default' });
     hot.addEventListener('mousedown', e => { const [x, y] = pt(e);

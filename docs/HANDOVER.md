@@ -47,6 +47,9 @@ Cross-references: `ndisasm -b 16 -o 0 /tmp/img.bin | grep -i "0x1954"`.
 Everything above was tested with synthetic staged states only (node), never against the real game. The first thing to do when the Mac is connected: tools/emu_cases.sh and
 tools/emu_sweep.sh (nothing in the hourly update should have changed), then the battle items in TESTING.md.
 
+## The baseline audit
+docs/BASELINE.md (made by tools/coverage.py) lists which routines of the original nobody has mentioned, by address block: game logic 77% of bytes mentioned, ~197 routines over 12 bytes unmentioned, plus one real finding (W1: WAIT FOR EVENING / MORNING go to different hours in the original, 12 and next-day 0, than in the web build, 9 and 1). Triage the appendix before the baseline is frozen; rerun coverage.py on the Mac with web/assets/text/text_1_en.json to name the menu ids.
+
 ## Open, in rough order
 - Confirm items 2-8 on the Mac (TESTING.md says how), then fix any difference.
 - The screens [46D9] 4 (Paul shot) and 6 (the battle screen): 1bfa-1c01 turns a pending 4 into 6, the main dispatcher (0d8c, 2b2a) reads it. The web has no battle screen: the hour

@@ -113,3 +113,32 @@ All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79
 
 **Still to check:**
 - The person-16 notice lines (1158, 1353, 1726, 2187 in ui.js) are shown without the said mark (96b5/b17a NOT PORTED). They carry no story actions.
+
+## Combat: decode pass (7 December 2026)
+
+**Ported and cited** (core.js, ui.js):
+- raids: 1f64, emulator-checked; the target is the most northerly qualifying sietch (2017);
+- the attack order (6a2f) and the hourly fighting (attackHour: attackerStrikes / harkonnenStrikes, with kit losses);
+- the battle where Paul is:
+  - the night screen and its menu;
+  - the 16-round fight (7317);
+  - FIGHT FOR A WHOLE DAY (0fc5);
+  - MASSIVE ATTACK;
+- the battle check at every hour's end (1bec → 503c);
+- the tide `[FD]` (6144 → 60f8, `battleTide`; checked line by line this pass);
+- a take-off ending the battle (471f in 4703, `paulLeaves`);
+- the fort taken (5d36), attack won and lost (7443), spies (job 5) caught (668f), Feyd's target (1f13);
+- ESPIONAGE through the job change (6a45 → 6a89, fixed this pass).
+
+**Writers of `[2B]` in the code:** 200d (the raid), 471f (take-off), 5041 / 5058 (503c on arrival or the hourly check). Ours has all four.
+
+**Models still in the logic:**
+- core.js:657 clears `[2B]` when the place is won. The code leaves that to the next hourly 503c (1bec), so the effect is the same within the hour.
+- core.js:699 counts the battle as won with no attacking troop present.
+
+**Not ported, presentation:**
+- the particle engine and flash (c58a-c6ad, 0d0d) and the soldier figures (PERS 4-27);
+- the map ring and markers (644e / 6447, 5d44 / 5d50);
+- redraws (846c, 6ebf).
+
+**Next:** trace a battle in the original with `tools/emu_scene.py` from a DOSBox save taken during one (a raid on a sietch with Paul there, or an attack under way), and diff it against ours, as for the shipment.

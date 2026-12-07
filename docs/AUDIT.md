@@ -78,3 +78,38 @@ the mouse and keyboard layer (DAxx-DExx), memory managers and the XMS/EMS code (
 3. Transitions 2 and 4 (DNVGA), then 6 and 8.
 4. The two event-script pictures and MODIFY EQUIPMENT's own screen.
 5. The battle's soldiers and explosion timing (needs a capture).
+
+## Story events: every way the game moves the story (pass of 7 December 2026)
+
+**The story phase `[2A]` is written by:**
+- 121f (set_game_phase), from:
+  - 1ed3 (1ebe: → 0x64);
+  - 238a (the smuggler: → 0x3C);
+  - 427e (425b, place 0x603 revealed: → 0x10);
+  - 47aa (→ 0x50);
+  - 66ea (66ce, enough troops rallied: → 0x4C);
+  - 6c6b (6c46, Gurney with trainers: → 0x30);
+  - a241 (line action 12).
+- Direct writes:
+  - 1076 (1071, chapter 15);
+  - 11d0 (11cb, Chani free: 0x60);
+  - 16fc (the ending: 0xC8);
+  - a21e (line action 11).
+
+All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79); it now also runs when a talk with a chief starts (93a2).
+
+**Line actions** (story: 3 a1f7 event script, 11 a219 phase + 1, 12 a235 next chapter, 14 a1ed `[C2]` + 1) run only for lines that go through 9f9e:
+- 94a2, the talk;
+- 96cc, speaker 0x10 (b17a), whose lines have no story actions;
+- 9751, a troop's words on the map;
+- 978b, cutscene lines;
+- 9f94, topic lines and reactions (953c, 95eb, 9716 ← 297a, 352d, 7bd1, 95bb).
+
+**Fixed in ours:**
+- **9751** (`troopInfo`) never ran actions. The chief's "his name is Stilgar" (0xEA8, action 11) left the story at 0x25. A save stuck that way is repaired once on load.
+- **7bd1** (`troopRemark`) ran only the reply bits. The prospectors' chief's "something you may find interesting" (0x1014, action 3) never started its scene.
+- **Action 3** has no "said" test in the original (a1f7); ours had one.
+- **`[4E]`/`[11CE]`** now follow Paul's place at every room drawn (3127 → 316a → 331e). Many lines test them, among them Harah's directions to Stilgar.
+
+**Still to check:**
+- The person-16 notice lines (1158, 1353, 1726, 2187 in ui.js) are shown without the said mark (96b5/b17a NOT PORTED). They carry no story actions.

@@ -147,6 +147,15 @@ export class Game {
     this.equipment(o, from, -1);                          // 7f75
     if (!(st[o + 0x10] & 0x10)) this.walk(i, 7);
   }
+  /** seg000:407e get_map_position: at a place ([6] low byte 0x80) the place's x and y ([114E] +2, +4), else Paul's own x [4] and y [6] (low byte, signed). */
+  mapPos() { const st = this.st; if (st[6] === 0x80) { const d = this.w(0x114e); return [this.w(d + 2), (this.w(d + 4) << 16) >> 16]; } return [this.w(4), st[6] << 24 >> 24]; }
+  /** seg000:7c63: the distance from Paul's map position to troop o's own position (+6, +8): x apart / XSTEP of Paul's row (the table at DS:4880), y apart in rows, the larger;
+   * 780a compares it with the reach [1176] (1 at the start: only a troop where Paul stands; Jessica's advice widens it, reachUp). */
+  reachDist(o) {
+    const [px, py] = this.mapPos(), bp = XSTEP[Math.min(98, Math.abs(py))] || 1, sg = v => { v = (v << 16) >> 16; return v < 0 ? -v : v; };
+    const ax = Math.floor(sg(this.w(o + 6) - px) / bp), bx = sg(py - ((this.w(o + 8) << 16) >> 16));
+    return Math.max(ax, bx);
+  }
   /** seg000:6f93 decrease_troop_motivation: below 5 it is held at 4, the troop stops (7085: idle) and +12 gets 0x20. */
   lowerMotivation(i, n) { const o = 0x8aa + 27 * i; this.st[o + 0x15] = Math.max(0, this.st[o + 0x15] - n); if (this.st[o + 0x15] < 5) { this.st[o + 0x15] = 4; this.st[o + 3] |= 0x10; this.st[o + 0x12] |= 0x20; } }
   /** seg000:0000: the word the game rotates left for its coin flips; returns the bit that falls out. */

@@ -1430,6 +1430,7 @@ const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && !t
 const chiefTroop = k => troopsAt(k)[0];
 const reach = () => g.charisma * 1.1;                               // MODEL: how far Paul can contact troops
 const inReach = s => g.dist(here(), s) <= reach();
+const troopInReach = t => g.reachDist(t.o) <= g.w(0x1176);   // 780a / 7c63: the troop's own place on the map against the reach [1176] (not a made-up charisma radius)
 const fmt = n => n.toLocaleString('en');
 
 // Flying: the ornithopter you take stays where you land (the real game shows one parked at the village you flew to), so one moves from the
@@ -3070,7 +3071,7 @@ async function renderMap(sc, flight = false) {
       if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 5 + 0x80 + 0x0c, 5 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the kit's place + (0x0C, 5) */
       await eqIcons(carried(t.o), withEq === 'edit' ? 134 : 5 + 0x80, withEq === 'edit' ? 50 : 5 + 0x2d, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
   const cmds = []; let info;
-  const inRange = q => inReach(q.at);
+  const inRange = q => troopInReach(q);
   const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 + ODX && b[1] === 15 + ODY) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
   if (mp.mode === 'troop' && t) {
     if (mp.infoText == null) troopInfo(t, mp);
@@ -3080,7 +3081,7 @@ async function renderMap(sc, flight = false) {
     // a click on the open map (no place or troop there, outside the box) ends the contact, as NO MORE ORDERS
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
     hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 5 && cx < 232 && cy >= 5 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
-    if (!inReach(t.at)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
+    if (!troopInReach(t)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
       cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
     else { const tm = g.troopMenu(t.o);   // 7847: the lines greyed by the troop's job, the phase, its kit and its place
       cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[(tm.occId ?? 0x4f) - 1], () => { mp.mode = 'occ'; render(); }, tm.occ], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }, tm.equip], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }, tm.move], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]) }
@@ -3261,7 +3262,7 @@ async function renderMap(sc, flight = false) {
     const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
     const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null, tf = sel != null ? figs.find(f => f.troop?.i === sel) : null;
     let ring = null;
-    if (tf) { const far = !inReach(g.troop(sel).at), frames = far ? [133, 133, 134, 134, 135, 135, 136, 136].map(k => [k, 0, 0]) : [133, 134, 135, 136, 137, 138, 139, 140].map(k => [k, 0, 0]);
+    if (tf) { const far = !troopInReach(g.troop(sel)), frames = far ? [133, 133, 134, 134, 135, 135, 136, 136].map(k => [k, 0, 0]) : [133, 134, 135, 136, 137, 138, 139, 140].map(k => [k, 0, 0]);
       const ims = await Promise.all(frames.map(f => onmap(f[0]))), cx = tf.x + (tf.ims[0].width >> 1), cy = tf.y + (tf.ims[0].height >> 1);
       ring = { frames, ims, x: cx - (ims[0].width >> 1), y: cy - (ims[0].height >> 1), cur: 0, next: Math.floor(Math.random() * frames.length) }; }
     const all = ring ? [...figs, ring] : figs;
@@ -3297,7 +3298,7 @@ function clickSietch(s, flight) {
 // troop leader's list (person 0x0F, list 2) from where the last one stopped ([47BA]) whose condition holds; at the end of the list nothing new is
 // said and the next ask starts again from the top. Contacting a troop starts from the top; ASK FOR MORE INFORMATION (7bed) goes on.
 function troopInfo(t, mp) {
-  const st = g.st, o = t.o, d = g.w(o + 4); g.troopSummary(o); if (d >= 0x100) g.talkPlace(d); if (!inReach(t.at)) st[0x4c] = 0xff;   // 7c0e-7c17
+  const st = g.st, o = t.o, d = g.w(o + 4); g.troopSummary(o); if (d >= 0x100) g.talkPlace(d); if (!troopInReach(t)) st[0x4c] = 0xff;   // 7c0e-7c17
   let r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
   if (!r && mp.infoPos) r = lineFrom(st, g.dlg, 15, 2, 0);   // 7c2d: none left: the walk starts again from the top in the same click
   if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }

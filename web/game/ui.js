@@ -2032,11 +2032,12 @@ async function render() {
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
-    if (cuW) zoomBack(sc, cuW);
+    const zoomed = cuW && cuW.id === 13;   // 3af9: only the smuggler stands at a marker (the village's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
+    if (zoomed) zoomBack(sc, cuW);
     // 4d06 -> 4d57 -> 4c92: by the last sietch ([F6], core.harvesterInView) its harvester (MOIS, resource 0x31) at x 5 + 4 * [7], y 0x29: sequence 1's first
     // list once (4d34, 4bdf), then - when no more steps out than its troops mining with a harvester (job 0, +19 bit 0x80: 4e04) - sound SN5 and
     // sequence 0, one list every 0x10 ticks (4d43-4d53: frame task 4bb9, 80 ms)
-    if (desert && !cuW && g.st[0xf6] && HEADS?.MOIS) {
+    if (desert && !zoomed && g.st[0xf6] && HEADS?.MOIS) {
       const H = HEADS.MOIS, d = g.w(0x1150), step = g.st[7], ox = 5 + 4 * step, oy = 0x29;
       const working = g.listed(d).filter(o => g.st[o + 3] === 0 && (g.st[o + 0x19] & 0x80)).length, live = step <= working;
       const ids = new Set(H.frames.flat().map(e => e[0] - 1)); await Promise.all([...ids].map(i => headPic('MOIS', i)));
@@ -2048,7 +2049,7 @@ async function render() {
       if (live) { const L = H.seqs[0]; let i = 0; moisSound(true);   // SN5 is one block repeated without end (its script: rep 65536): the engine runs while the harvester is in view
         const t = setInterval(() => { if (!mc.isConnected) { if (!document.querySelector('#scene canvas.mois')) moisSound(false); return clearInterval(t); } drawList(L[i]); i = (i + 1) % L.length; }, 80); }
     } else moisSound(false);
-    if (at && !cuW) {
+    if (at && !zoomed) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });

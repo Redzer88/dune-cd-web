@@ -2798,10 +2798,10 @@ function troopMenu(i) {
 // seg000:7bb9: a troop leader's remark: [23] = the topic, the line of person 0x0F (96f1: script entry 0x0F x 8 + 4) whose condition holds.
 // 0x0C after its equipment changed (7d81: [3D] what it got, [3E] what it gave back, [3F] 0x40 for an ornithopter taken at Paul's place [1150]),
 // 0x0E nothing found nearby ({8C} = the kind, [1203]), 0x0F it has everything.
-function troopRemark(t, code, was) {
+function troopRemark(t, code, was, noSummary = false) {   // 7bb9 (noSummary: 7bbe, the summary already set by the caller)
   const st = g.st, o = t.o;
   if (code === 0x0c) { const now = st[o + 0x19], ch = now ^ was; st[0x3d] = now & ch; st[0x3e] = was & ch; st[0x3f] = (st[0x3d] & 0x40) && g.w(o + 4) === g.w(0x1150) ? 0x40 : 0; }
-  g.troopSummary(o);   // 7bb9 -> 31f6: the troop's summary and its place's ([2F] the job, [3B] its kit, [53] the place's free kit) before the line is chosen
+  if (!noSummary) g.troopSummary(o);   // 7bb9 -> 31f6: the troop's summary and its place's ([2F] the job, [3B] its kit, [53] the place's free kit) before the line is chosen
   st[0x23] = code; prep(st, 15);
   const line = lineFrom(st, g.dlg ? g.dlg.slice() : null, 15, 4)?.line; if (!line) return null;   // 7bd1 -> 96f1 -> 9f8b: mask 0x20, lines said once passed over
   const text = fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', '']);
@@ -3240,7 +3240,13 @@ async function renderMap(sc, flight = false) {
     if (nib === 2) cmds.push(spice, army, eco);
     else if (nib === 5) cmds.push([COMMAND1[95], () => job(6)]);                                                    // 6a2f
     else if (grp === 0) cmds.push(search, army, eco);
-    else if (grp === 1) { g.place(t.at.o); cmds.push(search, [COMMAND1[94], () => { g.place(t.at.o); const d = g.w(0xe4); job(5);   /* 6a56-6a5c: 331e on the troop's place right before [E4] (the nearest HIDDEN fort, 5274) is read - not a summary another screen may have overwritten */   /* 6a47 -> 6a35 -> 6a89: the job change with the leader's answer (a1c4, 7bb9 code 0x0A: his voiced line), a refusal puts the old job back */ if ((g.st[o + 3] & 15) !== 5) return; g.st[o + 0x10] &= 0xbf; if (d && d !== t.at.o) { g.depart(t.i, { k: (d - 0x100) / 28, o: d }); persist(); render(); } }, g.w(0xe2) >= 0x1e], spice, eco); }   // 6a45: spies set off for the nearest fort ([E4])
+    else if (grp === 1) { g.place(t.at.o); cmds.push(search, [COMMAND1[94], () => { g.place(t.at.o); const d = g.w(0xe4); job(5);   /* 6a56-6a5c: 331e on the troop's place right before [E4] (the nearest HIDDEN fort, 5274) is read - not a summary another screen may have overwritten */   /* 6a47 -> 6a35 -> 6a89: the job change with the leader's answer (a1c4, 7bb9 code 0x0A: his voiced line), a refusal puts the old job back */ if ((g.st[o + 3] & 15) !== 5) return; g.st[o + 0x10] &= 0xbf;
+      // 6a5c-6a68 -> 82da: the move answer. To the place it stands: code 0x10; else the target's summary (31f6 with +4 = the target for a moment, 2e98 its
+      // name: [85] = spies already walking there) and code 0x0B, said through 7bbe - 'OK!' (0x1098) or 'There is a troop already on the way...' (0x1090)
+      let code = 0x10; if (d !== t.at.o) { const save = g.w(o + 4); g.setw(o + 4, d); g.troopSummary(o); g.talkPlace(d); g.setw(o + 4, save); code = 0x0b; }
+      g.askStart(); troopRemark(t, code, undefined, true);
+      if (!g.answeredYes || !d || d === t.at.o) { if (!g.answeredYes) g.setJobCode(o, g.st[o + 3] & 0xfc); persist(); render(); return; }   // 6ac5: refused - the troop trains instead (job & 0xFC)
+      g.depart(t.i, { k: (d - 0x100) / 28, o: d }); persist(); render(); }, g.w(0xe2) >= 0x1e], spice, eco); }   // 6a45: spies set off for the nearest fort ([E4])
     else cmds.push(search, [COMMAND1[96], () => job(9)], spice, army);                                             // 6a2b: wind-trap (8 | 1)
     cmds.push([COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'move' && t) {

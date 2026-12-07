@@ -52,5 +52,9 @@ one against their routines, then combat's screen (7317) and worm riding.
   up to 16 rounds, each 33be then the strike over the place's list (6603), ending when [94] or [96] is 0 as it was at the round's start; 33be again, [98] / [9A] -= [94] / [96]
   (the strength each side lost); 20 draws of e3b7 (mask 0x201) -> sprite 0x28 + (0 or 2), colour [485D] 0x0B / 0x11, each drawn by ddb0; [473A] = 0; 1b8d redraws.
 - attackHour's two halves are now attackerStrikes (73ef) and harkonnenStrikes (751d) so the hour and MASSIVE ATTACK share them (old == new on a staged battle).
-- STILL OPEN: the menu hook (the command is not offered in ui.js), the 20-frame picture (ddb0 and which sheet sprite 0x28 / 0x2A come from), FIGHT FOR A WHOLE DAY (0FC5),
-  who reads [98] / [9A] afterwards (they are zeroed on arrival, 4031; no code reads them directly, so a text word table does), and 6144 (a raid where Paul is).
+- FIGHT FOR A WHOLE DAY (0FC5, id 0x9B), decoded the same day: cx = 16; each pass is fd9 with cx = 1 ([46DA] = 1, b2be only clears [2788], [2] + 1, 1b23 = the hour's work, which
+  is Game.tick), then `cmp [2B],0; loopne`: up to 16 hours, ending as soon as [2B] = 0; the first hour is always taken; then fa7 redraws. Ported as Game.fightDay.
+- The battle check after every hour (1b8d -> 1bec -> 503c) is ported as battleCheck / battleAt: [2B] = 0, then 1 when the place is under attack (+0A bit 2) or Atreides job 6 troops
+  are still fighting there; a fort the Atreides took (5d36) leaves it 0; Harkonnens with no attacker left: screen [46D9] = 4 (Paul shot). When it falls to 0: [473B] bit 0 (b21).
+  MASSIVE ATTACK ends through the same check (jmp 1b8d). ui.js's shotOnArrival is the same 503c written for the landing; it could call battleAt.
+- STILL OPEN: the menu hook for both commands (not offered in ui.js), the 20-frame picture (ddb0 and which sheet sprite 0x28 / 0x2A come from), what the [46D9] = 4 / 6 screens draw, who reads [98] / [9A] afterwards (they are zeroed on arrival, 4031; no code reads them directly, so a text word table does), and 6144 (a raid where Paul is).

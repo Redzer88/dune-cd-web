@@ -137,3 +137,6 @@ Items built from the code (or measured once) that still want a capture of the re
 - MASSIVE ATTACK (seg000:7317, logic built from the code 2026-12-07, not offered in the web menu yet): one roll against the balance [9C] picks the strikers for up to 16
   rounds; [98] / [9A] hold the strength each side lost; the 20 picture draws move the e3b7 seed. To confirm with the emulator: stage a battle at Paul's place and compare state,
   [98] / [9A] and the three seeds after the command; in DOSBox: whether one command can really run the whole battle one-sided (the single roll), and what the screen shows.
+- FIGHT FOR A WHOLE DAY (seg000:0fc5, logic built from the code 2026-12-07, not offered in the web menu yet): up to 16 hours, one at a time, each followed by the battle check
+  (503c); it should stop at once when the last attacker is out of the fight or the place is won. To confirm in DOSBox: a day of fighting at a place under attack runs the whole
+  16 hours (the clock moves a full day); a battle won in hour N stops there. With the emulator: stage a battle, run fightDay, compare state and the seeds.

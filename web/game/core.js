@@ -581,6 +581,28 @@ export class Game {
     this.outOfFight(o); this.say(`troop ${st[o]} is beaten back at ${this.sietchByPtr(d)?.name}`);
     if (!this.fighters(d)[1]) this.attackLost(d);
   }
+  /** seg000:503c: is there a battle where Paul is ([2B], d = [114E])? [FD] and [2B] = 0; the place under attack (+0A bit 2) raises it (6144, the screen for it, is not ported); a fort the Atreides
+   *  took (5d36: +8 >= 0x28 and +0A bit 8) leaves it 0; Atreides attackers still fighting there (5098: job 6, not out of the fight) raise it; Harkonnens there with no attacker left set the
+   *  screen [46D9] = 4 (Paul is shot, the user's recording; here extra.battleScreen = 4). */
+  battleAt(d) {
+    const st = this.st; st[0xfd] = 0; st[0x2b] = 0;
+    if (st[d + 10] & 2) { st[0x2b]++; return; }
+    if (st[d + 8] >= 0x28 && (st[d + 10] & 8)) return;
+    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; return; }
+    if (h) this.extra.battleScreen = 4;
+  }
+  /** seg000:1bec (end of every hour, 1b8d after a MASSIVE ATTACK): with a battle on ([2B]), 503c looks again; once it is over [473B] bit 0 is set (the notice that it ended, b21) - extra.battleOver. */
+  battleCheck() {
+    const st = this.st; if (!st[0x2b]) return;
+    this.battleAt(this.w(0x114e));
+    if (!st[0x2b]) this.extra.battleOver = true;
+  }
+  /** seg000:0fc5 FIGHT FOR A WHOLE DAY (command 0x9B, with a battle at Paul's place): up to 16 hours, one at a time (0fd9: [46DA] = 1, the clock + 1, the hour's work 1b23 = tick),
+   *  each ending with the battle check (1bec); the loop (loopne) stops as soon as [2B] is 0. The first hour is always taken. */
+  fightDay() {
+    const st = this.st; let c = 16;
+    do { this.tick(); this.battleCheck(); } while (--c > 0 && st[0x2b]);
+  }
   /** seg000:7317 MASSIVE ATTACK (command 0x9A, offered with a battle at Paul's place [2B]): the strengths are noted in [98] / [9A]; ONE random byte against the balance [9C] picks
    *  who strikes in every round (below it the attackers, 7419; else the Harkonnens, 7516); up to 16 rounds, each recomputing the strengths (33be) and giving every listed troop
    *  of job 6 its strike, ending (the test uses the strengths from the round's start) when either side has none; then [98] / [9A] = the strength each side lost, and 20 draws
@@ -596,6 +618,7 @@ export class Game {
     }
     this.forces(d); this.setw(0x98, this.w(0x98) - this.w(0x94) & 0xffff); this.setw(0x9a, this.w(0x9a) - this.w(0x96) & 0xffff);
     const frames = []; for (let k = 0; k < 20; k++) { const r = this.randMasked(0x201); frames.push({ sprite: 0x28 + (r >> 8), colour: r & 255 ? 0x11 : 0x0b }); }
+    this.battleCheck();                                    // jmp 1b8d -> 1bec
     return frames;
   }
   /** seg000:668f: a Fremen troop is out of the fight (+3 0x20), loses its equipment, and Paul's charisma drops by 4 (6fb0). */

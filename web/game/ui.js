@@ -511,8 +511,8 @@ async function headCanvas(w) {
 // 0x71) up 4 times over the whole view, at once. Someone without a spot there (a companion) talks over the room as it is.
 function zoomBack(sc, w) {
   const id = w == null ? null : typeof w === 'number' ? w : (w.slot ?? w.id), p = id != null && !g.st[0x2b] ? V.roomSpots?.[id] : null; if (!p || p[0] < 0 || p[1] < 0) return;
-  const dx = Math.min(0xf0, p[0]), by = Math.min(0x71, p[1]);
-  const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, [...sc.children]); sc.replaceChildren(z);
+  const dx = Math.min(0xf0, p[0]), by = Math.min(0x71, p[1]), all = [...sc.children], keep = all.filter(n => n.classList?.contains('tag') || n.classList?.contains('cap')), kids = all.filter(n => !keep.includes(n));
+  const z = h('div', { class: 'zoom', style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, kids); sc.replaceChildren(z, ...keep);   // (the place tag and the captions are the page's own, not part of the picture)
 }
 
 // ---------- helpers ----------
@@ -1998,7 +1998,8 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
-    if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); } else if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);
+    if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);   // the room's people are drawn in a close-up too: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
+    if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }

@@ -48,7 +48,7 @@ Everything above was tested with synthetic staged states only (node), never agai
 tools/emu_sweep.sh (nothing in the hourly update should have changed), then the battle items in TESTING.md.
 
 ## The baseline audit
-docs/BASELINE.md (made by tools/coverage.py) lists which routines of the original nobody has mentioned, by address block: game logic 77% of bytes mentioned, ~197 routines over 12 bytes unmentioned, plus one real finding (W1: WAIT FOR EVENING / MORNING go to different hours in the original, 12 and next-day 0, than in the web build, 9 and 1). Triage the appendix before the baseline is frozen; rerun coverage.py on the Mac with web/assets/text/text_1_en.json to name the menu ids.
+docs/BASELINE.md (made by tools/coverage.py) lists which routines of the original nobody has mentioned, by address block: game logic 77% of bytes mentioned, ~197 routines over 12 bytes unmentioned, plus one real finding (W1: WAIT FOR EVENING / MORNING go to different hours in the original, 12 and next-day 0, than in the web build, 9 and 1). The ten biggest are triaged in docs/BASELINE_TRIAGE.md: nine are display/engine code, one is a real gap (G1, the troop menu's greying rules, seg000:784D). Triage the rest of the appendix before the baseline is frozen; rerun coverage.py on the Mac with web/assets/text/text_1_en.json to name the menu ids.
 
 ## Open, in rough order
 - Confirm items 2-8 on the Mac (TESTING.md says how), then fix any difference.

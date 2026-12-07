@@ -10,14 +10,15 @@ Purpose: before the baseline is frozen (and the remaster goes to its own repo), 
 - Round numbers and years are ignored as addresses. Expect a few percent noise either way.
 
 ## Headline
-- Everything: 580 of 1294 routines mentioned (44%), 60% of the code bytes.
-- Game logic (addresses below 0xA000): 475 of 774 routines (77% of bytes) mentioned. **197 routines over 12 bytes (8769 bytes) are not mentioned**: the list to triage, in the appendix.
-- Engine and platform code (0xA000 and up: drawing, sound, input, timers, decompression, DOS and mouse): 105 of 520 routines mentioned. Most of this is replaced by the browser and needs no port; it is listed for completeness, not as a gap.
+- Everything: 580 of 1280 routines mentioned (45%), 61% of the code bytes.
+- Game logic (addresses below 0xA000): 475 of 761 routines (78% of bytes) mentioned. **192 routines over 12 bytes (8193 bytes) are not mentioned**: the list to triage, in the appendix. The ten biggest are triaged in docs/BASELINE_TRIAGE.md.
+- Engine and platform code (0xA000 and up: drawing, sound, input, timers, decompression, DOS and mouse): 105 of 519 routines mentioned. Most of this is replaced by the browser and needs no port; it is listed for completeness, not as a gap.
+- The scan skips this file (it lists every address) and the intro script block CS:0337-057F (data kept inside the code segment, whose bytes look like calls).
 
 ## By address block
 | block | routines | mentioned | code bytes | bytes mentioned |
 |---|---|---|---|---|
-| 0000-0fff | 72 | 37 | 4065 | 72% |
+| 0000-0fff | 59 | 37 | 4065 | 87% |
 | 1000-1fff | 88 | 54 | 4108 | 86% |
 | 2000-2fff | 66 | 41 | 4099 | 82% |
 | 3000-3fff | 69 | 44 | 4077 | 80% |
@@ -30,7 +31,7 @@ Purpose: before the baseline is frozen (and the remaster goes to its own repo), 
 | a000-afff | 92 | 25 | 4069 | 51% |
 | b000-bfff | 93 | 32 | 4106 | 43% |
 | c000-cfff | 126 | 23 | 4065 | 26% |
-| d000-dfff | 118 | 16 | 4125 | 26% |
+| d000-dfff | 117 | 16 | 4125 | 26% |
 | e000-efff | 65 | 8 | 4144 | 7% |
 | f000-ffff | 26 | 1 | 1108 | 2% |
 
@@ -65,12 +66,8 @@ The web's `Wait one hour` (ui.js, the `to = night ? 1 : 9` line) runs to hour 9 
 - Triage of the appendix needs the strings and saves only the Mac has: the next step is to run `coverage.py` there with `text_1_en.json` so menu ids carry their names.
 
 ## Appendix: unmentioned game-logic routines over 12 bytes, biggest first
-`size  address  (callers; callers that are themselves mentioned = a hole inside ported code)`
-
-- 166  04d3  (1 caller, ported callers: 342d)
-- 161  0424  (1 caller, ported callers: 78e9)
+`size  address  (callers; ported callers = a hole inside code that is already ported)`
 - 157  784c  (1 caller, ported callers: 76bc)
-- 145  0309  (0 callers)
 - 144  813e  (1 caller, ported callers: 5553)
 - 132  40fe  (1 caller, ported callers: 57e5)
 - 128  4b5f  (1 caller)
@@ -87,7 +84,6 @@ The web's `Wait one hour` (ui.js, the `to = night ? 1 : 9` line) runs to hour 9 
 -  94  5216  (1 caller, ported callers: 693b)
 -  94  61d3  (1 caller, ported callers: 7e3d)
 -  91  5692  (1 caller)
--  90  03b0  (1 caller)
 -  89  56ed  (2 callers)
 -  89  617a  (1 caller)
 -  86  4e37  (1 caller, ported callers: 6827)
@@ -250,13 +246,12 @@ The web's `Wait one hour` (ui.js, the `to = night ? 1 : 9` line) runs to hour 9 
 -  15  5973  (1 caller, ported callers: 708a)
 -  15  5f79  (4 callers, ported callers: 5406, 5c75, 7b36)
 -  15  88d2  (1 caller, ported callers: 93df)
--  14  04c5  (1 caller)
 -  14  2db1  (2 callers, ported callers: 13c8, 93df)
 -  14  5860  (1 caller, ported callers: 6f78)
 -  14  6f48  (2 callers, ported callers: 758d, 7711)
 -  14  7ee2  (2 callers, ported callers: 7ea6, 7ea6)
 -  14  8004  (1 caller)
--  13  0a16  (1 caller)
+-  13  0a16  (1 caller, ported callers: 0309)
 -  13  29e1  (1 caller, ported callers: 9dba)
 -  13  2eb2  (2 callers, ported callers: 294c, 4707)
 -  13  4937  (2 callers, ported callers: 0683)

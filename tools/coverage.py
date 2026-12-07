@@ -14,6 +14,7 @@ hdr = struct.unpack('<H', exe[8:10])[0] * 16
 img = exe[hdr:]
 DS = 0xf4b0                       # the data segment starts here in the image (found from the menu tables); code is below it
 CODE = DS
+DATA = [(0x0337, 0x0580)]          # tables kept inside the code segment (CS:0337 the intro script): call-like bytes there are not routines
 w = lambda a: int.from_bytes(img[a:a + 2], 'little')
 
 # 1. routine starts: targets of near calls, plus handlers in the tables
@@ -21,7 +22,7 @@ starts, calls = {}, {}
 for o in range(CODE - 3):
     if img[o] == 0xE8:
         t = (o + 3 + int.from_bytes(img[o + 1:o + 3], 'little', signed=True)) & 0xffff
-        if 0 <= t < CODE: calls.setdefault(t, []).append(o)
+        if 0 <= t < CODE and not any(a <= t < b or a <= o < b for a, b in DATA): calls.setdefault(t, []).append(o)
 for t in calls: starts[t] = 'call'
 tables = {}
 for a in range(0x20d8, 0x2220, 2):                       # menu tables DS:20D8-221E: pairs id, handler
@@ -40,7 +41,7 @@ span = {s: (S[i + 1] if i + 1 < len(S) else CODE) for i, s in enumerate(S)}
 files = []
 for d, pat in (('web/game', r'\.js$'), ('tools', r'\.(py|mjs|sh)$'), ('docs', r'\.md$')):
     for f in sorted(os.listdir(d)):
-        if re.search(pat, f): files.append(os.path.join(d, f))
+        if re.search(pat, f) and f not in ('BASELINE.md', 'coverage.py'): files.append(os.path.join(d, f))   # not its own output
 txt = {f: open(f, errors='replace').read() for f in files}
 strong, weak = {}, {}
 for f, t in txt.items():

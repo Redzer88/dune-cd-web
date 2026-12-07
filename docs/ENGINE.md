@@ -1,0 +1,126 @@
+# The game's presentation engine (decoded from DNCDPRG.lst)
+
+This file records how the original builds and changes what is on screen. Each section gives the routine, then how ours compares.
+Addresses are seg000 code; `[xxxx]` is a DS variable.
+
+## 1. The command menu (seg000:d239-d610)
+
+### Data
+- **A menu** is a table in DS:
+  - byte 0: the level (low 4 bits; 0x0F means "no exit handler").
+  - byte 1: the page offset in bytes; MORE adds 0x10, which is 4 items.
+  - then 4-byte items `(text id, handler)`, ending with a 0 word.
+  - In a text id, bit 0x4000 means greyed (colour 0xF5, no click: d44c). Bit 0x8000 means drawn lit (0xFA).
+- **The menu stack** runs from DS:21BE to 21D6: up to 7 entries of `(menu, exit handler)`. `[21DA]` points at the current entry.
+- **Row rectangles:** DS:1B48, 14-byte records, one per row (5 rows). Text is drawn at x 0x5D, y = the record's top + 1.
+- `[DCE4]` is the page offset, with bit 7 set when a MORE row is shown. `[DCE5]` is the MORE row's slot.
+- `[DCE8]` is the number of rows drawn and `[DCE7]` the lit row.
+- `[DCE6]` is the flip flag: > 0 armed; 0x80 means draw with no flip.
+
+### Setting a menu
+- **d33a** (`bp` = menu, `bx` = its exit handler, `cl` = the row to show lit, or FF) compares the new menu's level with the current one:
+  - **Same level:** replaces the current entry.
+  - **Deeper:** pushes a new entry.
+  - **Shallower:** calls the current entry's exit handler `[si+2]`, pops it, and compares again.
+
+    This is how a talk ends when the room's menu comes back. The talk menu 1F7E is pushed with exit handler 97CF (911d).
+- **d36d** clears bit 0x8000 on every item, then sets it on item `cl` if `cl` < 5.
+- **d397** draws the rows:
+  - At most 5 rows.
+  - With more than 5 items, or with a page offset other than 0, slot 4 becomes MORE (text 0xA0).
+  - MORE's handler is d423 (next page, offset += 0x10). On the last page it is d429 (offset = 0, back to the first page).
+  - Exactly 5 items on the first page shows all 5.
+- **d410 → d50f** lights the row under the pointer at once, using the saved pointer `[DC36]/[DC38]`. So a new menu comes up with the row under the pointer already lit.
+
+### Flipping (the panel's turn animation)
+- **d316** arms the flip: `[DCE6] |= 1`, but only when no HNM video is playing (`[35A6]` = 0).
+- **d280** plays the flip only if `[DCE6]` > 0:
+  - It clears the flag.
+  - It runs 17 steps (0x11) of driver call c0d5 `al=0x18`, each lasting at least 6 ticks of `[CE7A]`. d239 and d23d set up and end the effect.
+- **d48a**, the row drawing, draws to the back buffer while the flip is armed, so the new menu shows only through the flip. Otherwise it draws straight to the screen.
+- **Entry points:**
+  - **d323** = d316 + d338 + d280 + highlight: set a menu *with* a flip.
+  - **d32f** = d316 + d33a + d280: the same, with a lit row.
+  - **d2e2** = d316 + d2ea + d280: drop the current menu (calling its exit handler) and flip back to the one under it.
+  - **d338 / d33a alone** change the menu with no flip.
+  - **d2bd** redraws the whole stack with `[DCE6]` = 0x80, so there is no flip.
+- **Callers of d323:**
+  - game over and exit: 0e38, 0e44
+  - palace plan: 1944
+  - the message list: 289e
+  - the caller's menu: 298b
+  - flight warnings: 3562, 3583, 3669
+  - 430e
+  - map menus: 600b, 7841, 7cc6, 807f
+  - load/save: b2b0
+  - argue: a258
+- **Callers of d2e2:**
+  - 18f7, 249d, 50a2, 596a, 5cac, 5f8d, 6ab5, 8246
+  - the talk loop: 9458, 94c0
+  - a57e, ac78, acb4, aeb4, b385
+- **Direct d316 + d280:**
+  - Viewed: 29c1 → 29d1
+  - Cancel in the list: 29e5 → 29e8
+  - 35a9, 4374, 5ce0, 7d5f
+  - the talk loop: 94da, 9652
+
+### Clicks
+- **d445 / d454** take the row's `(text, handler)`. The MORE slot gives d423 or d429.
+- If the handler is non-zero and the row is not greyed (bit 0x4000), d454 jumps to the handler with `cx` = the row number.
+
+### The lit row (d50f)
+- **During a scene** (`[4774]`): row `[4775]` blinks, and nothing else is lit.
+- **In the room's talk menus** (1F0E, and 1F7E while a talk runs): the person under the pointer in the picture (9285, 92c9, d6fe) lights their own row.
+- **Otherwise:** the row under the pointer, but only when the pointer's y ≥ 0x98.
+- A change redraws only the old row and the new one.
+
+### Ours, compared
+- **Paging, the greyed and lit colours, the lit row under the pointer and the scene's blinking row** match.
+- **The flip does not follow the code.** In `origPanel` (web/game/ui.js), ours guesses a flip from a change in the rows' text within the same place. The original flips only when a routine armed it (d316) and reached d280.
+  - **Fixed 6222d40:** VIEW NEW MESSAGES flipped twice. The Mixer Panel row was dropped as soon as the call began, but the original sets no menu during 2806, so only 289e flips. After the fix: one flip at the list, one at the caller's menu (298b), one back to the room (29c1/29d1).
+  - **To do (the rebuild):** replace the guess with explicit arming at the call sites above. Then a menu change flips exactly when the game's routine calls d323, d32f, d2e2 or d316+d280, and never otherwise. Our ported routines carry their addresses, so each call site can be matched.
+- **The exit handler on pop (d33a)** is not modelled as such. Ours ends talks on arrows and moves through separate code. Each of those should be checked against "the room menu replaces the talk menu → 97CF".
+
+## 2. The talk loop (seg000:93aa-94f1, 9f9e-a0a7, 97cf)
+
+### Starting a talk (93aa → 93df)
+- Sets up the speaker `[47C4]`, the lip-sync data, and the head (9908).
+- `[47BE]` = person × 8, the first of the person's lists in table DS:AA76.
+- Marks the person met: `[0E]` and `[14]` get bit n.
+- `[47A2]` = the person's record (0xFD8 + 16n). `[47BA]` = 0 (no resume point).
+- **90bd builds the talk menu:** 1F7E, with the Come with me / Stay here rows chosen by the record's flags.
+
+  It arms the flip (911a → d316) and sets the menu with exit handler 97CF (d338).
+- `[47C2]` = 0x80 (the "said" mask), `[19]` = 0. Then the first line: 9472.
+
+### Each TALK TO ME (9472)
+- 9f40 resets the text box and `[1B]` = 0.
+- If a phrase still has pages (`[47B6]`), the next page is shown (94dd).
+- Otherwise the walk resumes at `[47BA]`, or at the top of list `[47BE]`:
+
+  **9f9e** takes the first line whose condition holds. A line is skipped if it has been said (0x80), is not repeatable (0x40), and its flags share a bit with `[47C2]`.
+- **A line found:** `[47BA]` = the resume point, then 94da → d280. The flip happens here, after the line has been set up, if it was armed.
+- **None found:** `[47BE]` + 1, the next of the person's four lists.
+- **All four done:**
+  - 94c0 → d2e2: the talk menu is dropped. Its exit handler 97CF ends the talk, then the flip back to the room's menu.
+  - The smuggler (`[47C4]` = 0x0D) instead goes back to his first list with `[47C2]` = 0x20 (94c3-94d8).
+
+### Each line (9fd8-a0a7)
+- **When the speaker changes** (not in a close-up, `[46EB]` = 0, speaker < 0x10): a0f1, then the head slides down (`ui_head_animate_down`), then 3af9 and the new lip-sync data.
+- **The text:** formatted (88f1, format_interpolated_string) and laid out in the balloon (8b11). A phrase ≥ 0x80 in its first byte is a page break: back 4 bytes, then the rest of the phrase.
+- **c85b** starts the voice.
+- **The line's action:** the low 4 bits of byte 0, through table A107 (1-based).
+- **[si+2] & 0x0C:** the line is marked said (bit 0x80) unless it already is.
+
+### Ending a talk (97cf, the exit handler)
+- Lip sync stops. The record's byte 15 gets 0x20 and loses 0x04, and `[47E1]` = 0.
+- **When flying** (`[11C9]`): the flight's own return (4abe).
+- **Otherwise:** 8c8a, then the person's follow-up (9655 / 9673, by the record's flag 0x40, and the `[2B]` battle path 9840).
+
+### Ours, compared
+- **The walk itself** (story.js `talkOn`, `lineFrom`, `pick`, `prep`) follows 9472/9f9e: the masks, the four lists, the resume point, and the end on action 6.
+- **Fixed:** the smuggler's repeat (94c3) was missing; his talk ended when his lists ran out.
+- **Still to compare:**
+  - the head slide only on a change of speaker (9fd8);
+  - the flip timing in the talk: one flip at the start (911a + 94da), and none per line unless a line's action sets a menu (a258 argue: d323);
+  - 97cf's follow-ups 9655 and 9673.

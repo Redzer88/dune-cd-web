@@ -89,10 +89,15 @@ export const newTalk = n => ({ n, script: 8 * n, ptr: 0, done: false, last: null
 export function talkOn(st, dlg, c) {
   prep(st, c.n);
   if (c.ended) c.done = true;   // the last line spoken had action 6 (count_line): the run is over
+  let wrapped = false;
   while (!c.done) {
-    const k = pick(st, dlg, c.script, c.ptr, 0x80);
+    const k = pick(st, dlg, c.script, c.ptr, c.mask ?? 0x80);   // [47C2]: 0x80 from the talk's start (9412)
     if (k >= 0) { c.ptr = k + 1; return c.last = dialogue[c.script][k]; }
-    c.script++; c.ptr = 0; if ((c.script & 3) === 0) c.done = true;
+    c.script++; c.ptr = 0;
+    if ((c.script & 3) === 0) {   // 94b9: the four lists are done: the talk ends (94c0 -> d2e2) ...
+      if (c.n !== 13 || wrapped) { c.done = true; break; }
+      c.script = 8 * c.n; c.mask = 0x20; wrapped = true;   // ... except the smuggler's ([47C4] = 0x0D, 94c3-94d8): back to his first list ([47BE] & 0xF8) with [47C2] = 0x20
+    }
   }
   return null;
 }

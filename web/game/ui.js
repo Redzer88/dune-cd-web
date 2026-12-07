@@ -2047,7 +2047,7 @@ async function render() {
     if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
-    if (partner && V.pendingLeave) cmds = convCmds(partner).map(c => [c[0], () => {}]);   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
+    if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
     else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; c[1](); }, c[2]]);   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
       cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner), ...moves]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)
@@ -2288,7 +2288,7 @@ async function renderGlobe(sc) {
   if (gl.results) growBars(x, cv);
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
   sc.append(cv); V.globeCv = cv;
-  cv.style.cursor = gameCursor('arrow');   // the arrow over the panels, the pointing hand over the planet
+  cv.style.cursor = V.pendingLeave ? 'none' : gameCursor('arrow');   // (no pointer while a remark on the way out is said)   // the arrow over the panels, the pointing hand over the planet
   // over the planet the pointing hand; in a band just outside its edge an arrow pointing that way, and a click there tilts or turns the globe like the panel's arrows
   const zone = ev => { const r = cv.getBoundingClientRect(), dx = ((ev.clientX - r.left) / r.width * 320 - 160) / 64, dy = ((ev.clientY - r.top) / r.height * 152 - 79.5) / 54.5, d = Math.hypot(dx, dy);
     return d <= 1 ? 'hand' : d > 1.45 ? 'arrow' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); };
@@ -2580,7 +2580,7 @@ function origPanel(cmds0) {
     open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
-  paint(); if (V.panelPtr && !hover()) { const [px, py] = V.panelPtr, i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && px >= rx && px < rx + rw && py >= ry && py < ry + rh); if (i >= 0) { sel = i; paint(); } }   // the row under the pointer stays lit when the menu changes or flips (the user's recording: the original keeps the highlight until the pointer moves away)
+  paint(); if (V.panelPtr && !hover() && !V.pendingLeave) { const [px, py] = V.panelPtr, i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && px >= rx && px < rx + rw && py >= ry && py < ry + rh); if (i >= 0) { sel = i; paint(); } }   // the row under the pointer stays lit when the menu changes or flips (the user's recording: the original keeps the highlight until the pointer moves away)
   panelRepaint = () => { if (cv.isConnected) paint0(); };
   { const key = V.kind + '|' + rows.join('|'), copy = c => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
     // The game animates a menu change only through d280 (17 steps of transition 0x18, 6 ticks each), armed by d316 ([DCE6] |= 1, not while an HNM plays: [35A6]).
@@ -2596,7 +2596,7 @@ function origPanel(cmds0) {
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }
   panelHighlight = label => { if (!cv.isConnected) return; const i = shown.findIndex(c => c[0] === label), ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // the scene lights a row as the game does (d50f)
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
-  cv.addEventListener('mousemove', e => { const [x, y] = at(e); V.panelPtr = [x, y]; const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
+  cv.addEventListener('mousemove', e => { const [x, y] = at(e); V.panelPtr = [x, y]; if (V.pendingLeave) return; const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
   cv.addEventListener('mouseleave', () => { V.panelPtr = null; sel = null; paint(); });
   if (V.kind === 'flying' && V.fly?.dir) {   // the steering arrows, repeated while held (flag 0x4000 of DS:1D80 / 1D9C; the repeat rate is not decoded: 0x14 ticks)
     let rep = 0; const stop = () => { clearInterval(rep); rep = 0; };

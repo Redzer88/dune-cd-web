@@ -446,7 +446,7 @@ const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 
   0x8f3: [0x35, 113, 89], 0x8f4: [0x36, 113, 89], 0x8f5: [0x33, 113, 89], 0x8f6: [0x34, 113, 89], 0x8f7: [0x34, 113, 89], 0x8f8: [0x35, 113, 89],
   0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89] };
 function cardFor(w) {
-  const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || (r.flags_a & 15) !== 10) return null; const e = CARDS[r.phrase + 0x801]; if (!e) return null;
+  const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || ![4, 5, 10].includes(r.flags_a & 15)) return null;   // actions 4 and 5 (a244 / a248, the menus) fall through into a25b, the card, as action 10 (a25b) does const e = CARDS[r.phrase + 0x801]; if (!e) return null;
   if (e[0] >= 0x38) return { n: e[0] === 0x38 ? g.w(0x20) : g.st[0x9d] };
   return { n: 0, id: e[0], text: fmtText(COMMAND1[e[0] - 1], g.st, placeNames()), x: e[1], y: e[2] };
 }
@@ -1121,8 +1121,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
-      if (w.id === 3 && V.shipOffer) { const so = V.shipOffer;   // 24ee: the load [C0] = the offer chosen, [1158] = FFFF; ARGUE goes on to the next offer, REFUSE drops it
-        if (v === 1 && so.opts[so.i] > 0) { g.setw(0xc0, so.opts[so.i]); g.setw(0x1158, 0xffff); V.shipOffer = null; join(3); } else if (v === 3) { let j = so.i + 1; while (j < 4 && !so.opts[j]) j++; if (j < 4) so.i = j; } else if (v === 2) V.shipOffer = null; }
+      if (w.id === 3 && v === 1) join(3);   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
@@ -2010,8 +2009,10 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
+    const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
     const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && companions().includes(cuW.id);
     if (!cuW || cuCompanion) { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, who, cuW); }   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
+    if (cuW && prevSpot && !V.roomSpots?.[cuKey]) (V.roomSpots ??= [])[cuKey] = prevSpot;
     if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);

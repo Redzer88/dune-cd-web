@@ -1215,6 +1215,7 @@ export class Game {
     else if (a === 8 && who === 1) this.reachUp();
     else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
     else if (a === 9 && who === 5) this.stilgarAttack();
+    else if (a === 9 && who === 3) { if (st[0x9f] < 2) { this.setw(0xc0, this.w(0xb4 + 2 * ((st[0x1a] - 1 & 3)))); this.setw(0x1158, 0xffff); } }   // a157 -> 24ee (the table's action 9 = index 8): the load Duncan will carry
     else if (a === 15 && who === 1) st[0xf5] = st[0xf5] + 1 & 255;
     else if (a === 15 && who === 3) { if (st[0x2a] < 0x10) st[0xff7] |= 0x10; else this.answer(); }   // a183 -> 24a3: before phase 0x10 a flag; from then on the Emperor's answer (24b0)
   }

@@ -234,6 +234,16 @@ function restore() {
     Object.assign(V, s.V); T.tidyVendors(g);
     // the map's troop words (9719) did not run their line's action before 2026-12-07: a chief's 'his name is Stilgar' (0xEA8, action 11: a219) was marked said
     // with the chapter left at 0x25, which a219 never runs again for a said line - done here once, as it would have been
+    // equipment trips from 2026-12-07 never recorded their home (+0C, 6a33: a line swallowed by a comment), so on reaching the source (841f) they set out
+    // for place 0 and walked for ever, gone from every room and the map: each is sent to the nearest known place that is not a fort (APPROXIMATION: its
+    // real home was never saved), where it arrives home and settles as 841f does
+    if (!g.extra.fixKit0) { const st = g.st;
+      for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0x40) || (st[o + 3] & 3) !== 3 || g.w(o + 4)) continue;
+        const x = g.w(o + 6), y = g.w(o + 8); let best = 0xffff, at = 0;
+        for (let d = 0x100; g.w(d) !== 0xffff; d += 28) { if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28) continue;
+          const c = Math.max(Math.abs((g.w(d + 2) - x) << 16 >> 16) >> 8, Math.abs((g.w(d + 4) - y) << 16 >> 16) & 255); if (c < best) { best = c; at = d; } }
+        if (at) { g.setw(o + 4, at); g.setw(o + 0xc, at); g.say(`troop ${st[o]} (lost on an equipment trip) heads for ${g.sietchByPtr(at)?.name}`); } }
+      g.extra.fixKit0 = true; }
     if (!g.extra.fixEA8) { if (g.dlg && g.dlg[0xea8] & 0x80 && g.st[0x2a] === 0x25) { g.st[0x2a] = 0x26; g.st[0xff] = 0; } g.extra.fixEA8 = true; }
     // our autosave can fall inside a talk (the game only saves from the mirror, never during one) and the talk itself is not kept: its end (97cf) is
     // done here for everyone, so the companion boxes ([1152]/[1153]) agree with who is with Paul (record +0F bit 0x40) - else someone told STAY HERE

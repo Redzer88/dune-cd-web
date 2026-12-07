@@ -448,7 +448,8 @@ export class Game {
     const d = this.kitSource(o, b); if (d == null) return 'none';
     const old3 = st[o + 3], old12 = this.w(o + 0x12);
     this.setJobCode(o, (st[o + 3] & 0x0c) | 3);
-    if (ask && !ask()) { this.setw(o + 0x12, old12); this.setJobCode(o, old3, true); return 'refused'; }   // 6a89: the job change is said (code 0x0A, 'Okay'); a refusal (a1e2) puts the old job back this.setw(o + 0xe, b | (0x80 >> b) << 8); this.setw(o + 0xc, home);
+    if (ask && !ask()) { this.setw(o + 0x12, old12); this.setJobCode(o, old3, true); return 'refused'; }   // 6a89: the job change is said (code 0x0A, 'Okay'); a refusal (a1e2) puts the old job back
+    this.setw(o + 0xe, b | (0x80 >> b) << 8); this.setw(o + 0xc, home);   // 6a33: +0E the kind and its bit, +0C home - where the trip comes back to (841f)
     this.say(`troop ${st[o]} goes to ${this.sietchByPtr(d)?.name} for ${KIT[b]}`); this.depart(i, { k: (d - 0x100) / 28, o: d }); return 'trip';
   }
   /** seg000:841f: a troop on an equipment trip reaches a place. Away from home: it takes the kind it came for if free there (that place's stock

@@ -232,6 +232,11 @@ function restore() {
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g);
+    // our autosave can fall inside a talk (the game only saves from the mirror, never during one) and the talk itself is not kept: its end (97cf) is
+    // done here for everyone, so the companion boxes ([1152]/[1153]) agree with who is with Paul (record +0F bit 0x40) - else someone told STAY HERE
+    // stays in a box (shown as a companion, not one), or someone told COME WITH ME is never boxed
+    for (let n = 0; n < 14; n++) { const r = 0xfd8 + 16 * n, pic = g.st[r + 14], boxed = g.st[0x1152] === pic || g.st[0x1153] === pic, wth = !!(g.st[r + 15] & 0x40);
+      if (boxed !== wth && g.st[r + 3] !== 0xff) talkEnd({ n }); }
     // LOAD GAME on the Globe (b404: [FB] kept across the load): the results closed if open (b40f), then opened (b96b: globe_slide_decorations_open, [DD02] set) -
     // the results Globe, turned to the loaded game's position (ba9e)
     try { if (sessionStorage.getItem('dune.toGlobe')) { sessionStorage.removeItem('dune.toGlobe'); V.globeBack = V.kind; V.kind = 'globe'; V.gl = { ...globeHome(), results: true, last: performance.now() }; } } catch {}

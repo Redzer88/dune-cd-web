@@ -2031,7 +2031,7 @@ async function render() {
     const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
     if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
-    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : companions().includes(V.conv.n) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come ?? companions().includes(V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
     if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)

@@ -3240,7 +3240,7 @@ async function renderMap(sc, flight = false) {
     if (nib === 2) cmds.push(spice, army, eco);
     else if (nib === 5) cmds.push([COMMAND1[95], () => job(6)]);                                                    // 6a2f
     else if (grp === 0) cmds.push(search, army, eco);
-    else if (grp === 1) { g.place(t.at.o); cmds.push(search, [COMMAND1[94], () => { const d = g.w(0xe4); job(5);   /* 6a47 -> 6a35 -> 6a89: the job change with the leader's answer (a1c4, 7bb9 code 0x0A: his voiced line), a refusal puts the old job back */ if ((g.st[o + 3] & 15) !== 5) return; g.st[o + 0x10] &= 0xbf; if (d && d !== t.at.o) { g.depart(t.i, { k: (d - 0x100) / 28, o: d }); persist(); render(); } }, g.w(0xe2) >= 0x1e], spice, eco); }   // 6a45: spies set off for the nearest fort ([E4])
+    else if (grp === 1) { g.place(t.at.o); cmds.push(search, [COMMAND1[94], () => { g.place(t.at.o); const d = g.w(0xe4); job(5);   /* 6a56-6a5c: 331e on the troop's place right before [E4] (the nearest HIDDEN fort, 5274) is read - not a summary another screen may have overwritten */   /* 6a47 -> 6a35 -> 6a89: the job change with the leader's answer (a1c4, 7bb9 code 0x0A: his voiced line), a refusal puts the old job back */ if ((g.st[o + 3] & 15) !== 5) return; g.st[o + 0x10] &= 0xbf; if (d && d !== t.at.o) { g.depart(t.i, { k: (d - 0x100) / 28, o: d }); persist(); render(); } }, g.w(0xe2) >= 0x1e], spice, eco); }   // 6a45: spies set off for the nearest fort ([E4])
     else cmds.push(search, [COMMAND1[96], () => job(9)], spice, army);                                             // 6a2b: wind-trap (8 | 1)
     cmds.push([COMMAND1[162], () => { mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'move' && t) {

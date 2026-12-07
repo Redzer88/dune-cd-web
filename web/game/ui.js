@@ -893,8 +893,14 @@ function roomMove(s, d, nb) {
   else { st[0xc] = nb; g.askStart(); }
   reactAtSpot(1, s, from);
   if (!g.answeredYes) { persist(); return render(); }   // 3fbd: stopped
+  // 36d3 -> 3520 -> 96f1: a person staying here who spoke on the way out (Duncan: 'Paul! What about this spice shipment?...') says it in close-up with
+  // the voice, here, before Paul goes; the move goes on when the talk is closed (STOP TALKING or the talk running out)
+  if (V.conv && !companions().includes(V.conv.n)) { V.pendingLeave = { s, nb }; persist(); return render(); }
+  finishMove(s, nb);
+}
+function finishMove(s, nb) {
+  const st = g.st; V.pendingLeave = null; if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
   if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
-  if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; }   // a remark on the way out stays on screen; the talk does not follow
   if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; if (endingCheck(s, nb)) return; }
   if (!V.conv && !(s.k === 0 && nb === 8 && g.w(0xc0) && companions().includes(3))) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room (not before the shipment scene of 35ad: the people greet after it)
   persist(); render();
@@ -1059,7 +1065,7 @@ function talk(w, topic) {
     V.conv.pageNo = 0; startVoice(w, r);
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; }   // nothing left: the conversation closes by itself (real game)
+  } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
@@ -1102,16 +1108,17 @@ function overpower(w, captive) {
   const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
   persist(); render();
 }
+const stopTalk = () => { V.conv = null; V.talkTo = null; V.msg = ''; if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
   // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03)
   // 90c4-90d7: with the captain in the room ([12] bit 0x1000) and not yet held ([10A7] bit 0x10), anyone else's second line is OVERPOWER THE PRISONER (9584)
   const captive = V.kind === 'cave' && w.leader !== 'hark' && !(g.st[0x10a7] & 0x10) ? troopLeaders(here(), V.rec).find(q => q.leader === 'hark') : null;
-  if (captive) { const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }];
+  if (captive) { const stop = ['Stop talking', stopTalk];
     return [[`${w.name}: Talk to me`, () => talk(w)], [COMMAND1[0x9b], () => overpower(w, captive)], wh, stop]; }
   if (w.leader) {
-    const stop = ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }], talkL = [`${w.name}: Talk to me`, () => talk(w)];
+    const stop = ['Stop talking', stopTalk], talkL = [`${w.name}: Talk to me`, () => talk(w)];
     if (w.leader === 'un') return [talkL, [COMMAND1[(g.st[0x0a] & 0x10) ? 0x96 : 0x95], () => talk(w, 5)], wh, stop];
     // 5a03 GIVE ORDERS TO TROOP: the talk ends (8c8a), the troop is the one picked ([1954]), the Dune Map comes in (5a1a: transition 0x34) and its
     // orders open there as for a troop clicked on the map (8685)
@@ -1127,7 +1134,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
     ['What?', () => what(w)],
-    ['Stop talking', () => { V.conv = null; V.talkTo = null; V.msg = ''; render(); }]];
+    ['Stop talking', stopTalk]];
 }
 
 // ---------- the Emperor's shipments ----------
@@ -3355,4 +3362,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk };

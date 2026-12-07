@@ -427,7 +427,7 @@ export class Game {
    *  there for b (+3 bits 0x40 and 3, +0E low byte b) are counted out; at Paul's place ([1150]) before phase 0x50 one ornithopter stays. Starts at record 0x138. */
   kitSource(o, b) {
     const st = this.st, home = this.w(o + 4), hx = this.w(home + 2), hy = this.w(home + 4); let best = 0xffff, at = null;
-    for (let d = 0x138; this.w(d) !== 0xffff; d += 28) {
+    for (let d = 0x138; this.w(d) !== 0xff; d += 28) {   // 7fa5: the place table ends with the word 0x00FF
       if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28 || d === home) continue;
       const dx = Math.abs(((this.w(d + 2) - hx) << 16) >> 16) >> 8, dy = Math.abs(((this.w(d + 4) - hy) << 16) >> 16) & 255; let dist = Math.max(dx, dy);
       if (dist >= 0x32) continue; if (st[d + 8] >= 0x21) dist >>= 2; if (dist >= best) continue;

@@ -18,7 +18,7 @@ STACK = 0xfff0
 SENT = 0xf4a0                 # a return address in the code segment that ends the run
 
 # routines that only draw, play sound or show a dialogue: they return at once
-STUBS = [0x8461, 0x846c, 0x5d50, 0x5d44, 0x5d6d, 0x6144, 0x0b21]
+STUBS = [0x8461, 0x846c, 0x5d50, 0x5d44, 0x5d6d, 0x0b21]   # (6144 is not one: it sets the battle's tide [FD], ported as battleTide)
 SCRATCH = 0xa000              # a segment of '0' digits standing in for the text resources
 # cf70 get_phrase_or_command_string_si: es:si -> the scratch text (bf26 edits the results screen's strings)
 PATCHES = {0xcf70: bytes([0xb8, SCRATCH & 0xff, SCRATCH >> 8, 0x8e, 0xc0, 0xbe, 0x00, 0x80, 0xc3])}   # mov ax,SCRATCH; mov es,ax; mov si,8000h; ret

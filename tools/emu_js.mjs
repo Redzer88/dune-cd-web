@@ -33,6 +33,7 @@ const R = {
   '4057': () => { const [dx, bx] = (process.env.REGS ?? '').split(',').map(v => parseInt(v.split('=')[1], 16)); g.standAt(dx, bx); },
   '3f27': () => { const bp = parseInt(arg, 16), rt = JSON.parse(fs.readFileSync('web/assets/text/room_table.json')), A = rt.areas ?? rt, area = A[String(g.st[5])];
     const rec = (area?.rooms ?? area)?.[g.st[4] - 1], ex = rec ? rec.neighbours[['', 'up', 'right', 'down', 'left'][bp]] : 0; return g.paulWalk(bp, (g.st[6] === 0x80) ? ex : null); }, '1071': () => g.chapter15(),
+  '7317': () => g.massiveAttack(), '1bec': () => g.battleCheck(),   // the battle where Paul is: MASSIVE ATTACK; the check at each hour's end (1bec -> 503c)
 };
 if (!R[routine]) throw new Error('unknown routine ' + routine);
 R[routine]();

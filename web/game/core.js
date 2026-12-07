@@ -1255,7 +1255,7 @@ export class Game {
     ax = ax + 0x14 & 0xffff; this.setw(0x1176, ax);
     st[0xd5] = ax >= 0x64 ? 0 : 0x80 - Math.floor(ax / 6) & 255;
   }
-  gameOver() { this.extra.over = 'The Emperor has lost patience with House Atreides. The Sardaukar are coming: the game is over.'; this.say('game over: the shipments failed'); }
+  gameOver() { this.extra.gameOverEv = 7; this.say('game over: the shipments failed'); }   // 215f: [46D9] = 7, played by the main loop as every death (0d8e -> 0db0): DEAD.HNM, the event's line (phrase 0xBA + 7), the menu DS:20A2
 
   /** seg000:1d10 (the hour-15 handler 1dfe): on a coin flip every Harkonnen troop with 10-1990 men gains 10. */
   harkonnensGrow() { if (!this.coin()) return; const st = this.st; for (let o = 0x8aa; o < 0xfa0; o += 27) if ((st[o + 0x10] & 0x80) && (st[o + 0x1a] - 1 & 255) < 0xc7) st[o + 0x1a]++; }

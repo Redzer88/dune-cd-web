@@ -232,6 +232,7 @@ function restore() {
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g);
+    if (g.extra.over && g.extra.over !== 'THE END') { delete g.extra.over; g.extra.gameOverEv = 7; }   // an end of the shipments shown as a caption before 2026-12-07: played as the game's event 7
     // the map's troop words (9719) did not run their line's action before 2026-12-07: a chief's 'his name is Stilgar' (0xEA8, action 11: a219) was marked said
     // with the chapter left at 0x25, which a219 never runs again for a said line - done here once, as it would have been
     // equipment trips from 2026-12-07 never recorded their home (+0C, 6a33: a line swallowed by a comment), so on reaching the source (841f) they set out
@@ -1788,6 +1789,8 @@ function zoneStep(f) {
 // the game ends (seg000:0d8e): [46D9] the event, its words COMMAND1 0xBA + event (2 shot down over Harkonnen land, 3 the Water of Life, 4 shot
 // on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
 // then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
+// 0d8e (the main loop): a death event set by the game's rules ([46D9], here extra.gameOverEv: 7 the shipments failed) is played as soon as it is seen
+setInterval(() => { if (!g || V.gameOver || V.fading || V.kind === 'gameover') return; const ev = g.extra.gameOverEv; if (ev) { g.extra.gameOverEv = 0; gameOver(ev); } }, 250);
 function gameOver(ev, faded = false) {
   // 0d45: three flashes of sky palette entry 0x28 (near white), each falling back toward the normal colours, first; the flight footage flashes by its
   // palette as the game's does, any other picture under a white veil (our rooms are not drawn from palettes: an approximation)

@@ -1121,7 +1121,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
-      if (w.id === 3 && v === 1) join(3);   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
+      /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],

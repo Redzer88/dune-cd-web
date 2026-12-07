@@ -3409,7 +3409,11 @@ async function renderMap(sc, flight = false) {
   if (!flight) { const win = (V.overlay || mp.mode === 'move') && densBox ? [densBox[0] + 5, densBox[1] + 7, densBox[0] + 5 + 160, densBox[1] + 7 + 89] : [4, 4, 316, 148];
     const band = (dir, x0, y0, x1, y1, dx, dy) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(320, x1); y1 = Math.min(152, y1); if (x1 <= x0 || y1 <= y0) return;
       hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${x0 / 3.2}%;top:${y0 / 1.52}%;width:${(x1 - x0) / 3.2}%;height:${(y1 - y0) / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })); };
-    band('left', win[0] - 49, win[1], win[0] + 1, win[3], -1, 0); band('right', win[2], win[1], win[2] + 50, win[3], 1, 0);   // dca1-dcb5: x0 - x and x - x1 under 0x32, unsigned (x0 itself counts)
+    // dca1-dcb5: x0 - x and x - x1 under 0x32, unsigned (x0 itself counts). APPROXIMATION: on the map's own window ((4,4)-(316,148)) the side bands are
+    // the outermost 5 / 4 columns, which a DOS pointer reaches by being stopped at the screen's edge; a browser pointer leaves the page there when the
+    // picture touches the window's side, so the bands reach 10 columns into the picture
+    const side = win[0] <= 4 ? 10 - win[0] : 1;
+    band('left', win[0] - 49, win[1], win[0] + side, win[3], -1, 0); band('right', Math.min(win[2], 310), win[1], win[2] + 50, win[3], 1, 0);
     if (mp.view.row > -75) band('up', win[0], win[1] - 24, win[2], win[1] + 1, 0, -1); if (mp.view.row < 75) band('down', win[0], win[3], win[2], win[3] + 25, 0, 1);
     // DOS keeps the pointer on the screen: pushed past the picture's edge it stays on the edge, in the band. Ours leaves the picture, so a pointer just
     // outside it is taken as on its edge (clamped) and gets that band's arrow and click

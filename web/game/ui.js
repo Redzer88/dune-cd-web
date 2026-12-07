@@ -350,7 +350,7 @@ function scriptSay(n) {
 function scriptReplay() { const r = V.conv?.last; if (r) return startVoice({ id: V.conv.n }, r); const q = V.lastRemark; if (q) startVoice({ id: 15, troopO: q.o }, q.line); }   // (before the script's first line: the troop's answer that started it)   // 9ed5: " WHAT ? " says the line again
 /** 171a: runs ops until one waits for a click. */
 async function scriptStep() {
-  if (V.blocked) return;   // the final picture or the credits are playing
+  if (V.blocked) return; V.picture = null;   // the final picture or the credits are playing
   const S = g.extra.script; if (!S) return scriptEnd(); if (S.credits) return;   // 167c never returns to the script
   for (;;) {
     const op = sb(S.pc++);
@@ -368,8 +368,8 @@ async function scriptStep() {
       if (V.kind === 'map' && V.mp) { V.overlay = op === 0x0e; V.mp.dens = null; V.mp.intro = false;   // 13aa: 58fa closes it again, the box (5,5)-(232,72) for the line
         if (scriptSay(0x0f)) { V.mp.infoText = V.msg.replace(/^[^:]*: /, ''); V.msg = ''; break; } continue; }
       if (scriptSay(0x0f)) break; continue; }
-    if (op === 0x0a) { while (g.hour < 13) g.advanceHours(1); V.conv = null; V.msg = ''; break; }   // 1422: time passes to the evening; NOT PORTED: the picture (DS:2290)
-    if (op === 0x0c) { V.conv = null; V.msg = ''; break; }   // 1442 (Chani); NOT PORTED: the picture (DS:2298)
+    if (op === 0x0a) { while (g.hour < 13) g.advanceHours(1); V.conv = null; V.msg = ''; V.picture = { n: 0, x: 0x4e, y: 0x21 }; break; }   // 1422: time passes to the evening, then the outdoor picture with CHANKISS (resource 0x27) sprite 0 at (0x4e, 0x21): the list DS:2290
+    if (op === 0x0c) { V.conv = null; V.msg = ''; V.picture = { n: 1, x: 0x1a, y: 4 }; break; }   // 1442 chankiss: the outdoor picture (37b2) and CHANKISS sprite 1 at (0x1A, 4): the list DS:2298 - Paul and Chani
     if (op === 0x14) { persist(); await finalPicture(); return; }   // 14c9 (then 178e: the next click goes on)
     if (op === 0x16) { S.credits = true; persist(); return creditsRoll(); }   // 167c
     return scriptEnd();                                   // 0xFF the end; 0x14 / 0x16 the ending (not ported here)
@@ -1916,10 +1916,12 @@ async function render() {
     // 0f08: with Chani along (person 7: [10] & 0x80, later in the story) her face talks in the mirror and Paul's is 0x2D to the right (0f13-0f42);
     // else Paul's alone (0960: PAUL, person 0x2D)
     const chani = !!(g.w(0x10) & 0x80), dxp = chani ? 0x2d : 0;
+    V.cuOn = !!V.mirrorHead;   // the heads slide in once (a later redraw of the mirror, the clock or the panel, must not start the slide again)
     if (chani && HEADS?.CHAN) { const hj = await headCanvas({ id: 7, name: PEOPLE[7] }); sc.append(hj); }
     if (HEADS?.PAUL) { const hp = await headCanvas({ id: 0x2d, headSheet: 'PAUL', name: 'Paul', seq: paulSeq() }); if (dxp) hp.style.transform = `translateX(${dxp / 320 * 100}%)`; sc.append(hp); }
+    V.mirrorHead = true; V.cuOn = true;
     { const im = await loadImg('assets/img/MIRROR_002.png'); if (im) { const c2 = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:4' }); c2.getContext('2d').drawImage(im, 0, 0); sc.append(c2); } }
-    const away = () => dissolve(async () => { V.mirror = false; V.globeMenu = null; lastPanel = null; await render(); }, 4);   // 0eb9: transition 4 back to the room
+    const away = () => dissolve(async () => { V.mirror = false; V.mirrorHead = false; V.cuOn = false; V.globeMenu = null; lastPanel = null; await render(); }, 4);   // 0eb9: transition 4 back to the room
     let menu = [[COMMAND1[0xb9], () => { V.mirror = false; start('DUNE37S0.SAV'); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }], [COMMAND1[0x9c], away]];
     if (V.globeMenu) menu = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });
     return show(sc, menu, null);
@@ -1930,6 +1932,12 @@ async function render() {
     return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null);
   }
   if (g.extra.over) { sc.className = ''; sc.append(h('div', { class: 'cap' }, g.extra.over)); return show(sc, M.saves.map(n => [`Load ${n}`, () => start(n)]), null); }
+  if (V.picture && !V.notice) {   // 1422 / 1442: a picture of the event script (the evening, Paul and Chani): the outdoor view with CHANKISS's sprite over it; a click goes on
+    sc.className = 'room'; const op = outdoorPic(), pic = op.pic;
+    if (pic.startsWith('VG')) sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); else sc.append(await skyCanvas(pic));
+    const im = await loadImg(`assets/img/CHANKISS_00${V.picture.n}.png`); const pc = h('canvas', { class: 'pic', width: 320, height: 152 }); if (im) pc.getContext('2d').drawImage(im, V.picture.x, V.picture.y); sc.append(pc);
+    return show(sc, [[COMMAND1[0xa1], scriptStep]], null);
+  }
   if (V.kind === 'outside') {
     const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
     if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
@@ -2017,7 +2025,7 @@ async function render() {
     if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) commPut(sc, await commCanvas({ flick: true }));
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
-    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)
+    if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.mirrorHead = false; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
     if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);

@@ -37,7 +37,7 @@ Game logic that affects play:
 
 Pictures and transitions:
 - **Transitions** (DNVGA table CS:25A9, index al/2): 2 (2A68, block spiral, the map screen), 4 (3130, the mirror's squash) and 8 (2A15, the shift-register pixel copy: the caller on the comms screen and the planet) are ported; 6 (2F53, mosaic) was already (visions, the comms-room scenes). Still our dither: the two driver transitions 0x28 in the intro, and the time-of-day palette blend ([3951] at 38E1, a cross-fade in ours). Transition 4 and the block spiral have not been seen in play.
-- **Event-script pictures DS:2290 (evening) and DS:2298 (Chani)**: ui.js:368, 369.
+- **Event-script pictures DS:2290 (evening) and DS:2298 (Chani's kiss)**: ported 2026-12-07 (1422 / 1442, CHANKISS resource 0x27 sprites 0 and 1 over the outdoor picture); the backdrop's lower strip (the driver call [3949]) and the palette change are not drawn.
 - **MODIFY EQUIPMENT's own layout** (7D0C): ui.js:2939.
 - **Date panel and screen work** (1A0F, 38E1, 1C18, `map_func_qq`): core.js:725.
 - **Redraw calls** (6EBF, 8461, 846C, 5D44, `[473B]`, `[46EF]`): core.js:140, 255, 451, 661, 716. These are screen refreshes; the state changes beside them are done.

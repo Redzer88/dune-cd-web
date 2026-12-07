@@ -1357,7 +1357,7 @@ function shipChoice(kind) {
 const emperorText = m => fmtText(PHRASE12[m.n].replace(/\{91\}\{CF\}/g, m.cf), g.st, placeNames());
 /** A message by its code (26da): 292f sets [24] to the message number and 9702 speaks the first line of script 8 x sender + 4 that holds. */
 const SENDER = { 9: 'BARON HARKONNEN', 10: 'FEYD-RAUTHA' };
-const mailText = m => { if (!m.ax) return emperorText(m); g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 255, 4); g.st[0x24] = 0; return r ? fmtText(r.text, g.st, placeNames()) : ''; };   // 29b8: [24] back to 0 when the message is put away
+const mailText = m => { g.st[0x24] = m.ax >> 8; const r = lineFor(g.st, m.ax & 0x3f, 4); g.st[0x24] = 0; return r ? fmtText(r.text, g.st, placeNames()) : m.n != null ? emperorText(m) : ''; };   // 29b8: [24] back to 0 when the message is put away
 // ---- the communications room (seg000:274e-2990, 29b8): COMM.HSQ (resource 0x15) over the room's picture ----
 // panels: sprite 0x12 at (156,100) and the two side screens 0x13-0x16 at (84,92) and mirrored (221,92) (lists DS:14C8 / 14CE); the glow strip 0x0B + level at (100,86)
 // (276d); the static (27c9): four strips 0x17 + a random 0-15 (never twice in a row) at x 163, rows 0x67, 0x6A, 0x6D, 0x70; the caller's picture 0x1E + sender at the
@@ -1415,7 +1415,7 @@ function commView(which) {   // 283a (new) / 283e (already seen)
 }
 async function commPick(m) {   // 290b: the message picked; 2956-296f: its caller announced, the glow fades in, the picture comes with SN 0A, the caller speaks (96f1)
   const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
-  if (isNew) { const i = g.mail.inbox.indexOf(m); if (i >= 0) g.mail.inbox.splice(i, 1); g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951 (nothing here clears [BF] bit 0: the Emperor's answer set it at 24b9 and it stays, so Duncan's 'Paul! Wait for the Emperor's reply.' - cond 207, ([BF] & 0x11) = 0 - is not said again)
+  if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951 (nothing here clears [BF] bit 0: the Emperor's answer set it at 24b9 and it stays, so Duncan's 'Paul! Wait for the Emperor's reply.' - cond 207, ([BF] & 0x11) = 0 - is not said again)
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) (g.extra.bookOrder ??= []).push(line.off);   // the book collects it
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
@@ -2068,7 +2068,7 @@ async function render() {
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.mirrorHead = false; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
-    if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
+    if (s.k === 0 && V.rec === 8 && g.st[0xc8]) cmds.push(['View new messages', () => commView('new'), !g.st[0xc9]], ['Messages already seen', () => commView('old'), g.st[0xc9] >= g.st[0xc8]]);   // 2f62-2f97
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
     if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said

@@ -1072,16 +1072,24 @@ export class Game {
   // 0x02/0x04/0x06 how far the stock covers the demand (Duncan's offers), 0x08 last load short, 0x40 last load generous.
   // w[0xbc] demand (x10 kg), b[0xbe] how pleased the Emperor is (128 = exactly what he asked), w[0x118d] the day the next demand comes,
   // b[0xc3] demands so far, b[0xcf] days until the next one, w[0xc0] the load Duncan is carrying to the comms room, b[0x11bb] doomed.
-  get mail() { return this.extra.mail ??= { inbox: [], seen: [] }; }
+  /** The messages as the game keeps them, read from its own list each time (DS:1179, [C8] words: the low byte the sender 9 / 0x0A / 0x0B with bit 7 once
+   * read, the high byte the message's number): unread in `inbox`, read in `seen`, each in the list's order. Nothing is kept beside it, so a save of the
+   * original brings its messages with it. The Emperor's texts read [CF] when shown, as the game's interpolation does (no copy taken when posted). */
+  get mail() {
+    const st = this.st, inbox = [], seen = [];
+    for (let k = 0; k < st[0xc8]; k++) { const lo = st[0x1179 + 2 * k], hi = st[0x117a + 2 * k], kind = lo & 0x3f;
+      const m = { ax: hi << 8 | kind, k, ...(kind === 0x0b ? { n: 156 + hi, cf: st[0xcf], dem: this.w(0xbc) * 10 } : {}) }; (lo & 0x80 ? seen : inbox).push(m); }
+    return { inbox, seen };
+  }
   /** seg000:26da: a message waits in the comms room. The game's list at DS:1179 ([C8] entries, [C9] unread): a word each, the low byte the kind (0x0B the Emperor; bit 7 read),
-   * the high byte its number; not listed twice; a full list loses its oldest (272f). From phase 0x38, unless Paul is in room 8, notice 0x201 says so. The texts' details stay in extra.mail. */
+   * the high byte its number; not listed twice; a full list loses its oldest (272f). From phase 0x38, unless Paul is in room 8, notice 0x201 says so. */
   post(m) { this.postCode((m.n - 156) << 8 | 0x0b, m); }
   /** 26da with any code: the low byte the person who sends it (9 the Baron, 0x0A Feyd, 0x0B the Emperor), the high byte the message ([24] when it is read). */
   postCode(ax, m = { ax }) {
     const st = this.st; let n = st[0xc8];
     for (let k = 0; k < n; k++) if (this.w(0x1179 + 2 * k) === ax) return;
     if (n >= 10) { st[0xc8]--; st.copyWithin(0x1179, 0x117b, 0x118d); this.setw(0x118b, 0); n = 9; }
-    this.setw(0x1179 + 2 * n, ax); st[0xc8] = n + 1; st[0xc9] = st[0xc9] + 1 & 255; this.mail.inbox.push(m);
+    this.setw(0x1179 + 2 * n, ax); st[0xc8] = n + 1; st[0xc9] = st[0xc9] + 1 & 255;
     if (st[0x2a] >= 0x38 && st[0xb] !== 8) this.notice(0x201);
   }
   /** seg000:292f-2951: reading a message marks it (bit 7) and lowers [C9]; reading a demand (0x020B / 0x030B) sets [BF] bit 0x20. */

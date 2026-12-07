@@ -3082,7 +3082,7 @@ async function renderMap(sc, flight = false) {
     const gxy0 = ev => { const r = hot.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 320, (ev.clientY - r.top) / r.height * 152]; };
     hot.addEventListener('click', ev => { if (ev.target !== hot || mp.mode !== 'troop') return; const [cx, cy] = gxy0(ev); if (cx >= 5 && cx < 232 && cy >= 5 + TBY && cy < 72 + TBY) return; V.overlay = false; mp.dens = null; endContact(); });   // 5c76: a click on the box does nothing (7e97 only acts in MODIFY EQUIPMENT); on the open map 5cca closes the boxes and the density window (58fa) and ends the contact (8763)
     if (!troopInReach(t)) { const mine = T.filter(q => q.atreides && q.rallied), k = mine.findIndex(q => q.i === t.i), nx = mine[(k + 1) % mine.length];
-      cmds.push([COMMAND1[80], () => clickTroop(nx)], [COMMAND1[81], endContact]); }
+      cmds.push([COMMAND1[80], () => { if (g.w(0x1176) < 2 && g.w(nx.o + 4) !== g.w(0x114e)) return; clickTroop(nx); }], [COMMAND1[81], endContact]); }   // 8731-873f: with a reach below 2 NEXT TROOP only goes to a troop at Paul's place (else nothing); 'TOO FAR TO BE CONTACTED (Paul's powers too low)' needs a reach of 2 or more
     else { const tm = g.troopMenu(t.o);   // 7847: the lines greyed by the troop's job, the phase, its kit and its place
       cmds.push([COMMAND1[76], () => { troopInfo(t, mp); render(); }], [COMMAND1[(tm.occId ?? 0x4f) - 1], () => { mp.mode = 'occ'; render(); }, tm.occ], [COMMAND1[77], () => { mp.mode = 'equip'; render(); }, tm.equip], [COMMAND1[79], () => { V.order = newOrder(t); mp.mode = 'move'; render(); }, tm.move], [COMMAND1[82], () => { V.sel = null; mp.mode = 'idle'; mp.troop = null; mp.more = false; render(); }]) }
   } else if (mp.mode === 'occ' && t) {

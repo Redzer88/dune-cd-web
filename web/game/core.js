@@ -1088,7 +1088,7 @@ export class Game {
   mailRead(m) {
     const st = this.st, ax = m.ax ?? (m.n - 156) << 8 | 0x0b;
     for (let k = 0; k < st[0xc8]; k++) if (this.w(0x1179 + 2 * k) === ax) { st[0x1179 + 2 * k] |= 0x80; st[0xc9] = st[0xc9] - 1 & 255; break; }
-    if (((ax >> 8) - 2 & 255) < 2) st[0xbf] |= 0x20;
+    if ((ax & 0x3f) === 0x0b && ((ax >> 8) - 2 & 255) < 2) st[0xbf] |= 0x20;   // 2945-2951: an Emperor's message (kind 0x0B) number 2 or 3
   }
   // ---- notices (seg000:29ee / 29f0, 2a34, 2a51, 2a7f): up to 10 entries at DS:1190 (count), each the code word (low byte the line of script 0x84 by [EA], high byte the speaker: a person, or 0x0F a place's troop) and the place ----
   /** seg000:29f0 (29ee: no place): queued only while [000A] bit 1 is set, not twice; a full queue loses its oldest. */

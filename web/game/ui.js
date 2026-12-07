@@ -1400,7 +1400,7 @@ function commView(which) {   // 283a (new) / 283e (already seen)
 }
 async function commPick(m) {   // 290b: the message picked; 2956-296f: its caller announced, the glow fades in, the picture comes with SN 0A, the caller speaks (96f1)
   const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
-  if (isNew) { const i = g.mail.inbox.indexOf(m); if (i >= 0) g.mail.inbox.splice(i, 1); g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); if (m.n >= 163) st[0xbf] &= ~1; }   // 2a7f; 292f
+  if (isNew) { const i = g.mail.inbox.indexOf(m); if (i >= 0) g.mail.inbox.splice(i, 1); g.mail.seen.push(m); g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951 (nothing here clears [BF] bit 0: the Emperor's answer set it at 24b9 and it stays, so Duncan's 'Paul! Wait for the Emperor's reply.' - cond 207, ([BF] & 0x11) = 0 - is not said again)
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) (g.extra.bookOrder ??= []).push(line.off);   // the book collects it
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said

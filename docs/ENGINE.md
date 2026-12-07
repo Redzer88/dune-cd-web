@@ -227,3 +227,27 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
   `python3 tools/emu_scene.py OUTDIR SAVE 3f27:bp=3` (with unicorn importable; run it from the repo root).
 - **First case:** the day-1 save, Back from the throne room. Leto reacts (3520 → 96f1) with line 0x190, action 2 (a1d6: `[47A5]` = 0, Paul stays). The line is marked said (`[AC06]` |= 0x80). The talk starts with d316 + the talk menu 1F7E (exit 97CF) and the flip. The other three arrows find no line, and Paul moves (4057 → 2dbf → 35ad).
 - **Next:** log ours the same way, from the same save, and diff the two.
+
+### The shipment, traced (the user's DOSBox save, day 6)
+- **The clicks:** Right, Up (Duncan's room), Duncan, TALK TO ME × 6, ACCEPT, COME WITH ME, Down, Left.
+- **The original:**
+  - Duncan's lines are 4E2, 4E6, 4F6, 50C (action 10), 514 (action 10), 524 (action 8: 2239, which sets up the offers), and 540 (action 4: a24d `[9F]` = 0, d323 choice menu with its flip).
+  - ACCEPT (241a): `[9F]` = 1, `[1A]` = 1, d2e2 with its flip, then line 568 (action 9: the load `[C0]`, `[1158]` = FFFF).
+  - COME WITH ME: line 5DA, `[23]` = 0 (95f2), `[10]` |= 8. The talk menu keeps COME WITH ME.
+  - Entering room 8:
+    - 3fca `[23]` = 5, then 2eb2 (`[1248]` = 0x26);
+    - 35ad → 2566: 9568 Duncan leaves Paul's company first, then the stock, `[BF]` = 0x80, `[118D]` and `[CF]`;
+    - 25dd: 2677 sets `[47A9]` = 1 before the redraws, so `[1248]` = 0x28; 2696 clears it;
+    - after the glow fades, 36ee → 3520: Duncan's line 5B4 and the talk's flip.
+  - Then TALK TO ME: line 4AA, then 4B6 (action 15: 24b0, `[C0]` = 0, `[BF]` |= 1, the message posted at 26da).
+
+    The talk's end (97cf) rebuilds the room's menu: `[1248]` = 0x27, the console lit green.
+- **Fixed in ours from this trace:**
+  - the offers at action 8, not when the talk opens;
+  - `[9F]` cleared by actions 4 and 5;
+  - no `[23]` write when a talk opens;
+  - `[23]` = 0 after any COME WITH ME;
+  - `[23]` kept after the arrival reactions and set to 5 before every move (3fca);
+  - the talk menu's row fixed when the talk opens;
+  - Duncan leaving Paul's company at the start of 2566;
+  - room 8's picture from `[1248]`, set where 2efb runs; our glow overlay for a waiting message is removed.

@@ -883,7 +883,8 @@ function reactAtSpot(code, s, recIdx) {
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w;
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { const c = V.conv; c.answerEnd = true; const len = Math.max(2500, 60 * (r.text || '').length); (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }   // the same cut when the line comes as a reaction
     break; }
-  st[0x23] = 0; return spoke;
+  if (code === 1) st[0x23] = 0;   // 36e8: cleared after the reactions to Paul leaving; after the arrival (3fca: 5), Viewed (29be: 6) ... [23] stays as set, and lines read it
+  return spoke;
 }
 function roomMove(s, d, nb) {
   if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
@@ -904,10 +905,20 @@ function roomMove(s, d, nb) {
     return; }
   finishMove(s, nb);
 }
+// 2efb -> 2f5d-2f83: building the room's menu in palace room 8 also picks the room's picture, kept in the room table ([1248], saved with the game):
+// 0x28 (PALACE layout 7, the console lit bright) while a caller is on the screen ([47A9]), else 0x27 (layout 6, lit green) with a message unread
+// ([C9]), else 0x26 (layout 5, dark); not while there are no messages at all ([C8] = 0). It is run only where the game rebuilds the room's menu (2eb2):
+// entering a room, a talk ending (97cf), Viewed / Cancel, the shipment's redraws (2677) - so after the shipment Duncan's close-ups keep the bright
+// console until his talk ends (traced from the user's save, tools/emu_scene.py).
+function room8Pic(caller = false) {
+  const st = g.st; if (V.kind !== 'cave' || here()?.k !== 0 || V.rec !== 8 || !st[0xc8]) return;
+  st[0x1248] = caller ? 0x28 : st[0xc9] ? 0x27 : 0x26;
+}
 function finishMove(s, nb) {
   const st = g.st; V.pendingLeave = null; document.body.classList.remove('nocursor'); if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
+  st[0x23] = 5;   // 3fca: Paul is moving on - set before the move, whether anyone reacts or not (the shipment's 35ad -> 2566 -> 36ee reads it too)
   if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
-  if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; if (endingCheck(s, nb)) return; }
+  if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; room8Pic(); if (endingCheck(s, nb)) return; }   // 2dbf -> 2eb2 before the arrival (35ad)
   if (!V.conv && !(s.k === 0 && nb === 8 && g.w(0xc0) && companions().includes(3))) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room (not before the shipment scene of 35ad: the people greet after it)
   persist(); render();
 }
@@ -1043,21 +1054,21 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
-  if (!fresh && V.conv?.answerEnd) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
-  if (fresh) { V.conv = newTalk(w.id); V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
+  if (!fresh && V.conv?.answerEnd) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
+  if (fresh) { V.conv = newTalk(w.id); V.conv.come = w.id < 16 && !w.troopO ? !!(st[0xfd8 + 16 * w.id + 15] & 0x40) : undefined; V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
   if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
   if (w.id === 2) g.thufirCount();   // 9f40: Thufir and the final attack's count
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
-  st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; st[0x23] = w.id; V.talkTo = w;   // persons met (seg000:93df)
-  if (w.id === 3 && fresh && (st[0xbf] & 0x30) === 0x30 && !g.w(0xc0)) { const opts = g.offers(); opts.forEach((v, k) => g.setw(0xb4 + 2 * k, v)); st[0x9f] = g.w(0xa0) ? 3 : 0; st[0x1a] = 0; V.shipOffer = { opts, i: 0 }; }   // 22b1: Duncan's four loads for the stock ([B4]-[BA], read by his lines: 'Maybe three-quarters then'); the talk then walks his lines as the game does (the worms, the stocks, the question, the offers)
+  st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; V.talkTo = w;   // persons met (seg000:93df)
+  // (Duncan's offers are not set up here: line action 8 does it, 2239 - traced from the user's save, tools/emu_scene.py)
   // a phrase with page breaks ({FE}) is shown one page per Talk before the walk goes on to the next record
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (topic === 5 || topic === 6) st[0x1b] = st[0x1b] + 1 & 255;   // 95ee / 953f: after the reply is picked, [1B] counts the request (Leto's "THAT'S ENOUGH!", Gurney's "as you insist")
-  if (topic === 5 && w.leader === 'un') st[0x23] = 0;   // 95f2: the answer said, [23] back to 0
+  if (topic === 5) st[0x23] = 0;   // 95f2: the answer to COME WITH ME said, [23] back to 0 (for everyone: 95c1 and 95e2 both reach it)
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
@@ -1072,10 +1083,10 @@ function talk(w, topic) {
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0; startVoice(w, r);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
-      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }
+      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { V.conv = null; V.talkTo = null; V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
+  } else { V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
@@ -1097,7 +1108,10 @@ function tradeAct(w, a, ev) {
   g.lineAction(a, w.id);
   if (w.id === 5 && a === 8) setTimeout(() => waterOfLife(V.gen), 3000);   // a13a: [227E] = 2ccf, run after the line (2cde: when the voice is done, else 600 ticks)   // the state parts of the line's action (core lineAction)
   if (w.id === 13 && a === 8) { setPhase(g.st, 0x3c, e => ev.push(e)); if (!T.nextOffer(g)) ev.push('he has nothing in stock'); }   // the first smuggler visit starts chapter 15 (seg000:2388)
-  if (w.id === 3 && a === 8) T.loadOldestBill(g);
+  if (w.id === 3 && a === 8) {   // a132 -> 2239: [9F] = 0, [20] = 0, [1A] = 0; [9F] = 3 with spice in stock; 22b1 the four loads ([B4]-[BA], [BF] |= 2/4/6); then the oldest bill (2253)
+    const st = g.st; st[0x9f] = 0; g.setw(0x20, 0); st[0x1a] = 0; if (g.w(0xa0)) st[0x9f] = 3;
+    const opts = g.offers(); opts.forEach((v, k) => g.setw(0xb4 + 2 * k, v)); V.shipOffer = { opts, i: 0 }; T.loadOldestBill(g); }
+  if (a === 4 || a === 5) g.st[0x9f] = 0;   // a24d: the choice menu (a244 / a248) clears [9F] before it is set (d323)
   if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)
 }
 const answer = (w, fn) => { fn(g); V.conv.menu = null; V.conv.settle = w.id === 3; talk(w); };
@@ -1118,7 +1132,7 @@ function overpower(w, captive) {
   const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
   persist(); render();
 }
-const stopTalk = () => { V.conv = null; V.talkTo = null; V.msg = ''; if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
+const stopTalk = () => { V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
@@ -1134,7 +1148,7 @@ function convCmds(w) {
     // orders open there as for a troop clicked on the map (8685)
     if (w.leader === 'ra') return [talkL, [COMMAND1[0x92], () => { const i = (w.troopO - 0x8aa) / 27; V.conv = null; V.talkTo = null; stopVoice(); (async () => { V.msg = ''; await render(); await new Promise(r => setTimeout(r, 400)); await dissolve(async () => { V.holdRender = true; try { V.mp = { mode: 'idle', intro: false }; go('map'); } finally { V.holdRender = false; } lastPanel = null; await render(); }); await new Promise(r => setTimeout(r, 300)); clickTroop(g.troop(i)); })(); }], wh, stop];   // as your recording shows: the room again, the dither (0x34, the panel too) to the map's main menu, then the panel flips to the troop's orders
     const comp = g.st[0xfd8 + 16 * 12 + 15] & 0x40;   // the captain himself (90f7): the ordinary second line
-    return [talkL, [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)], wh, stop];
+    const c0 = V.conv?.come ?? comp; return [talkL, [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)], wh, stop];
   }
   if (V.conv?.menu === 'offer') return [['Accept', () => answer(w, T.accept)], ['Argue', () => answer(w, T.argue)], ['Refuse', () => answer(w, T.refuse)], wh];
   // a244 / a248: ACCEPT (241a: [9F] = 1) / REFUSE (2432: 2) / ARGUE (2453: 3 for anyone but the smuggler) / " WHAT ? "; then [1A] + 1 and the talk goes on (2496 -> 9472)
@@ -1142,7 +1156,8 @@ function convCmds(w) {
       /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
   if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
-  return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${comp ? 'Stay here' : 'Come with me'}`, () => talk(w, comp ? 6 : 5)],
+  const c0 = V.conv?.come ?? comp;   // 90bd builds the talk menu once, when the talk starts: COME WITH ME stays COME WITH ME after he joins (the traced talk with Duncan)
+  return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)],
     ['What?', () => what(w)],
     ['Stop talking', stopTalk]];
 }
@@ -1427,7 +1442,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), space: 0, ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
   await commLive({ ...commState(), space: 0 });   // 2661: 26ac with no carrier
   for (let k = 1; k <= 25 && V.comm === c; k++) { await space(k); await commWait(60); }   // 2666-2675: 25 steps of 12 ticks, the step going up (the loop ends when cx = 0x19)
-  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; leave(3); await render(); playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
   if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
@@ -1436,13 +1451,13 @@ async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: S
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
   if (c.stage === 'show') { c.stage = 'call'; await render(); playSfx(10); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // 29b2: 28b5 draws the portrait on the screen again and starts SN 0A; 29b5 -> 28e1: transition 8 with the room (2dd3) redraw   // the room again with the caller, who goes the way he came (the user's recording)
   if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
-  V.comm = null; if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
+  V.comm = null; room8Pic(); if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
   persist(); render();
 }
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
   const load = g.w(0xc0) & g.w(0x1158);   // 35cf-35d6: [C0] and [1158]
   if (!load || !companions().includes(3)) return;
-  g.deliver(load);   // 2566 (the answer comes with Duncan's line 'The answer has just come', a183 -> 24b0). Duncan stays Paul's companion, so he is not on the screen, until the scene's last room picture: 2677, then the room's people greet, 36ee -> 3520)
+  leave(3); g.deliver(load);   // 2566: Duncan leaves Paul's company first (9556-9568, before the stock is touched at 2524), so he stands in the comms room through the scene (traced from the user's save); the answer comes later with his line 'The answer has just come' (a183 -> 24b0)
   V.msg = ''; V.comm = { stage: 'send', portrait: null }; persist(); commSend();   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
 }
 
@@ -2027,7 +2042,7 @@ async function render() {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];
     if (!rec) { V.kind = 'outside'; return render(); }
     if (s.k === 0 && V.rec === 8 && !V.script) commRoom();
-    const palace = s.k === 0, layout = rec.layout, file = salOf(s).files[layout];
+    const p8 = g.st[0x1248], palace = s.k === 0, layout = palace && V.rec === 8 && p8 >= 0x26 && p8 <= 0x28 ? (p8 - 1) & 15 : rec.layout, file = salOf(s).files[layout];   // 37d4 / 3b59: room 8's picture is the room table's byte ([1248], set by 2efb)
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
@@ -2047,8 +2062,7 @@ async function render() {
       if (showing && HEADS && HEADSHEET[cw.id]) { const [px, py] = COMM_PORTRAIT[cw.id] ?? [157, 12]; (V.roomSpots ??= [])[cw.id] = [px, 9]; V.cuOn = false; const tags = [...sc.querySelectorAll(':scope > .tag, :scope > .cap')]; zoomBack(sc, cw); sc.append(...tags); }   // MODEL: the background close-up is the 80x38 window (zoomBack: dx, by) fitted to the user's capture: the red screens at the bottom right, so it starts at the portrait's place (the game's own spot for a caller is not found)
       if (V.comm.stage === 'show') { const w = cw; if (HEADS && HEADSHEET[w.id]) { V.cuOn = true; sc.append(await headCanvas(w)); closeUpWords(sc, V.comm.text, w); } else closeUpWords(sc, V.comm.text); }   // 296f -> 96f1: the caller speaks the line as in a conversation, his head close up (the user's capture: the Emperor with the canister showing the amount); MODEL: the backdrop is the room's picture, not the game's zoom
       return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
-    // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
-    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) commPut(sc, await commCanvas({ flick: true }));
+    // (a message waiting: the room's own picture shows it, layout 6 - [1248] = 0x27 by 2efb; nothing is drawn over the room on entering)
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.mirrorHead = false; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)

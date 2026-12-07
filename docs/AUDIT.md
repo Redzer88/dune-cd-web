@@ -56,7 +56,7 @@ Still open in this class:
 ## Models taken from captures (not read from the code)
 
 - The compass window's red dot (6 x 5 octagon, 255,42,18 / 209,33,15): DS:1BDC is not decoded.
-- The comms room lit while a message waits: nothing in the listing draws it on entry.
+- (Resolved 2026-12-07) The comms room lit while a message waits is the room's own picture: 2efb sets room 8's SAL number [1248] to 0x26 / 0x27 / 0x28 (PALACE layouts 5 / 6 / 7).
 - The troop box layout and card text colours came from the code; the box's face crop for FRM1/FRM2 is from the table at DS:22B9 but unconfirmed against a capture.
 
 ## Candidates I read but have not verified against ours

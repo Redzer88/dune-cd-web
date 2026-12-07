@@ -131,7 +131,7 @@ def main():
     uc.hook_add(UC_HOOK_CODE, on_action, begin=cs + 0xa05a, end=cs + 0xa05a)
     def on_none(uc, addr, size, _): log('  (no line: 9f9c)')
     uc.hook_add(UC_HOOK_CODE, on_none, begin=cs + 0x9f9c, end=cs + 0x9f9c)
-    WATCH = [(0, 0x1261), (0xaa76, 0xaa76 + 0x11f8), (0x4700, 0x4800), (0xdce4, 0xdcf0), (0x21be, 0x21dc), (0x1f0e, 0x1f40)]
+    WATCH = [(0, 0x1600), (0xaa76, 0xaa76 + 0x11f8), (0x4700, 0x4800), (0xdce4, 0xdcf0), (0x21be, 0x21dc), (0x1f0e, 0x1f40)]
     def on_write(uc, access, addr, size, value, _):
         off = addr - ds
         if not any(lo <= off < hi for lo, hi in WATCH) or a.quiet_writes: return

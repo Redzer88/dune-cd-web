@@ -2058,6 +2058,9 @@ async function render() {
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
       V.orniCanvas = orn; sc.append(orn);
+      // 39ec -> 3a13 / 3a20: at a sietch's entrance (Paul at room 1: view 0) the landscape is drawn, then room 1's own picture (number 1: the place's
+      // sheet, layout 0 - markers only) with the people standing there at its markers (3d12): someone told STAY HERE outside stays in view
+      if (V.view === 0 && !held(s) && s.area < 0x20 && s.k !== 0) { const rec1 = areaOf(s)?.rooms[0]; if (rec1) placePeople(sc, siet, rec1.layout, peopleHere(s, rec1, 1).filter(w => w.id < 16 && !w.troopO)); }
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere
       // else in the picture a click goes in (ui_click_room_up), outside only and not at a village (9263), lighting nothing

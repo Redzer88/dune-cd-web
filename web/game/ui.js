@@ -916,7 +916,7 @@ function reactAtSpot(code, s, recIdx) {
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w;
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { const c = V.conv; c.answerEnd = true; const len = Math.max(2500, 60 * (r.text || '').length); (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }   // the same cut when the line comes as a reaction
     break; }
-  if (code === 1) st[0x23] = 0;   // 36e8: cleared after the reactions to Paul leaving; after the arrival (3fca: 5), Viewed (29be: 6) ... [23] stays as set, and lines read it
+  if (code === 1 || code >= 0x64) st[0x23] = 0;   // 36d3 (the leaving reactions, and 9898's for a companion left behind) ends with 36e8   // 36e8: cleared after the reactions to Paul leaving; after the arrival (3fca: 5), Viewed (29be: 6) ... [23] stays as set, and lines read it
   return spoke;
 }
 function roomMove(s, d, nb) {
@@ -981,7 +981,7 @@ function talkEnd(c = V.conv) {
   if (st[rec + 15] & 0x40) {   // 9673
     if (st[0x1152] === pic || st[0x1153] === pic) return;
     if (st[0x1152] === 0xff) st[0x1152] = pic; else if (st[0x1153] === 0xff) st[0x1153] = pic;
-    else { const out = st[0x1152]; st[0x23] = 0x64 + out; companionOff(out); st[0x1152] = st[0x1153]; st[0x1153] = pic; V.pendingReact = 0x64 + out; }
+    else { const out = st[0x1152]; st[0x23] = 0x64 + out; companionOff(out); st[0x1152] = st[0x1153]; st[0x1153] = pic; const code = 0x64 + out; setTimeout(() => { if (reactAtSpot(code, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); } }, 0); }   // 9870 -> 9898: the room drawn, then at once 36d3 - he says he stays behind
   } else if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }   // 9655
 }
 const companionOn = n => { g.st[0xfd8 + 16 * n + 15] |= 0x40; g.setw(0x10, g.w(0x10) | 1 << n); };   // 9608-9616
@@ -1501,8 +1501,12 @@ async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: S
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
   if (c.stage === 'show') { c.stage = 'call'; await render(); playSfx(10); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // 29b2: 28b5 draws the portrait on the screen again and starts SN 0A; 29b5 -> 28e1: transition 8 with the room (2dd3) redraw   // the room again with the caller, who goes the way he came (the user's recording)
   if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
-  V.comm = null; room8Pic(); if (viewed) V.pendingReact = 6;   // 29b8-29c7: [23] = 6 and the people there react (Thufir on the Baron, Feyd or the Emperor)
-  persist(); render();
+  V.comm = null; room8Pic();
+  if (!viewed) { persist(); render(); return; }
+  // Viewed (2993: al = 6): 2999 [EB] = [C9] (the new messages left: Stilgar's reminder), 29be [23] = 6, the room drawn again (29c4 / 29c7) and at once
+  // 2dd3 -> 35ad -> 36ee -> 3520: the people there react (Thufir on the Baron, Feyd or the Emperor) - no click in between
+  g.st[0xeb] = g.st[0xc9]; persist(); await render();
+  if (V.kind === 'cave' && !V.comm) { reactAtSpot(6, here(), V.rec ?? 8); persist(); render(); }
 }
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
   const load = g.w(0xc0) & g.w(0x1158);   // 35cf-35d6: [C0] and [1158]

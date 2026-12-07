@@ -8,7 +8,9 @@ What is still open in the simulation itself:
   old g.extra.equip screen for web saves; the figure's screen calls (6917 / c58a / 5ed0 / c6ad) are display only.
 - seg000:85cc (a full Fremen list on arrival) is ported as fullList: out of the list again (858c), the first troop out of the fight (+3 bit 0x20,
   not Harkonnen) is disbanded (66b1), then listed again (851f). Synthetic test only: not yet compared with the game in tools/emu_cases.sh.
-  Still open there: [1954] the troop travelling with Paul (skipped in 6c6f).
+- [1954] is not 'the troop travelling with Paul': it is the troop in contact on the Dune Map (set by 5a03 / 8747 / 86ba, cleared by 8751 -> 875b and by
+  the map closing, 5adf). 6ced skips its walk while it is set. Ported as g.contact, set from the UI's render (V.mp.troop) so it lasts as long as the box
+  does; core.js troopHour skips the step. Not yet seen in the real game: that a troop in contact stands still while hours pass on the map.
 - MODELs: skill names by ability (SKILL thresholds), travelHours (still used for worm rides and the "flew to" note).
 The larger gaps are now the player's commands that change the state (troop menu, equipment, orders, recruiting details), checked one by
 one against their routines, then combat's screen (7317) and worm riding.

@@ -1639,6 +1639,7 @@ async function render() {
   if (!g || V.holdRender) return; orniCheck();
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
+  g.contact = (V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null ? g.st[0x8aa + 27 * V.mp.troop] : 0;   // [1954]: the troop whose contact box is up on the Dune Map; the hour's walk skips it (6cef), the map closing clears it (5adf)
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (!(V.kind === 'cave' && V.conv)) return scriptStep(); V.conv.script = true; } }
   bookOverlay?.remove(); bookOverlay = null;

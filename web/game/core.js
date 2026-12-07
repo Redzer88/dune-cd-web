@@ -32,7 +32,7 @@ export function setMapBytes(m) { MAPH = m; }
 export function mapIndex(x, y) { const a = Math.min(98, Math.abs(y)), bp = 2 * ROWW[a], p = bp * x, col = Math.floor(p / 65536) + (p >> 15 & 1); return [25340 + (y < 0 ? -ROWOFF[a] : ROWOFF[a]) + col, bp]; }
 
 export class Game {
-  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { news: [], mv2: true, lists: true }; }
+  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.contact = 0; this.extra = { news: [], mv2: true, lists: true }; }   // contact: [1954], the troop in contact on the Dune Map (runtime only, not saved)
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
@@ -227,12 +227,12 @@ export class Game {
     this.gurneyTrainers();                               // 6c46
     for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i;   // 6cc6: the 67 troop records end at 0FBB (the 68th, id 0, ends the table)
       if (this.w(o + 0x12) & 0x430) {            // 6cd3: held troops (0x400: set by the story event 1e43 until Paul visits, 1eb1) still walk; with [00FA] set 0x30 is cleared and the others work
-        if (st[o + 3] & 0x40) { this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }
+        if (st[o + 3] & 0x40) { if (st[o] !== this.contact) this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // 6ced: the troop in contact on the map ([1954]) does not step
         if (!st[0xfa]) continue; st[o + 0x12] &= 0xcf; if (this.w(o + 0x12) & 0x400) continue;
       }
       if (st[o + 0x1a] < 0x14 && this.merge(o)) continue;
       if (st[o + 3] & 0xa0) continue;
-      if (st[o + 3] & 0x40) { this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // NOT PORTED: the troop Paul travels with ([1954]) is skipped
+      if (st[o + 3] & 0x40) { if (st[o] !== this.contact) this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // 6ced
       const d = this.w(o + 4), nib = st[o + 3] & 15;
       if (nib === 0) this.mineHour(i, d); else if (nib === 1) this.prospectHour(i, d);
       else if (nib === 4) this.trainHour(o, d); else if (nib === 6) this.attackHour(o, d);

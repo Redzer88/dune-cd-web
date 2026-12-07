@@ -1361,7 +1361,7 @@ async function commPaint(cv, o) {
     if (o.ship) await star(o.ship[0], o.ship[1], o.ship[2]);
     const p3s = crt && P3_OK, ds = cv.getContext('2d', p3s ? { colorSpace: 'display-p3' } : undefined); ds.clearRect(0, 0, 320, 152); ds.drawImage(p3s ? crtCanvas(src) : src, 0, 0); return;
   }
-  cv.style.zIndex = '';
+  cv.style.zIndex = o.planet || o.portrait != null ? '3' : '';   // Arrakis and the caller float above the console (the room's later items); the glow alone lies under the people
   await put(0x12, 156, 100);
   if (o.flick) { let last = -1; for (let by = 0x67; by <= 0x70; by += 3) { let r; do r = Math.random() * 16 | 0; while (r === last); last = r; await put(0x17 + r, 163, by); } }
   const k = 0x13 + ((o.tick ?? 0) & 3); await put(k, 84, 92); await put(k, 221, 92, true);

@@ -1961,12 +1961,12 @@ async function render() {
     if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)
     else if (HEADS && (w.headSheet || HEADSHEET[w.id])) closeUpWords(sc, V.notice.text, w); else sc.append(h('div', { class: 'cap' }, V.notice.text));
     if (!V.notice.voiced) { V.notice.voiced = true; playNoticeVoice(V.notice.voice, V.notice.then); }
-    const done = () => { V.notice = null; V.cuOn = false; stopVoice(); render(); };
+    const done = () => { V.notice = null; V.cuOn = false; if (!V.conv) V.msg = ''; stopVoice(); render(); };   // (a talk's last words do not come back as a caption once the notice is gone)
     // 2c5a-2c8c: after the line the vision waits 3000 ticks (wait_interruptable 0xBB8: 15 s) or a click, then closes
     // through transition 6 back to the view (189a)
     // (2c7f: [E8] = 0x0A, Paul's bust up again when the vision closes)
     const close = () => { if (!V.notice || V.notice.closing) return; V.notice.closing = true; clearTimeout(V.visionTimer); V.fx = true;
-      mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; stopVoice(); V.bust = 10; return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
+      mosaicEffect([2, 4, 8]).then(() => { V.notice = null; V.cuOn = false; if (!V.conv) V.msg = ''; stopVoice(); V.bust = 10; return render(); }).then(() => mosaicEffect([8, 4, 2])).finally(() => { V.fx = false; }); };
     if (V.notice.vision) { sc.onclick = close; V.visionClose = close; return show(sc, [], null); }   // (the 3000-tick wait starts with the voice: below)   // a vision leaves the command list empty (the real recording)
     return show(sc, [[COMMAND1[160], done]], null);
   }

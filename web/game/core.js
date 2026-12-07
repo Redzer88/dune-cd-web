@@ -586,15 +586,26 @@ export class Game {
    *  screen [46D9] = 4 (Paul is shot, the user's recording; here extra.battleScreen = 4). */
   battleAt(d) {
     const st = this.st; st[0xfd] = 0; st[0x2b] = 0;
-    if (st[d + 10] & 2) { st[0x2b]++; return; }
+    if (st[d + 10] & 2) { st[0x2b]++; this.battleTide(d); return; }
     if (st[d + 8] >= 0x28 && (st[d + 10] & 8)) return;
-    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; return; }
+    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; this.battleTide(d); return; }
     if (h) this.extra.battleScreen = 4;
+  }
+  /** seg000:6144 -> 60f8 (callback 6155 over the place's list): [FD] = the tide of the battle at d, 0x80 + (F - H) x 128 / max(F, H), | 1. F = the Fremen attackers' survivors
+   *  share: men / (men + the blows they took, +0E); H = the Harkonnens' men / (men + the blows the attackers dealt, +0C). 0x80 = even; the gauge the battle screen would draw. */
+  battleTide(d) {
+    const st = this.st; let men = 0, dealt = 0, taken = 0, hk = 0;
+    for (const o of this.listed(d)) { const n = st[o + 0x1a];
+      if (st[o + 0x10] & 0x80) hk += n; else if (st[o + 3] === 6) { men += n; dealt += this.w(o + 0xc); taken += this.w(o + 0xe); } }
+    const f = (taken + men) & 0xffff ? Math.floor(men * 256 / ((taken + men) & 0xffff)) & 0xffff : 0, h = (dealt + hk) & 0xffff ? Math.floor(hk * 256 / ((dealt + hk) & 0xffff)) & 0xffff : 0;
+    const m = Math.max(f, h); let ax = f - h; if (m) ax = Math.trunc(ax * 256 / m); ax >>= 1;
+    st[0xfd] = ((ax + 0x80) & 255) | 1;
   }
   /** seg000:1bec (end of every hour, 1b8d after a MASSIVE ATTACK): with a battle on ([2B]), 503c looks again; once it is over [473B] bit 0 is set (the notice that it ended, b21) - extra.battleOver. */
   battleCheck() {
     const st = this.st; if (!st[0x2b]) return;
     this.battleAt(this.w(0x114e));
+    if (this.extra.battleScreen) this.extra.battleScreen = 6;   // 1bfa-1c01: a pending [46D9] (503c's 4 too) becomes 6
     if (!st[0x2b]) this.extra.battleOver = true;
   }
   /** seg000:0fc5 FIGHT FOR A WHOLE DAY (command 0x9B, with a battle at Paul's place): up to 16 hours, one at a time (0fd9: [46DA] = 1, the clock + 1, the hour's work 1b23 = tick),
@@ -605,8 +616,9 @@ export class Game {
   }
   /** seg000:7317 MASSIVE ATTACK (command 0x9A, offered with a battle at Paul's place [2B]): the strengths are noted in [98] / [9A]; ONE random byte against the balance [9C] picks
    *  who strikes in every round (below it the attackers, 7419; else the Harkonnens, 7516); up to 16 rounds, each recomputing the strengths (33be) and giving every listed troop
-   *  of job 6 its strike, ending (the test uses the strengths from the round's start) when either side has none; then [98] / [9A] = the strength each side lost, and 20 draws
-   *  of the battle picture (sprite 0x28 + 0 or 2, colour 0x0B or 0x11, from the e3b7 generator) - returned for the screen; they move the seed. 1b8d then redraws the view. */
+   *  of job 6 its strike, ending (the test uses the strengths from the round's start) when either side has none; then [98] / [9A] = the strength each side lost, and 20 waits
+   *  (ddb0 is a wait: 0x28 or 0x2A ticks of 5 ms, a click ends one) each after [485D] = 0x0B or 0x11 (e3b7 with mask 0x201; what reads [485D] is not found, it sits by the sprite object at DS:4860,
+   *  so probably a flash or sound step) - returned as frames {ticks, attr} for the screen; they move the seed. 1b8d then redraws the view and checks the battle again. */
   massiveAttack() {
     const st = this.st, d = this.w(0x114e);
     this.forces(d); this.setw(0x98, this.w(0x94)); this.setw(0x9a, this.w(0x96));
@@ -617,7 +629,7 @@ export class Game {
       if (!this.w(0x94) || !this.w(0x96)) break;
     }
     this.forces(d); this.setw(0x98, this.w(0x98) - this.w(0x94) & 0xffff); this.setw(0x9a, this.w(0x9a) - this.w(0x96) & 0xffff);
-    const frames = []; for (let k = 0; k < 20; k++) { const r = this.randMasked(0x201); frames.push({ sprite: 0x28 + (r >> 8), colour: r & 255 ? 0x11 : 0x0b }); }
+    const frames = []; for (let k = 0; k < 20; k++) { const r = this.randMasked(0x201); frames.push({ ticks: 0x28 + (r >> 8), attr: r & 255 ? 0x11 : 0x0b }); }
     this.battleCheck();                                    // jmp 1b8d -> 1bec
     return frames;
   }
@@ -1096,7 +1108,7 @@ export class Game {
    * The target (2017): the known Fremen sietch furthest north (+4 below 100) not under attack and with no held troops, with Fremen troops other than prospectors,
    * and a Harkonnen fort within 30 (a hidden one first, 5274) other than record 011C that has Harkonnen troops and no Fremen attackers.
    * Up to two Harkonnen troops from that fort go there at once (84a6 + 8357, +3 = 0x8D), the place is under attack (+0A 2), its free troops turn to attacking (83fd), the people there get code 1.
-   * NOT PORTED: the battle screen when Paul is there (6144: [4]/[0B]/[2B]), 5d50 (map marker). */
+   * When Paul is at that place (1ffa-2010) he is put in its room 1 with [0B] = 1 and the battle flag [2B] up. NOT PORTED: the screen for it, 5d50 (map marker). */
   raidHour() {
     const st = this.st;
     if (st[0x2a] < 0x3c) { const ax = this.time - this.w(0x1154); if (ax < 0x70) return; }
@@ -1122,6 +1134,7 @@ export class Game {
     st[di + 10] |= 2; this.allAttack(di);
     const id = 0x80 | ((di - 0x100) / 28 + 1) << 8; for (let k = 0; k < 9; k++) { const r = 0xfd8 + 16 * k; if (this.w(r + 2) === id) { st[r] = 1; st[r + 1] = st[di + 8]; } }
     this.notice(di === this.w(0x8e0 + 4) ? 0x0f0d : 0x0f0c, di);   // 1fe7: 0x0D when troop 3 (the prospectors) is there
+    if (this.w(6) === id) { this.setw(4, 1 | st[di + 8] << 8); st[0x0b] = 1; st[0x2b] = 1; this.extra.battleStart = true; this.battleTide(di); }   // 1ffa-2010: Paul is at the raided place: [4] = room 1 of its kind, [0B] = 1, [473B] |= 1, [2B] = 1, 6144
     this.say(`the Harkonnens attack ${this.sietchByPtr(di)?.name} from ${this.sietchByPtr(bp)?.name}`);
   }
   /** seg000:83fd -> 8403: every rallied troop at d still in the fight turns to attacking (6acb job 6); prospectors stop instead (7085). */

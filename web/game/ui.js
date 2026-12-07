@@ -1714,8 +1714,10 @@ async function render() {
     sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg && !cuW ? [h('div', { class: 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
     if (cuW) closeUpWords(sc, V.msg, cuW);
     if (desert) cmds = [['See Dune map', () => go('map')], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    else if (g.st[0x2b]) cmds = [['See Dune map', () => go('map')],   // 2f13-2f3b: with a battle where Paul is ([2B]) the place's list is SEE DUNE MAP, MASSIVE ATTACK (0x9A -> 7317), FIGHT FOR A WHOLE DAY (0x9B -> 0fc5), CALL A WORM (greyed before phase 0x4F)
+      ['Massive attack', () => { g.massiveAttack(); V.msg = ''; persist(); render(); }], ['Fight for a whole day', () => { g.fightDay(); V.msg = ''; persist(); render(); }], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]];   // MODEL: the 20 waits of the battle picture (ddb0, 5 ms ticks) are not played
     else cmds = [['See Dune map', () => go('map')], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
-    if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
+    if (village(s) && !desert && !g.st[0x2b]) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
       else cmds.splice(2, 0, ['Smuggler', () => talk(SMUG)]);
@@ -2121,6 +2123,8 @@ function origPanel(cmds0) {
       let m;
       if (it.raw === 'See Dune map') return { ...it, label: COMMAND1[151], key: 0 };
       if (it.raw === 'Call a worm') return { ...it, label: COMMAND1[167], key: 1 };
+      if (it.raw === 'Massive attack') return { ...it, label: COMMAND1[153], key: 1 };   // command 0x9A = COMMAND1[0x99]
+      if (it.raw === 'Fight for a whole day') return { ...it, label: COMMAND1[154], key: 1 };   // 0x9B
       if (it.raw === 'Take an ornithopter') return { ...it, label: COMMAND1[166], dis: it.dis, key: 1 };   // available at night too: the real game flies at night (ref_c06, PLAYBOOK A1: lit outside Carthag-Tuek in the purple night)
       if (it.raw === 'Wait one hour') return { raw: 'Wait one hour', label: night ? COMMAND1[165] : COMMAND1[164], dis: false, key: V.desert ? 1.5 : 9, fn: () => { const to = night ? 1 : 9; g.advanceHours(((to - g.hour) % 16 + 16) % 16 || 16); persist(); render(); } };   // a day has 16 units (4.30 a.m. = 0, 6 a.m. = 1, 6 p.m. = 9)
       if ((m = /^Talk to (.+)$/.exec(it.raw)) && nameN(m[1]) >= 0) return { ...it, label: COMMAND1[119 + nameN(m[1])], key: 3 };

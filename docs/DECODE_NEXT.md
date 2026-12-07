@@ -50,11 +50,19 @@ one against their routines, then combat's screen (7317) and worm riding.
 - What it does (ported as Game.massiveAttack, core.js): [473A] = 1; 33be (strengths [94] / [96] / [9C]); [98] / [9A] = [94] / [96]; ONE e3cc roll against [9C] picks the
   strikers for the whole action (below it the attackers: 7419 -> 73ef for every listed troop with +3 == 6, or victory 7429 when [94] = 0; else the Harkonnens: 7516 -> 751d);
   up to 16 rounds, each 33be then the strike over the place's list (6603), ending when [94] or [96] is 0 as it was at the round's start; 33be again, [98] / [9A] -= [94] / [96]
-  (the strength each side lost); 20 draws of e3b7 (mask 0x201) -> sprite 0x28 + (0 or 2), colour [485D] 0x0B / 0x11, each drawn by ddb0; [473A] = 0; 1b8d redraws.
+  (the strength each side lost); 20 steps of e3b7 (mask 0x201) -> [485D] = 0x0B / 0x11, then ddb0 = a WAIT of 0x28 or 0x2A ticks of 5 ms (not a draw; a click ends it; what reads [485D] is not found: it lies by the sprite object at DS:4860); [473A] = 0; 1b8d redraws.
 - attackHour's two halves are now attackerStrikes (73ef) and harkonnenStrikes (751d) so the hour and MASSIVE ATTACK share them (old == new on a staged battle).
 - FIGHT FOR A WHOLE DAY (0FC5, id 0x9B), decoded the same day: cx = 16; each pass is fd9 with cx = 1 ([46DA] = 1, b2be only clears [2788], [2] + 1, 1b23 = the hour's work, which
   is Game.tick), then `cmp [2B],0; loopne`: up to 16 hours, ending as soon as [2B] = 0; the first hour is always taken; then fa7 redraws. Ported as Game.fightDay.
 - The battle check after every hour (1b8d -> 1bec -> 503c) is ported as battleCheck / battleAt: [2B] = 0, then 1 when the place is under attack (+0A bit 2) or Atreides job 6 troops
   are still fighting there; a fort the Atreides took (5d36) leaves it 0; Harkonnens with no attacker left: screen [46D9] = 4 (Paul shot). When it falls to 0: [473B] bit 0 (b21).
   MASSIVE ATTACK ends through the same check (jmp 1b8d). ui.js's shotOnArrival is the same 503c written for the landing; it could call battleAt.
-- STILL OPEN: the menu hook for both commands (not offered in ui.js), the 20-frame picture (ddb0 and which sheet sprite 0x28 / 0x2A come from), what the [46D9] = 4 / 6 screens draw, who reads [98] / [9A] afterwards (they are zeroed on arrival, 4031; no code reads them directly, so a text word table does), and 6144 (a raid where Paul is).
+- Closed on 2026-12-07 (second pass):
+  * ddb0 is a wait routine (e270 / e283 only save and restore registers), so the 'battle picture' is 20 waits of ~0.2 s with [485D] toggled; frames come back as {ticks, attr}.
+  * 6144 -> 60f8 (callback 6155 over the place's list) is the TIDE of the battle, [FD] = (0x80 + (F - H) x 128 / max(F, H)) | 1, F = Fremen attackers' men / (men + blows taken +0E) x 256,
+    H = Harkonnen men / (men + blows dealt +0C) x 256. Ported as battleTide, called from 503c in both attack branches.
+  * The raid on the place Paul is at (1ffa-2010): [6] equal to the place's id puts Paul in its room 1 ([4] = 1 | area << 8), [0B] = 1, [473B] |= 1, [2B] = 1, 6144. Ported in raidHour.
+  * [98] / [9A] are read by text: story lines print them with the {92} word code ({92}{98}), which fmtText already does; which lines use them is in the dialogue data (not here).
+  * Menu: 2f13-2f3b builds the place's list with a battle as SEE DUNE MAP, MASSIVE ATTACK, FIGHT FOR A WHOLE DAY, CALL A WORM (greyed before phase 0x4F), no ornithopter or Enter; done in ui.js.
+- STILL OPEN: what the [46D9] screens draw (4: Paul shot; 6: the battle screen; 1bfa-1c01 turns a pending 4 into 6; the main dispatcher at 0d8c / 2b2a reads it) and the 20 waits' effect
+  ([485D]); the map marker 5d50; the web has no screen for the battle at all yet (the hour passes, the flag and the tide are kept); who reads [FD] (only written in the code found).

@@ -140,3 +140,6 @@ Items built from the code (or measured once) that still want a capture of the re
 - FIGHT FOR A WHOLE DAY (seg000:0fc5, logic built from the code 2026-12-07, not offered in the web menu yet): up to 16 hours, one at a time, each followed by the battle check
   (503c); it should stop at once when the last attacker is out of the fight or the place is won. To confirm in DOSBox: a day of fighting at a place under attack runs the whole
   16 hours (the clock moves a full day); a battle won in hour N stops there. With the emulator: stage a battle, run fightDay, compare state and the seeds.
+- MASSIVE ATTACK / FIGHT FOR A WHOLE DAY are now in the web menu (2026-12-07), shown only while [2B] is up (a place under attack, or Atreides attackers still fighting there) in the order the
+  game builds them (2f13). To confirm in DOSBox: the order and wording of the four lines, that SEE DUNE MAP stays, and that TAKE AN ORNITHOPTER / ENTER are gone during a battle.
+  The raid on the place Paul is at (1ffa) puts him in room 1 with the battle up: confirm what the screen shows (not drawn in the web) and that [FD], the tide, matches the bar.

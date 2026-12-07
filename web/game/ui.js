@@ -2548,7 +2548,8 @@ function origPanel(cmds0) {
     open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;
-  paint(); panelRepaint = () => { if (cv.isConnected) paint0(); };
+  paint(); if (V.panelPtr && !hover()) { const [px, py] = V.panelPtr, i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && px >= rx && px < rx + rw && py >= ry && py < ry + rh); if (i >= 0) { sel = i; paint(); } }   // the row under the pointer stays lit when the menu changes or flips (the user's recording: the original keeps the highlight until the pointer moves away)
+  panelRepaint = () => { if (cv.isConnected) paint0(); };
   { const key = V.kind + '|' + rows.join('|'), copy = c => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
     // The game animates a menu change only through d280 (17 steps of transition 0x18, 6 ticks each), armed by d316 ([DCE6] |= 1, not while an HNM plays: [35A6]).
     // d316 is called by d323 / d32f / d2e2 and directly: talk start/end (911a, 29c1, 29e5), argue (a258), flight warnings (3562/3583/3669), the map's place,
@@ -2563,8 +2564,8 @@ function origPanel(cmds0) {
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }
   panelHighlight = label => { if (!cv.isConnected) return; const i = shown.findIndex(c => c[0] === label), ns = i < 0 ? null : i; if (ns !== sel) { sel = ns; paint(); } };   // the scene lights a row as the game does (d50f)
   const at = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PANEL.w, y = (e.clientY - r.top) / r.height * PANEL.h - PANEL.top; return [x, y]; };
-  cv.addEventListener('mousemove', e => { const [x, y] = at(e), i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
-  cv.addEventListener('mouseleave', () => { sel = null; paint(); });
+  cv.addEventListener('mousemove', e => { const [x, y] = at(e); V.panelPtr = [x, y]; const i = rects.findIndex(([rx, ry, rw, rh], k) => rows[k] != null && x >= rx && x < rx + rw && y >= ry && y < ry + rh); if (i !== sel) { sel = i < 0 ? null : i; paint(); } });
+  cv.addEventListener('mouseleave', () => { V.panelPtr = null; sel = null; paint(); });
   if (V.kind === 'flying' && V.fly?.dir) {   // the steering arrows, repeated while held (flag 0x4000 of DS:1D80 / 1D9C; the repeat rate is not decoded: 0x14 ticks)
     let rep = 0; const stop = () => { clearInterval(rep); rep = 0; };
     cv.addEventListener('pointerdown', e => { const [x, y] = at(e); const d = y >= 20 && y < 30 ? (x >= 258 && x < 266 ? -4 : x >= 283 && x < 291 ? 4 : 0) : 0; if (!d) return; steer(d); stop(); rep = setInterval(() => steer(d), 100); });

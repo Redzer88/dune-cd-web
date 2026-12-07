@@ -881,7 +881,7 @@ function reactAtSpot(code, s, recIdx) {
   for (const w of here_) { if (w.troopO) g.troopSummary(w.troopO); prep(st, w.id); const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, w.id, 4)?.line; if (!r) continue;   // 3520: a troop's leader gets the troop's figures first (31f6: [2E] its number, [36] its motivation - 'Welcome to our sietch!' needs more than 35)
     const ev = []; V.conv = newTalk(w.id); V.conv.slot = w.slot ?? w.id; V.conv.headSheet = w.headSheet; V.conv.face = w.face; V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);   // (the same set-up as talk(): a troop leader's own head sheet and face, so the greeting is a close-up with its subtitles)
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w;
-    if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { const c = V.conv; c.answerEnd = true; const len = Math.max(2500, 60 * (r.text || '').length); (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }   // the same cut when the line comes as a reaction
+    if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { const c = V.conv; c.answerEnd = true; const len = Math.max(2500, 60 * (r.text || '').length); (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }   // the same cut when the line comes as a reaction
     break; }
   if (code === 1) st[0x23] = 0;   // 36e8: cleared after the reactions to Paul leaving; after the arrival (3fca: 5), Viewed (29be: 6) ... [23] stays as set, and lines read it
   return spoke;
@@ -889,7 +889,7 @@ function reactAtSpot(code, s, recIdx) {
 function roomMove(s, d, nb) {
   if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
-  V.conv = null; V.msg = '';
+  talkEnd(); V.conv = null; V.msg = '';   // 3f28 -> d2bd: the talk menu goes, its exit 97cf runs
   if (st[6] === 0x80 && nb > 0 && nb < 0x80) {   // 3f72-3fa4: the game saves before the move - from outside into the place: DUNE37S3; a place not visited yet: DUNE37S4
     if (from === 1) writeGameSlot(3);
     if (!(st[g.w(0x114e) + 10] & 0x10)) writeGameSlot(4); }
@@ -915,7 +915,7 @@ function room8Pic(caller = false) {
   st[0x1248] = caller ? 0x28 : st[0xc9] ? 0x27 : 0x26;
 }
 function finishMove(s, nb) {
-  const st = g.st; V.pendingLeave = null; document.body.classList.remove('nocursor'); if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
+  const st = g.st; V.pendingLeave = null; document.body.classList.remove('nocursor'); if (V.conv && !companions().includes(V.conv.n)) { talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; stopVoice(); }
   st[0x23] = 5;   // 3fca: Paul is moving on - set before the move, whether anyone reacts or not (the shipment's 35ad -> 2566 -> 36ee reads it too)
   if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
   if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; room8Pic(); if (endingCheck(s, nb)) return; }   // 2dbf -> 2eb2 before the arrival (35ad)
@@ -939,6 +939,20 @@ function join(n) {
   }
   st[0xfd8 + 16 * n + 15] |= 0x40; g.setw(0x10, g.w(0x10) | 1 << n); return out;   // 9608-9616: +0F bit 0x40 and the bit of the person in [10] (who is with Paul)
 }
+// 97cf (a talk ends): the companion boxes ([1152] / [1153], the people's picture numbers) follow the talked-to person only now - 9673 for one who is
+// now with Paul (record +0F bit 0x40: the first free box; with both taken the first one's person stays behind, [23] = 0x64 + his picture, 9556, and he
+// reacts once the room is drawn: 9870 -> 9898 -> 36d3), 9655 for one who is not (his box emptied, the second moving up). COME WITH ME / STAY HERE only
+// set or clear the bit and [10] (9608-9616 / 9556-9568); the panel's boxes, and the person leaving or joining the room's picture, wait for this.
+function talkEnd(c = V.conv) {
+  const n = c?.n; if (n == null || n >= 14 || c.troopO) return; const st = g.st, rec = 0xfd8 + 16 * n, pic = st[rec + 14];
+  if (st[rec + 15] & 0x40) {   // 9673
+    if (st[0x1152] === pic || st[0x1153] === pic) return;
+    if (st[0x1152] === 0xff) st[0x1152] = pic; else if (st[0x1153] === 0xff) st[0x1153] = pic;
+    else { const out = st[0x1152]; st[0x23] = 0x64 + out; companionOff(out); st[0x1152] = st[0x1153]; st[0x1153] = pic; V.pendingReact = 0x64 + out; }
+  } else if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }   // 9655
+}
+const companionOn = n => { g.st[0xfd8 + 16 * n + 15] |= 0x40; g.setw(0x10, g.w(0x10) | 1 << n); };   // 9608-9616
+const companionOff = n => { g.st[0xfd8 + 16 * n + 15] &= ~0x40; g.setw(0x10, g.w(0x10) & ~(1 << n)); };   // 9556-9568
 function leave(n) {
   const st = g.st, pic = st[0xfd8 + 16 * n + 14];
   if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }
@@ -1054,7 +1068,7 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
-  if (!fresh && V.conv?.answerEnd) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
+  if (!fresh && V.conv?.answerEnd) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
   if (fresh) { V.conv = newTalk(w.id); V.conv.come = w.id < 16 && !w.troopO ? !!(st[0xfd8 + 16 * w.id + 15] & 0x40) : undefined; V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
   if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
@@ -1077,16 +1091,15 @@ function talk(w, topic) {
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
       const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
       if (nw) { (V.roomSpots ??= [])[nw.slot] = V.roomSpots[w.slot ?? w.id] ?? V.roomSpots[nw.slot]; /* the figure stays where he stood: the close-up's zoom (3d3c: [47F8] by person) goes on with the chief's number, the room is not drawn again in the middle of the talk */ if (V.figPos && V.figPos[w.slot ?? w.id]) V.figPos[nw.slot] = V.figPos[w.slot ?? w.id]; V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
-    else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : ''));
-      if (out != null) V.pendingReact = 0x64 + st[0xfd8 + 16 * out + 14]; }   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
-    if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here
+    else if (topic === 5 && g.answeredYes) { companionOn(w.id); ev.push(w.name + ' comes with you'); }   // 9608-9616 (the box when the talk ends: talkEnd)   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
+    if (topic === 6 && g.answeredYes) { companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0; startVoice(w, r);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
-      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
+      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
+  } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
@@ -1132,7 +1145,7 @@ function overpower(w, captive) {
   const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
   persist(); render();
 }
-const stopTalk = () => { V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
+const stopTalk = () => { talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
@@ -2070,12 +2083,12 @@ async function render() {
     // greyed when all are new ([00C9] >= [00C8])
     if (s.k === 0 && V.rec === 8 && g.st[0xc8]) cmds.push(['View new messages', () => commView('new'), !g.st[0xc9]], ['Messages already seen', () => commView('old'), g.st[0xc9] >= g.st[0xc8]]);   // 2f62-2f97
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
-    if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
+    if (V.conv && !partner) { talkEnd(); V.conv = null; }                              // walked away: the conversation is over (97cf)
     if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
-    else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; c[1](); }, c[2]]);   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
+    else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; c[1](); }, c[2]]);   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
       cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner), ...moves]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)
-    if (!V.pendingLeave) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => { if (partner) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; } roomMove(s, d, nb); }]); }   // in a talk too (DS:1C84-1CAE stay active: an arrow ends it and moves, 3f27 / 3f2e)
+    if (!V.pendingLeave) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => { if (partner) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; } roomMove(s, d, nb); }]); }   // in a talk too (DS:1C84-1CAE stay active: an arrow ends it and moves, 3f27 / 3f2e)
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)
       const counts = {}; for (let r = 2; r <= 12; r++) { const rr = areaOf(s).rooms[r - 1]; if (!rr) continue; const ws = peopleHere(s, rr, r).filter(w => w.id < 16), comp = ws.filter(w => companions().includes(w.id)).length; counts[r] = { people: r === V.rec ? ws.length - comp : ws.length - ws.filter(w => companions().includes(w.id)).length, companions: r === V.rec ? comp : 0 }; }

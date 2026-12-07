@@ -251,3 +251,13 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
   - the talk menu's row fixed when the talk opens;
   - Duncan leaving Paul's company at the start of 2566;
   - room 8's picture from `[1248]`, set where 2efb runs; our glow overlay for a waiting message is removed.
+
+### The end of a talk (97cf), compared and fixed
+- **COME WITH ME / STAY HERE** only set or clear the person's companion bit (record +0F 0x40) and `[10]` (9608-9616 / 9556-9568).
+- **The companion boxes `[1152]/[1153]`** follow at the talk's end (97cf):
+  - 9673 puts a companion in the first free box. With both taken, the first box's person stays behind with `[23]` = 0x64 + picture and reacts once the room is drawn (9870 → 9898 → 36d3).
+  - 9655 takes a non-companion out of the boxes.
+- **Then** the room's menu, people and picture are rebuilt, and Paul's bust comes back up (9895).
+- **The trace** (the user's save): Duncan's box is filled at 96AB when Paul walks off after COME WITH ME, and emptied again in 2566 (9669).
+- **Ours:** `talkEnd()` runs wherever a talk ends (STOP TALKING, the lines running out, the answer's cut, an arrow, a room move); `join()` is no longer called at COME WITH ME.
+- **The panel bust (1803):** every line slides it down if it is up (`[E8]`), and the talk's end brings it back up. Ours lowers it while a close-up is shown, which comes to the same thing.

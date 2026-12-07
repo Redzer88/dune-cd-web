@@ -1881,7 +1881,7 @@ setInterval(() => {
   const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
 }, 250);
 let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
-if (!document.getElementById('nocursorCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'nocursorCss', textContent: '.nocursor #scene, .nocursor #scene *, .nocursor canvas.origpanel { cursor: none !important; }' }));
+if (!document.getElementById('nocursorCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'nocursorCss', textContent: '.nocursor #scene, .nocursor #scene * { cursor: none !important; }' }));
 async function render() {
   if (!g || V.holdRender) return; document.body.classList.toggle('nocursor', !!V.pendingLeave);   // no pointer at all while a remark on the way out is said renderGen++; orniCheck();
   g.st[0xfb] = V.kind === 'map' ? 0xff : 0;   // 5a3d: the Dune map sets [FB] = FF, leaving it clears it (5a10): a troop leader's list (person 0x0F) gives the map's figures box when > 127, his spoken lines when < 128
@@ -2289,7 +2289,7 @@ async function renderGlobe(sc) {
   if (gl.results) growBars(x, cv);
   clearInterval(globeTimer); globeTimer = setInterval(() => { if (!cv.isConnected) return clearInterval(globeTimer); const n = performance.now(); gl.rot = (gl.rot + (n - gl.last) / 1000 * 1.85) % 398; gl.last = n; drawSphere(x, gl); }, 120);   // one rotation step a frame: about 1.85 steps a second in your captures (a turn in 3.6 minutes)
   sc.append(cv); V.globeCv = cv;
-  cv.style.cursor = V.pendingLeave ? 'none' : gameCursor('arrow');   // (no pointer while a remark on the way out is said)   // the arrow over the panels, the pointing hand over the planet
+  cv.style.cursor = gameCursor('arrow');   // (during a remark on the way out the pointer stays over the panel, which answers nothing)   // the arrow over the panels, the pointing hand over the planet
   // over the planet the pointing hand; in a band just outside its edge an arrow pointing that way, and a click there tilts or turns the globe like the panel's arrows
   const zone = ev => { const r = cv.getBoundingClientRect(), dx = ((ev.clientX - r.left) / r.width * 320 - 160) / 64, dy = ((ev.clientY - r.top) / r.height * 152 - 79.5) / 54.5, d = Math.hypot(dx, dy);
     return d <= 1 ? 'hand' : d > 1.45 ? 'arrow' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); };

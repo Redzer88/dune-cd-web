@@ -150,3 +150,6 @@ All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79
 - **ESPIONAGE, troop 16** (same place): no line, then "There is a troop already on the way…" (0x1090, a refusal); the troop stays in training. Same in ours.
 - **ATTACK, troop 13** (spying at Bledan-Tuek): "OK!" (0x1094), job 6, the troop stays. Same in ours.
 - **The menus** match DS:2182 and DS:219A.
+- **An attack, 48 hours** (the user's save at day 18, 2 a.m., troops 13 and 15 attacking): 114 routine runs, all identical to the game's: state, map and seeds. The attack was won at Bledan-Tuek at 8 a.m. on day 18 (attackHour, the strikes, the losses, 7443).
+
+  Still not traced: the battle where Paul is present (the night screen: MASSIVE ATTACK, FIGHT FOR A WHOLE DAY, 7317 / 0fc5), which is driven from the page. That needs a save with Paul at a place under attack.

@@ -993,11 +993,11 @@ function placePeople(sc, sheet, layout, who) {
 }
 /** The room's person slots drawn at the layout's markers (the slots are read from the last marker backwards). */
 // seg000:d50f -> 9285: on the main view, the pointer over the picture (y < 152) is tested against the people's marker positions in their order (DS:47F8,
-// 23 of them): the first whose x - pointer x (unsigned) is at least 0xE0 and y - pointer y at least 0xB0 is the one pointed at, and the command list's row
+// 23 of them): the first whose x - pointer x (unsigned) is at least 0xFFE0 and y - pointer y at least 0xFFB0 (the pointer 1-32 right of and 1-80 below the marker) is the one pointed at, and the command list's row
 // with that person's name (COMMAND1 0x78 + number) is highlighted (d554-d5dd; none: no row). The figure itself is not redrawn.
 function figureAt(mx, my) {
   if (my >= 0x98) return null;
-  for (let id = 0; id < 23; id++) { const p = V.figPos?.[id]; if (!p) continue; if ((p[0] - mx & 0xffff) >= 0xe0 && (p[1] - my & 0xffff) >= 0xb0) return id; }
+  for (let id = 0; id < 23; id++) { const p = V.figPos?.[id]; if (!p) continue; if ((p[0] - mx & 0xffff) >= 0xffe0 && (p[1] - my & 0xffff) >= 0xffb0) return id;   /* 929d / 92a4: cmp di, 0FFE0h and cmp bp, 0FFB0h (83 FF E0 / 83 FD B0: the byte is sign-extended): the pointer is 1-32 right of and 1-80 below the marker */ }
   return null;
 }
 document.addEventListener('mousemove', e => {

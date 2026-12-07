@@ -144,3 +144,9 @@ All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79
 **Next:** trace a battle in the original with `tools/emu_scene.py` from a DOSBox save taken during one (a raid on a sietch with Paul there, or an attack under way), and diff it against ours, as for the shipment.
 
 **Checked against the original (7 December 2026):** the user's DOSBox save at day 17, phase 0x39, with a troop spying. `tools/emu_sweep.sh` over 48 hours ran 114 routine runs (the troops' hour 6c6f, 1d9f, the daily 1c46 / 63f0, raids 1f64, the Emperor 20a4, 1dda, 1d10). Every one leaves the state, the map and the random seeds identical to the game's. The window included a Harkonnen raid (day 19 at 4 a.m.), spies caught (day 20 at 8 a.m.) and a worm taking men. Not covered: the menu paths that give orders (ESPIONAGE, ATTACK, MOVE), which are page code; check those with `tools/emu_scene.py`.
+
+**The order menus traced (7 December 2026):** from the same day-17 save, the original's handlers were run in `tools/emu_scene.py` (`[1954]` = the troop's number, `[46EB]` = 0x80: 68eb's map case) and the same clicks were made in ours.
+- **ESPIONAGE, troop 15** (training at Ergsun-Tsymyn): no line for the job change, then the move answer "OK!" (0x1098); the troop walks to Bledan-Harg (0x5B4, the nearest hidden fort). Same in ours.
+- **ESPIONAGE, troop 16** (same place): no line, then "There is a troop already on the way…" (0x1090, a refusal); the troop stays in training. Same in ours.
+- **ATTACK, troop 13** (spying at Bledan-Tuek): "OK!" (0x1094), job 6, the troop stays. Same in ours.
+- **The menus** match DS:2182 and DS:219A.

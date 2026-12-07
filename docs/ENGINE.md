@@ -214,3 +214,16 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
   - the time-of-day change is a cross-fade, not transition 0x10 (step 7);
   - the ornithopters in the window of palace room 1 (3a2b) and the frame task of room 4 (3a7c) are not checked against ours;
   - Paul's bust is drawn on every redraw in the game; ours animates it on its own timers.
+
+## 4. Tracing a scene in the emulator (tools/emu_scene.py)
+
+- **What it does:** runs the original's own routines from a save, one click after another, and logs every step.
+  - Drawing, sound, waits and input are stubbed and logged with their arguments.
+  - Transitions still call their redraw routine.
+  - The flip is logged with `[DCE6]`.
+  - Driver calls are skipped.
+  - Line picks, line actions, menus set and every write to the game's state are logged.
+- **Setup:** dump the start with `node tools/emu_js.mjs SAVE 3f27 OUTDIR 0 1`. Then run
+  `python3 tools/emu_scene.py OUTDIR SAVE 3f27:bp=3` (with unicorn importable; run it from the repo root).
+- **First case:** the day-1 save, Back from the throne room. Leto reacts (3520 → 96f1) with line 0x190, action 2 (a1d6: `[47A5]` = 0, Paul stays). The line is marked said (`[AC06]` |= 0x80). The talk starts with d316 + the talk menu 1F7E (exit 97CF) and the flip. The other three arrows find no line, and Paul moves (4057 → 2dbf → 35ad).
+- **Next:** log ours the same way, from the same save, and diff the two.

@@ -878,7 +878,7 @@ function reactAtSpot(code, s, recIdx) {
   const here_ = (V.kind === 'cave' ? peopleHere(s, areaOf(s)?.rooms[recIdx - 1], recIdx) : companions().map(id => ({ id, name: PEOPLE[id] }))).filter(w => w.id < 16);
   for (const n of companions()) if (!here_.some(w => w.id === n)) here_.push({ id: n, name: PEOPLE[n] });
   for (const w of here_) { if (w.troopO) g.troopSummary(w.troopO); prep(st, w.id); const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, w.id, 4)?.line; if (!r) continue;   // 3520: a troop's leader gets the troop's figures first (31f6: [2E] its number, [36] its motivation - 'Welcome to our sietch!' needs more than 35)
-    const ev = []; V.conv = newTalk(w.id); V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
+    const ev = []; V.conv = newTalk(w.id); V.conv.slot = w.slot ?? w.id; V.conv.headSheet = w.headSheet; V.conv.face = w.face; V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);   // (the same set-up as talk(): a troop leader's own head sheet and face, so the greeting is a close-up with its subtitles)
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w; break; }
   st[0x23] = 0; return spoke;
 }

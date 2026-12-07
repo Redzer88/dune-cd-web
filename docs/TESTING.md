@@ -125,3 +125,12 @@ Items built from the code (or measured once) that still want a capture of the re
   equal); tried at Carthag-Tabr: the chief (80 -> 39, 'I can't overpower him alone...'), then Stilgar (held, 'We were enough to handcuff him...').
   Still to see in the real game; and what questioning the held captain gives (his own lines) is not checked.
 - Still to compare: a refused rally (low charisma).
+- A full sietch list on arrival (seg000:85cc, built from the code 2026-12-07; only a synthetic test so far): a Fremen troop reaching a place with no free
+  Fremen slot (more than 8 listed) leaves the list again, the first troop there that is out of the fight (+3 bit 0x20, not Harkonnen) is disbanded
+  (66b1), then it is listed again (851f). To confirm: tools/emu_js.mjs with a staged place (SETUP) against the game; and in DOSBox, a ninth troop
+  arriving at a full sietch with one troop out of the fight there. Not seen: what happens with no such troop (the game walks past the list's end).
+- The troop in contact on the Dune Map stands still while hours pass (seg000:6ced, [1954]; built from the code 2026-12-07). To confirm in DOSBox:
+  contact a walking troop, spend hours on the map (another troop's orders, say), and see whether its position changes; leave the map and check it
+  walks again.
+- The equipment trip (841f) was re-read against the code on 2026-12-07 and agrees; the full trip is checked hour by hour in the emulator already
+  (tools/emu_cases.sh), only the web's old g.extra.equip stand-in for older saves is a model.

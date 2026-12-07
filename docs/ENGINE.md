@@ -141,3 +141,76 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
   - the head slide only on a change of speaker (9fd8);
   - the flip timing in the talk: one flip at the start (911a + 94da), and none per line unless a line's action sets a menu (a258 argue: d323);
   - 97cf's follow-ups 9655 and 9673.
+
+## 3. Drawing a frame (seg000:2db1-2e97, 37b2, 39ec, 3b59-3e12, 3af9)
+
+### The full redraw, in order
+1. **2db1** draws the panel onto the front buffer (d717), then d95b, and sets `[47A6]` = FF (the arrival reactions of step 9 are skipped).
+
+   **2dbf** is the entry for room moves (407b, 4776), which leaves `[47A6]` alone.
+2. **The SAL is opened** and the flip flag `[DCE6]` cleared (2dc4: no menu flip across a redraw). `[47A4]` = 0 and `[47AA]` = 0 (no first person yet).
+3. **2eb2 sets the menu.**
+   - During a scene (`[4774]`): the scene's menu 2220 (2ec6: d338).
+   - Otherwise:
+     - 2e98: the place's position;
+     - 2efb: the room's rows;
+     - 3090: the people list, which builds 1F0E's person rows and `[12]` (30a1-30b8);
+     - 2ffb, then d763 draws the panel;
+     - 1F0E is set (2ef8: d338).
+4. **2dd3.** During a battle at Paul's place (`[2B]`): the night attack screen. Otherwise:
+   - `[14]` = 0 and `[46DF]` = 0;
+   - **37b2 draws the picture** (step 5) into fb1;
+   - fb1 is copied to fb2 (2e1d), which keeps the clean picture that heads and the comms are drawn over;
+   - ad5e, 1834, then Paul's bust (`ui_draw_head_and_shoulders`).
+5. **37b2, the picture.**
+   - The game area is cleared.
+   - **Outdoors** (`[8]` = FF or a negative room byte): the sky (`set_sky_palette`), the landscape (380c), the harvester and ornithopters (4e12), and the sietch entrance (4d06).
+
+     In flight (`[11C9]`): the first HNM frame instead (37f4).
+   - **A room (39ec):**
+     - the sky behind the windows for the palace's rooms 1005 / 2005 (`draw_sky`);
+     - room 1 of 0x21 draws the outdoor view first (37eb);
+     - then **draw_SAL**;
+     - then the ornithopters in the window of palace room 1 (3a2b-3a79, `[46FF]` of them);
+     - then the frame task of room 4 below area 0x20 (3a7c: c0b6 every 12 ticks).
+6. **draw_SAL (3b59).** The room's records are drawn in file order:
+   - sprites (3baf);
+   - polygons with gradients (3be9);
+   - a driver call for type C0 (3bc9).
+
+   **Sprite code 1 is a person's marker (3d12):**
+   - It takes the next slot, read from the last slot backwards (`[47F6]`).
+   - The slots are filled by `sal_read_position_markers` (3d83). During a scene they come from its own list (`[4778]`). Otherwise from `[12]` xor `[10]`: the people at the place minus Paul's companions.
+
+     Person n goes to slot (n + `[C5]` & 0x0F) mod (number of markers), or the first free slot. The Fremen chiefs 0x10+ follow.
+   - The person's position is saved at 47F8 + 4n (3d3c), then the figure is drawn (3d2f: PERS sprites 2k and 2k+1; Paul hidden in a robe for 0x11; the captain held for 0x12).
+   - **The room's items listed after a marker cover the person.**
+   - With `[47A4]` & 0x81 set (outdoors, or the close-up pass) **no one is drawn at the markers.**
+7. **The palette.** If day/night changed since the last redraw (`[46DF]` ≠ `[46E0]`), transition 0x10 with the redraw 0F66 runs (2e3f).
+
+   Otherwise the palette is set and the whole frame copied to the screen. This is the time-of-day change, still a cross-fade in ours.
+8. **The idle timer starts** (2e58: `[DC5A]`).
+9. **35AD, the arrival reactions,** unless `[47A6]` was set:
+   - `[1A]` + 1;
+   - in room 8 with a load and Duncan there: the shipment (2566);
+   - then each person in the room reacts (35e3 → 36ee with 3520, `[23]` the reason).
+10. **The head comes up** (2e7a), or the scene's next step (3723), or in the open the first speaker (978e).
+
+### The close-up (3af9)
+- **3af9** takes the speaker's saved marker position (47F8 + 4 × `[47C4]`).
+  - **No position** (FFFF), which is a companion's case since companions are never placed: nothing is done. The picture stays the room as it is, with its people.
+  - **Otherwise:** the room is drawn again with `[47A4]` |= 0x80, so it has no people. The driver's zoom (`[3949]`, bp = 6) is then centred on (x ≤ 0xF0, y ≤ 0x71) and copied over the screen. The talking head is drawn on top of that.
+
+### The comms room
+- The panels, glow and screens (2806, 276d, 27c9) are drawn onto the screen after the room picture is up, so they are above the people and items.
+- The caller's portrait (28b5) and Arrakis (2555) are drawn by a transition 8's redraw.
+
+### Ours, compared
+- **These match** (web/game/ui.js `placePeople`, `drawSlots`, `troopLeaders`):
+  - the slot rule, companions left out, the markers read backwards, items after a marker covering the person;
+  - the close-up rule (no zoom and the room's people for a companion; the zoomed room without people otherwise);
+  - the comms canvas over the room (28146ca).
+- **Differs:**
+  - the time-of-day change is a cross-fade, not transition 0x10 (step 7);
+  - the ornithopters in the window of palace room 1 (3a2b) and the frame task of room 4 (3a7c) are not checked against ours;
+  - Paul's bust is drawn on every redraw in the game; ours animates it on its own timers.

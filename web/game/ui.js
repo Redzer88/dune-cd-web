@@ -884,6 +884,7 @@ function reactAtSpot(code, s, recIdx) {
   st[0x23] = 0; return spoke;
 }
 function roomMove(s, d, nb) {
+  if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
   V.conv = null; V.msg = '';
   if (st[6] === 0x80 && nb > 0 && nb < 0x80) {   // 3f72-3fa4: the game saves before the move - from outside into the place: DUNE37S3; a place not visited yet: DUNE37S4

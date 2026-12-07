@@ -430,12 +430,14 @@ export class Game {
   /** GO & SEARCH FOR EQUIPMENT (77d7, 7792-77c8): what the troop's work wants is taken at its own place when free there (an ornithopter at
    *  Paul's place [1150] only when two are free), else the troop walks to the nearest place that has it (job low bits 3: 6a33; +0C its home,
    *  +0E the kind | its bit << 8) and back (841f). Returns 'all' (it has everything: message 0x0F), 'took', 'none' (message 0x0E) or 'trip'. */
-  searchKit(i) {
+  searchKit(i, ask = null) {
     const st = this.st, o = 0x8aa + 27 * i, b = this.kitWanted(o); if (b == null) return 'all';
     const home = this.w(o + 4), f = this.freeKit(home);
     if (f[b] >= (b === 1 && home === this.w(0x1150) ? 2 : 1)) { st[o + 0x19] |= 0x80 >> b; this.say(`troop ${st[o]} takes ${KIT[b]} at ${this.sietchByPtr(home)?.name}`); return 'took'; }
     const d = this.kitSource(o, b); if (d == null) return 'none';
-    this.setJobCode(o, (st[o + 3] & 0x0c) | 3); this.setw(o + 0xe, b | (0x80 >> b) << 8); this.setw(o + 0xc, home);
+    const old3 = st[o + 3], old12 = this.w(o + 0x12);
+    this.setJobCode(o, (st[o + 3] & 0x0c) | 3);
+    if (ask && !ask()) { this.setw(o + 0x12, old12); this.setJobCode(o, old3, true); return 'refused'; }   // 6a89: the job change is said (code 0x0A, 'Okay'); a refusal (a1e2) puts the old job back this.setw(o + 0xe, b | (0x80 >> b) << 8); this.setw(o + 0xc, home);
     this.say(`troop ${st[o]} goes to ${this.sietchByPtr(d)?.name} for ${KIT[b]}`); this.depart(i, { k: (d - 0x100) / 28, o: d }); return 'trip';
   }
   /** seg000:841f: a troop on an equipment trip reaches a place. Away from home: it takes the kind it came for if free there (that place's stock

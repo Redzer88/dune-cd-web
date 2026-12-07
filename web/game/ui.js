@@ -3099,7 +3099,7 @@ async function renderMap(sc, flight = false) {
       else { if ((g.st[o + 3] & 15) >> 2) g.st[o + 0x19] &= 0x7f; g.say(`troop ${t.id} at ${t.at?.name} now: ${JOBS[cl] ?? cl}`); }
       done(); };
     const spice = [COMMAND1[116], () => job(o === 0x8e0 ? 1 : 0)], army = [COMMAND1[117], () => job(4)], eco = [COMMAND1[118], () => job(8), !(g.st[0xa] & 0x20)];   // 6a71, 6a83, 6a87
-    const search = [COMMAND1[92], () => { const was = g.st[o + 0x19], b = g.kitWanted(o); if (b != null) g.setw(0x1203, 0xe8 + b); const r = g.searchKit(t.i); if (r === 'took') troopRemark(t, 0x0c, was); else if (r !== 'trip') troopRemark(t, r === 'none' ? 0x0e : 0x0f); done(); }, g.phase < 0x10];   // 776d / 7734 / 775c
+    const search = [COMMAND1[92], () => { const was = g.st[o + 0x19], b = g.kitWanted(o); if (b != null) g.setw(0x1203, 0xe8 + b); const r = g.searchKit(t.i, () => { g.askStart(); troopRemark(t, 0x0a); return g.answeredYes; }); if (r === 'took') troopRemark(t, 0x0c, was); else if (r === 'refused') g.say(`troop ${t.id} refuses the search`); else if (r !== 'trip') troopRemark(t, r === 'none' ? 0x0e : 0x0f); done(); }, g.phase < 0x10];   // 776d / 7734 / 775c
     if (nib === 2) cmds.push(spice, army, eco);
     else if (nib === 5) cmds.push([COMMAND1[95], () => job(6)]);                                                    // 6a2f
     else if (grp === 0) cmds.push(search, army, eco);

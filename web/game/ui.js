@@ -1357,7 +1357,7 @@ async function commPaint(cv, o) {
 }
 const commState = () => ({ glow: V.comm?.glow ?? 1, tick: 0, flick: false, portrait: V.comm?.portrait ?? null, planet: !!V.comm?.planet, space: V.comm?.space ?? null });
 async function commCanvas(o = {}) { const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic comm', width: 320, height: 152 }); await commPaint(cv, { ...commState(), ...o }); return cv; }   // (no z-index: the glow is part of the room's picture and the people stand in front of it, as drawn after it)
-const persFront = sc => sc.querySelectorAll('.pers').forEach(n => n.parentNode === sc && sc.append(n));
+const commPut = (sc, cv) => { const p = sc.querySelector(':scope > .pers'); p ? sc.insertBefore(cv, p) : sc.append(cv); };   // the glow belongs to the room's picture: under the people and the room's later items (the table covers Duncan: the overlays after each marker)
 const commLive = async o => { const cv = document.querySelector('#scene canvas.comm'); if (cv) await commPaint(cv, o); };
 const commFade = i => { let k = i & 7; if (k >= 5) k = 8 - k; return k + 2; };   // 27b6: the glow's level while it fades
 const commVoiceDone = ms => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const a = voice?.audio; if (Date.now() - t0 > 250 && (!a || a.paused || a.ended) || Date.now() - t0 > ms) { clearInterval(t); r(); } }, 40); });   // aba9: until the voice is done, at most 1000 ticks
@@ -2006,12 +2006,12 @@ async function render() {
     if (V.finalUp) sc.append(...V.finalUp);   // the final picture stays over the room until the credits
     if (V.comm && !(palace && V.rec === 8)) V.comm = null;   // walked out of the room
     if (V.comm && palace && V.rec === 8) { const showing = V.comm.stage === 'show', cw = showing ? { id: V.comm.sender, name: PEOPLE[V.comm.sender] } : null;
-      sc.append(await commCanvas(showing ? { portrait: null } : {})); persFront(sc);   // (the portrait on the screen is the picture before the cut; the close-up replaces it)
+      commPut(sc, await commCanvas(showing ? { portrait: null } : {}));   // (the portrait on the screen is the picture before the cut; the close-up replaces it)
       if (showing && HEADS && HEADSHEET[cw.id]) { const [px, py] = COMM_PORTRAIT[cw.id] ?? [157, 12]; (V.roomSpots ??= [])[cw.id] = [px, 9]; V.cuOn = false; const tags = [...sc.querySelectorAll(':scope > .tag, :scope > .cap')]; zoomBack(sc, cw); sc.append(...tags); }   // MODEL: the background close-up is the 80x38 window (zoomBack: dx, by) fitted to the user's capture: the red screens at the bottom right, so it starts at the portrait's place (the game's own spot for a caller is not found)
       if (V.comm.stage === 'show') { const w = cw; if (HEADS && HEADSHEET[w.id]) { V.cuOn = true; sc.append(await headCanvas(w)); closeUpWords(sc, V.comm.text, w); } else closeUpWords(sc, V.comm.text); }   // 296f -> 96f1: the caller speaks the line as in a conversation, his head close up (the user's capture: the Emperor with the canister showing the amount); MODEL: the backdrop is the room's picture, not the game's zoom
       return show(sc, commRows(), null); }   // the incoming call, the message list, the caller (seg000:2806-2990)
     // a message waiting ([C9] > 0): the room is lit as the original shows it on entering - the panels, the three screens with their static, the glow at level 1 (the user's capture; the game's code for it is not found)
-    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) { sc.append(await commCanvas({ flick: true })); persFront(sc); }
+    if (palace && V.rec === 8 && g.st[0xc9] > 0 && !V.conv && !V.notice) commPut(sc, await commCanvas({ flick: true }));
     if (V.script) return show(sc, [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])], null);   // a cutscene: a click goes on (1fba / 1fae)
     if (V.ship) cmds.unshift(['Accept', () => shipChoice('accept')], ['Argue', () => shipChoice('argue'), !V.ship.opts.slice(V.ship.i + 1).some(x => x > 0)], ['Refuse', () => shipChoice('refuse')]);
     if (s.k === 0 && V.rec === 9 && !V.conv && !V.script) cmds.push([COMMAND1[0x98], () => dissolve(async () => { V.mirror = true; V.globeMenu = null; lastPanel = null; await render(); }, 4)]);   // 2f99: room 9 (Jessica's) - LOOK AT MIRROR (DS:21F0 -> 0ea6): transition 4 (DNVGA 3130)

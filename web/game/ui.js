@@ -1058,11 +1058,14 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; { const pid = w.slot ?? w.id; if (pid < 23) V.figPos[pid] = [m.x, m.y]; } (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
     if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
-    const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
+    // 3d58-3d70: the figure by the person's state - Gurney (4) lying injured while [2A] is 0x15 up to 0x20 (127c), picture 0x11 drawn 0x35 lower;
+    // the Harkonnen captain (0x0C) once held ([10A7] bit 0x10), picture 0x12
+    const ph = g.st[0x2a], lying = w.id === 4 && !w.troopO && ph >= 0x15 && ph < 0x20, held = w.id === 12 && (g.st[0x10a7] & 0x10);
+    const sp = lying ? PERS[0x22] : held ? PERS[0x24] : w.sprite, sp2 = lying ? PERS[0x23] : held ? PERS[0x25] : w.sprite2, my = m.y + (lying ? 0x35 : 0), f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
-    for (const q of w === skip ? [] : [sp, w.sprite2].filter(x => x && x.w > 10))   // (the speaker of a close-up is not drawn in the zoomed room: his head is the picture of him)
-      sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+    for (const q of w === skip ? [] : [sp, sp2].filter(x => x && x.w > 10))   // (the speaker of a close-up is not drawn in the zoomed room: his head is the picture of him)
+      sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${my / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).

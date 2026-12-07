@@ -985,11 +985,11 @@ function troopLeaders(s, recIdx) {
 function rallyCheck() { const st = g.st; if (g.w(0xac) < 1000 || st[0x29] > 100) return 0; return ((100 - st[0x29]) >> 2) > st[0x36] ? 2 : 0; }
 // 961b: a yes rallies the troop (66ce); troop 3 (the prospectors) gets 24 more motivation
 function rallyLeader(w, ev) { const o = w.troopO, i = (o - 0x8aa) / 27; g.rally(i); if (o === 0x8e0) { g.st[o + 0x15] = g.st[o + 0x15] + 0x18 & 255; g.st[0x36] = g.st[0x36] + 0x18 & 255; } ev.push(`troop ${g.st[o]} joins Paul`); }
-function placePeople(sc, sheet, layout, who) {
+function placePeople(sc, sheet, layout, who, skip = null) {
   who = who.filter(w => w.troopO || !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // (a troop leader is never one of Paul's companions)   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
   who.forEach((w, i) => { const id = w.slot ?? (w.id < 16 ? w.id : 16 + i); let k = (id + (g.st[0xc5] & 15)) % (n || 1); if (slots[k] != null) k = slots.indexOf(null); if (k >= 0) slots[k] = w; });
-  drawSlots(sc, sheet, layout, slots);
+  drawSlots(sc, sheet, layout, slots, skip);
 }
 /** The room's person slots drawn at the layout's markers (the slots are read from the last marker backwards). */
 // seg000:d50f -> 9285: on the main view, the pointer over the picture (y < 152) is tested against the people's marker positions in their order (DS:47F8,
@@ -1013,7 +1013,7 @@ document.addEventListener('click', e => {
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
   if (id != null && id < 23) V.panelRunName(COMMAND1[119 + id]);
 });
-function drawSlots(sc, sheet, layout, slots) {
+function drawSlots(sc, sheet, layout, slots, skip = null) {
   V.roomSpots = [];   // [47F8] filled again for this room
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
@@ -1022,7 +1022,7 @@ function drawSlots(sc, sheet, layout, slots) {
     const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
-    for (const q of [sp, w.sprite2].filter(x => x && x.w > 10))
+    for (const q of w === skip ? [] : [sp, w.sprite2].filter(x => x && x.w > 10))   // (the speaker of a close-up is not drawn in the zoomed room: his head is the picture of him)
       sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${m.y / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
@@ -1998,7 +1998,7 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
-    if (cast) drawSlots(sc, salOf(s), layout, cast); else placePeople(sc, salOf(s), layout, who);   // the room's people are drawn in a close-up too: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
+    if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, who, cuW);   // the room's people are drawn in a close-up too: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
     if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);

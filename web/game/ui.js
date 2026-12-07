@@ -38,11 +38,13 @@ async function fadeToNewHour() {
 const MIXDEF = [0.89, 0.79, 0.44];
 let muted = (() => { try { return localStorage.getItem('dune.mute') === '1'; } catch { return false; } })();   // the page's own mute (not the game's mixer): every sound goes through mixVol
 const mixVol = i => muted ? 0 : (V.mix?.vol ?? MIXDEF)[i];
-// ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT runs at 200 Hz, 12001 ticks make one clock unit = about 60 s, 16 units a day = 16 minutes; the clock stands still while
-// [2788] is raised, which happens when the head goes down: the book, the Mixer, save and load, message screens) ----
+// ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT at 200.3 Hz (divisor 0x1745, e8a5), 12001 ticks ([146E] = 12000) make one
+// clock unit = about 60 s, 16 units a day = 16 minutes). It stands still while [2788] is raised (b2b9), which only these do: the mirror (0ea6), an event
+// script (177e, until 1755), a notice (2c5d, its 3000-tick wait), the globe (aeec), the load/save menu (b2aa) and the P pause (de8e). Talks, the book and
+// the Mixer Panel do not stop it. (A hidden browser tab also stops ours: not the game's behaviour, but the tab's timers are throttled there.) ----
 let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; } catch { return true; } })(), clockLast = performance.now();
 setInterval(() => {
-  const now = performance.now(), still = document.hidden || !clockOn || !g || V.kind === 'book' || V.kind === 'mixer' || V.turning;
+  const now = performance.now(), still = document.hidden || !clockOn || !g || V.mirror || V.script || V.notice || V.kind === 'globe' || V.globeMenu || V.overLoad;
   if (still) { clockLast = now; return; }
   if (now - clockLast >= 60000 && V.kind === 'gameover') clockLast = now;   // the game has ended: time stands still
   if (now - clockLast >= 60000) { clockLast += 60000; g.advanceHours(1); persist(); if ((V.kind === 'outside' || V.kind === 'cave') && !V.conv && !V.plan) fadeToNewHour(); }

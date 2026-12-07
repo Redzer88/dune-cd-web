@@ -2047,7 +2047,7 @@ async function render() {
     if (s.k === 0 && V.rec === 8 && g.mail.inbox.length + g.mail.seen.length > 0) cmds.push(['View new messages', () => commView('new'), !g.mail.inbox.length], ['Messages already seen', () => commView('old'), !g.mail.seen.length]);
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) V.conv = null;                              // walked away: the conversation is over
-    if (partner && V.pendingLeave) cmds = cmds.filter(c => MOVES.some(([re]) => re.test(c[0])));   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
+    if (partner && V.pendingLeave) cmds = convCmds(partner).map(c => [c[0], () => {}]);   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
     else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; c[1](); }, c[2]]);   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
       cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner), ...moves]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)

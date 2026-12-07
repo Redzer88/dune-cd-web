@@ -2036,10 +2036,12 @@ async function render() {
   }
   if (V.kind === 'outside') {
     const desert = !!V.desert, op = V.sun ? { pic: 'SUN' } : outdoorPic(), pic = op.pic, at = !desert;   // seg000:380c: the picture from Paul's position
-    if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
+    const battle = !desert && g.st[0x2b] && g.w(0x114e) === s.o;   // 2dd3: with [2B] up every picture of Paul's place is the night attack (intro_28_night_attack_start), the close-ups' too
+    if (battle) sc.append(await battleCanvas());
+    else if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
     const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come ?? companions().includes(V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
-    if (at && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
+    if (at && !battle && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
     const zoomed = cuW && cuW.id === 13;   // 3af9: only the smuggler stands at a marker (the village's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
@@ -2059,7 +2061,7 @@ async function render() {
       if (live) { const L = H.seqs[0]; let i = 0; moisSound(true);   // SN5 is one block repeated without end (its script: rep 65536): the engine runs while the harvester is in view
         const t = setInterval(() => { if (!mc.isConnected) { if (!document.querySelector('#scene canvas.mois')) moisSound(false); return clearInterval(t); } drawList(L[i]); i = (i + 1) % L.length; }, 80); }
     } else moisSound(false);
-    if (at && !zoomed) {
+    if (at && !zoomed && !battle) {
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });

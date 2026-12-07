@@ -49,7 +49,7 @@ The 713 dialogue conditions read 117 state values. For each I compared the game'
 `[FB]` (on the map), `[F4]/[F5]` (open-desert exposure now wears off, 1B23), and `[4E]/[11CE]` (the place the lines speak of).
 
 Still open in this class:
-- **`[4E]` on arrival is a model.** 12 of 13 original saves have `[11CE]` = Paul's place, but the call that sets it on arrival is not in the listing.
+- **`[4E]` on arrival: found (2026-12-07).** 3127 (the people at Paul's place, run from 3090 at every room's menu) ends with 316a: 331e on [114E] when Paul is in a place, so [11CE]/[4E] follow Paul on every room drawn. Ported in `troopLeaders`.
   Other 331E call sites are only partly ported: the hourly restore (1B86), notices (2B09/2B25 save and restore it, 2BF1/2C1D do not), 6A59 and 9361.
 - **`[60]-[66]`, `[85]`, `[B6]-[BA]`** are read by lines but I have not traced their writers; `[B6]-[BA]` are only read by globe code in ours.
 

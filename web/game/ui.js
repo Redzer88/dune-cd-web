@@ -3409,8 +3409,12 @@ async function renderMap(sc, flight = false) {
   if (!flight) { const win = (V.overlay || mp.mode === 'move') && densBox ? [densBox[0] + 5, densBox[1] + 7, densBox[0] + 5 + 160, densBox[1] + 7 + 89] : [4, 4, 316, 148];
     const band = (dir, x0, y0, x1, y1, dx, dy) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(320, x1); y1 = Math.min(152, y1); if (x1 <= x0 || y1 <= y0) return;
       hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${x0 / 3.2}%;top:${y0 / 1.52}%;width:${(x1 - x0) / 3.2}%;height:${(y1 - y0) / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })); };
-    band('left', win[0] - 50, win[1], win[0], win[3], -1, 0); band('right', win[2], win[1], win[2] + 50, win[3], 1, 0);
-    if (mp.view.row > -75) band('up', win[0], win[1] - 25, win[2], win[1], 0, -1); if (mp.view.row < 75) band('down', win[0], win[3], win[2], win[3] + 25, 0, 1); }
+    band('left', win[0] - 49, win[1], win[0] + 1, win[3], -1, 0); band('right', win[2], win[1], win[2] + 50, win[3], 1, 0);   // dca1-dcb5: x0 - x and x - x1 under 0x32, unsigned (x0 itself counts)
+    if (mp.view.row > -75) band('up', win[0], win[1] - 24, win[2], win[1] + 1, 0, -1); if (mp.view.row < 75) band('down', win[0], win[3], win[2], win[3] + 25, 0, 1);
+    // DOS keeps the pointer on the screen: pushed past the picture's edge it stays on the edge, in the band. Ours leaves the picture, so a pointer just
+    // outside it is taken as on its edge (clamped) and gets that band's arrow and click
+    V.mapEdge = { win, up: mp.view.row > -75, down: mp.view.row < 75, scroll: mapScroll }; }
+  else V.mapEdge = null;
   // 5c76 -> 5cca: with only the density window up, a click on the open map outside it closes it (58fa)
   hot.addEventListener('click', ev => { if (ev.target !== hot || flight || !V.overlay || mp.mode !== 'idle') return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;
     if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
@@ -3467,7 +3471,16 @@ window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
 if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
 render();
-root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor('arrow');   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
+root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor('arrow');
+{ const edgeDir = ev => { const e = V.mapEdge, sc = document.getElementById('scene'); if (!e || V.kind !== 'map' || !sc) return null; const r = sc.getBoundingClientRect();
+    if (ev.clientX >= r.left && ev.clientX < r.right && ev.clientY >= r.top && ev.clientY < r.bottom) return null;   // over the picture: its own bands answer
+    if (ev.clientX < r.left - 80 || ev.clientX > r.right + 80 || ev.clientY < r.top - 80 || ev.clientY > r.bottom + 40) return null;   // (only near the picture)
+    const gx = Math.min(319, Math.max(0, (ev.clientX - r.left) / r.width * 320)), gy = Math.min(151, Math.max(0, (ev.clientY - r.top) / r.height * 152)), [x0, y0, x1, y1] = e.win;
+    if (gy >= y0 && gy < y1) { if (x0 - gx >= 0 && x0 - gx < 50) return ['left', -1, 0]; if (gx - x1 >= 0 && gx - x1 < 50) return ['right', 1, 0]; }   // dc94-dcb5
+    if (gx >= x0 && gx < x1) { if (e.up && y0 - gy >= 0 && y0 - gy < 25) return ['up', 0, -1]; if (e.down && gy - y1 >= 0 && gy - y1 < 25) return ['down', 0, 1]; }   // dcb9-dcda
+    return null; };
+  document.addEventListener('mousemove', ev => { const d = edgeDir(ev); document.body.style.cursor = gameCursor(d ? d[0] : 'arrow'); });
+  document.addEventListener('click', ev => { const d = edgeDir(ev); if (d) V.mapEdge.scroll(d[1], d[2]); }); }   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
 // seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
 // that click, then the intro runs (Esc: the story pages, Esc: the game). Once a browser session (sessionStorage), so a reload goes straight back in.
 (() => { let seen = false; try { seen = sessionStorage.getItem('dune.introSeen') === '1'; sessionStorage.setItem('dune.introSeen', '1'); } catch {}

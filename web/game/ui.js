@@ -1004,20 +1004,20 @@ document.addEventListener('mousemove', e => {
   const sc = document.getElementById('scene'); if (!sc || !V.panelSelName || V.conv || V.script || (V.kind !== 'cave' && V.kind !== 'outside')) return;
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
-  V.panelSelName(id != null && id < 16 ? COMMAND1[119 + id] : null);
+  V.panelSelName(id != null && id < 23 ? COMMAND1[119 + id] : null);
 });
 // d50f: the person under the pointer is the panel's command (0x78 + the person's number): a click on the picture runs it, as a click on the row does
 document.addEventListener('click', e => {
   const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
-  if (id != null && id < 16) V.panelRunName(COMMAND1[119 + id]);
+  if (id != null && id < 23) V.panelRunName(COMMAND1[119 + id]);
 });
 function drawSlots(sc, sheet, layout, slots) {
   V.roomSpots = [];   // [47F8] filled again for this room
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
-  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; if (w.id < 23) V.figPos[w.id] = [m.x, m.y]; (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
+  markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; { const pid = w.slot ?? w.id; if (pid < 23) V.figPos[pid] = [m.x, m.y]; } (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
     if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
     const sp = w.sprite, f = SCALE[(m.f >> 1) & 7];
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the

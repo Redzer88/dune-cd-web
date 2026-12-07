@@ -3478,10 +3478,9 @@ render();
 root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor('arrow');
 { const edgeDir = ev => { const e = V.mapEdge, sc = document.getElementById('scene'); if (!e || V.kind !== 'map' || !sc) return null; const r = sc.getBoundingClientRect();
     if (ev.clientX >= r.left && ev.clientX < r.right && ev.clientY >= r.top && ev.clientY < r.bottom) return null;   // over the picture: its own bands answer
-    if (ev.clientX < r.left - 80 || ev.clientX > r.right + 80 || ev.clientY < r.top - 80 || ev.clientY > r.bottom + 40) return null;   // (only near the picture)
+    if (ev.clientX < r.left - 80 || ev.clientX > r.right + 80 || ev.clientY < r.top || ev.clientY >= r.bottom) return null;   // only beside the picture, on its rows: above is the page, below is the panel (the DOS pointer is on the panel there, not clamped)
     const gx = Math.min(319, Math.max(0, (ev.clientX - r.left) / r.width * 320)), gy = Math.min(151, Math.max(0, (ev.clientY - r.top) / r.height * 152)), [x0, y0, x1, y1] = e.win;
     if (gy >= y0 && gy < y1) { if (x0 - gx >= 0 && x0 - gx < 50) return ['left', -1, 0]; if (gx - x1 >= 0 && gx - x1 < 50) return ['right', 1, 0]; }   // dc94-dcb5
-    if (gx >= x0 && gx < x1) { if (e.up && y0 - gy >= 0 && y0 - gy < 25) return ['up', 0, -1]; if (e.down && gy - y1 >= 0 && gy - y1 < 25) return ['down', 0, 1]; }   // dcb9-dcda
     return null; };
   document.addEventListener('mousemove', ev => { const d = edgeDir(ev); document.body.style.cursor = gameCursor(d ? d[0] : 'arrow'); });
   document.addEventListener('click', ev => { const d = edgeDir(ev); if (d) V.mapEdge.scroll(d[1], d[2]); }); }   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)

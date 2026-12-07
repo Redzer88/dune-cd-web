@@ -1050,7 +1050,7 @@ function talk(w, topic) {
     if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
       const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
-      if (nw) { V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
+      if (nw) { (V.roomSpots ??= [])[nw.slot] = V.roomSpots[w.slot ?? w.id] ?? V.roomSpots[nw.slot]; /* the figure stays where he stood: the close-up's zoom (3d3c: [47F8] by person) goes on with the chief's number, the room is not drawn again in the middle of the talk */ if (V.figPos && V.figPos[w.slot ?? w.id]) V.figPos[nw.slot] = V.figPos[w.slot ?? w.id]; V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
     else if (topic === 5 && g.answeredYes) { const out = join(w.id); ev.push(w.name + ' comes with you' + (out != null ? `; ${PEOPLE[out]} leaves you` : ''));
       if (out != null) V.pendingReact = 0x64 + st[0xfd8 + 16 * out + 14]; }   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { leave(w.id); ev.push(w.name + ' stays here'); }   // 9543: the same check for Stay here

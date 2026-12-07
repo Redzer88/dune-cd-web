@@ -142,3 +142,5 @@ All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79
 - redraws (846c, 6ebf).
 
 **Next:** trace a battle in the original with `tools/emu_scene.py` from a DOSBox save taken during one (a raid on a sietch with Paul there, or an attack under way), and diff it against ours, as for the shipment.
+
+**Checked against the original (7 December 2026):** the user's DOSBox save at day 17, phase 0x39, with a troop spying. `tools/emu_sweep.sh` over 48 hours ran 114 routine runs (the troops' hour 6c6f, 1d9f, the daily 1c46 / 63f0, raids 1f64, the Emperor 20a4, 1dda, 1d10). Every one leaves the state, the map and the random seeds identical to the game's. The window included a Harkonnen raid (day 19 at 4 a.m.), spies caught (day 20 at 8 a.m.) and a worm taking men. Not covered: the menu paths that give orders (ESPIONAGE, ATTACK, MOVE), which are page code; check those with `tools/emu_scene.py`.

@@ -457,7 +457,7 @@ function cardNumber(w) {
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
 const CARDSEQ = (sheet, seq, purple) => sheet === 'EMPR' ? [5, 5] : sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
-async function headCanvas(w) {
+async function headCanvas(w, still = false) {   // still: no lip sync (a vision's speaker: his mouth stays at rest)
   const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
@@ -469,9 +469,9 @@ async function headCanvas(w) {
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
-    const vo = voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
+    const vo = still ? null : voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
-    const talking = vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
+    const talking = still ? false : vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
     if (n != null) last = V.cardLast = { n, purple };
     if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
     else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // and lowers (the Emperor's canister: MODEL, the same frames backwards)
@@ -1883,7 +1883,7 @@ async function render() {
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
     sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
-    let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w); head.style.visibility = 'hidden'; }   // drawn into the picture the wave copies (your recording: the speaker waves too)
+    let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w, true); head.style.visibility = 'hidden'; }   // the vision's speaker does not lip-sync (the user's play of the original)   // drawn into the picture the wave copies (your recording: the speaker waves too)
     // with the Mixer on Balloons the map window is not drawn (a2a0: [28E7] = 1) and the balloon goes into the rippling picture under the speaker
     const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), x: balloonX(w) }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
     const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;

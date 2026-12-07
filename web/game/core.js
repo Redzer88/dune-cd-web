@@ -32,7 +32,7 @@ export function setMapBytes(m) { MAPH = m; }
 export function mapIndex(x, y) { const a = Math.min(98, Math.abs(y)), bp = 2 * ROWW[a], p = bp * x, col = Math.floor(p / 65536) + (p >> 15 & 1); return [25340 + (y < 0 ? -ROWOFF[a] : ROWOFF[a]) + col, bp]; }
 
 export class Game {
-  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.extra = { news: [], mv2: true, lists: true }; }
+  constructor(state, dlg = null, plane = null) { this.st = Uint8Array.from(state); this.dlg = dlg ? Uint8Array.from(dlg) : null; this.plane = plane ? Uint8Array.from(plane) : null; this.log = []; this.contact = 0; this.extra = { news: [], mv2: true, lists: true }; }   // contact: [1954], the troop in contact on the Dune Map (runtime only, not saved)
   // ---- raw accessors ----
   w(o) { return this.st[o] | this.st[o + 1] << 8; }
   setw(o, v) { this.st[o] = v & 255; this.st[o + 1] = v >> 8 & 255; }
@@ -190,10 +190,20 @@ export class Game {
     else if ((nib & 3) === 3) return this.kitTrip(o);   // 83b6-83ba -> 841f
     this.settle(o);
   }
-  /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: 85cc (a full list), the figure on screen. */
+  /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: the figure on screen. */
   settle(o) {
-    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf; this.equipment(o, this.w(o + 4), 1);
+    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf; this.fullList(o, this.w(o + 4)); this.equipment(o, this.w(o + 4), 1);
     if (st[o + 3] < 0x80) this.setJobCode(o, st[o + 3] & 15, true);
+  }
+  /** seg000:85cc: a Fremen troop that has just been listed at d without a free Fremen slot (+2 above 8, +10 bit 0x80 clear) comes out of the list again (858c);
+   *  the first troop listed there that is out of the fight (+3 bit 0x20, not a Harkonnen) is disbanded to make room (66b1; the screen's figure calls e270 / e283
+   *  are not ported); then the arriving troop is listed again (851f). MODEL: the game's walk has no stop at the end of the list; here it ends there. */
+  fullList(o, d) {
+    const st = this.st; if ((this.w(o + 0x10) & 0x80) || st[o + 2] <= 8) return;
+    this.listRemove(o);
+    const q = this.listed(d).find(x => !(this.w(x + 0x10) & 0x80) && (st[x + 3] & 0x20));
+    if (q != null) { this.say(`troop ${st[q]} leaves ${this.sietchByPtr(d)?.name} to make room`); this.disband(q); }
+    this.listAdd(o, d);
   }
   /** seg000:6acb / 6ad4: a troop takes job cl (the whole +3 byte): flags cleared, whether it can work (6c15), the job clock restarts (6b25),
    * and +12 notes the kind of work it has done (0x2000 spice, 0x4000 army, 0x8000 ecology) for 6d7b. force: 6ad4 (no check for the same job). */
@@ -217,12 +227,12 @@ export class Game {
     this.gurneyTrainers();                               // 6c46
     for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i;   // 6cc6: the 67 troop records end at 0FBB (the 68th, id 0, ends the table)
       if (this.w(o + 0x12) & 0x430) {            // 6cd3: held troops (0x400: set by the story event 1e43 until Paul visits, 1eb1) still walk; with [00FA] set 0x30 is cleared and the others work
-        if (st[o + 3] & 0x40) { this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }
+        if (st[o + 3] & 0x40) { if (st[o] !== this.contact) this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // 6ced: the troop in contact on the map ([1954]) does not step
         if (!st[0xfa]) continue; st[o + 0x12] &= 0xcf; if (this.w(o + 0x12) & 0x400) continue;
       }
       if (st[o + 0x1a] < 0x14 && this.merge(o)) continue;
       if (st[o + 3] & 0xa0) continue;
-      if (st[o + 3] & 0x40) { this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // NOT PORTED: the troop Paul travels with ([1954]) is skipped
+      if (st[o + 3] & 0x40) { if (st[o] !== this.contact) this.walk(i, st[o + 0x19] & 0x40 ? 8 : 4); continue; }   // 6ced
       const d = this.w(o + 4), nib = st[o + 3] & 15;
       if (nib === 0) this.mineHour(i, d); else if (nib === 1) this.prospectHour(i, d);
       else if (nib === 4) this.trainHour(o, d); else if (nib === 6) this.attackHour(o, d);
@@ -562,22 +572,61 @@ export class Game {
     }
     const { h } = this.forces(d); if (!h) return this.attackWon(d);
     const strikes = mode ?? this.rand()[0] < st[0x9c];
-    if (strikes) {                                        // 73ef: this troop strikes; its force is shared out over the Harkonnen troops there
-      const [nh] = this.fighters(d); let a = this.strength(o); if (nh) a = Math.floor(a / nh); a &= 255;
-      const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
-      for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
-        const k = this.blow(q, dl); kills += k; st[q + 0x1a] -= k; if (st[q + 0x1a] > 0) continue;
-        st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) { st[q + 0x19] &= 0xfb; this.equipment(q, this.w(q + 4), -1); } }   // 7575-757e: one time in four the fallen troop's kit (but not its atomics, bit 0x04) is lost with it: 7f75 takes it off the place's stock (the other times it stays there, free)
-      this.setw(o + 0xc, this.w(o + 0xc) + kills & 0xffff);
-      if (!alive) this.attackWon(d);
-      return;
-    }
-    let dx = this.w(0x94); if (st[0x60]) dx = Math.floor(dx / st[0x60]);   // 751d: the Harkonnens strike back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e)
+    if (strikes) this.attackerStrikes(o, d); else this.harkonnenStrikes(o, d);   // 73ef / 751d
+  }
+  /** seg000:73ef: the attacking troop o strikes; its force is shared out over the Harkonnen troops at d (also what 7419 runs for each attacker in a MASSIVE ATTACK). */
+  attackerStrikes(o, d) {
+    const st = this.st;
+    const [nh] = this.fighters(d); let a = this.strength(o); if (nh) a = Math.floor(a / nh); a &= 255;
+    const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
+    for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
+      const k = this.blow(q, dl); kills += k; st[q + 0x1a] -= k; if (st[q + 0x1a] > 0) continue;
+      st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) { st[q + 0x19] &= 0xfb; this.equipment(q, this.w(q + 4), -1); } }   // 7575-757e: one time in four the fallen troop's kit (but not its atomics, bit 0x04) is lost with it (7f75)
+    this.setw(o + 0xc, this.w(o + 0xc) + kills & 0xffff);
+    if (!alive) this.attackWon(d);
+  }
+  /** seg000:751d: the Harkonnens strike the attacking troop o back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e) (also 7516 for each attacker in a MASSIVE ATTACK). */
+  harkonnenStrikes(o, d) {
+    const st = this.st;
+    let dx = this.w(0x94); if (st[0x60]) dx = Math.floor(dx / st[0x60]);
     const k = this.blow(o, dx); this.setw(o + 0xe, this.w(o + 0xe) + k & 0xffff); st[o + 0x1a] -= k;
     if (st[o + 0x1a] > 0) return;
     st[o + 0x1a] = (this.randMasked(0x7f) & 255) + 0x1e;  // the troop falls back with what is left (30-157 men) and is out of the fight
     this.outOfFight(o); this.say(`troop ${st[o]} is beaten back at ${this.sietchByPtr(d)?.name}`);
     if (!this.fighters(d)[1]) this.attackLost(d);
+  }
+  /** seg000:503c: is there a battle where Paul is ([2B], d = [114E])? [FD] and [2B] = 0; the place under attack (+0A bit 2) raises it (6144, the screen for it, is not ported); a fort the Atreides
+   *  took (5d36: +8 >= 0x28 and +0A bit 8) leaves it 0; Atreides attackers still fighting there (5098: job 6, not out of the fight) raise it; Harkonnens there with no attacker left set the
+   *  screen [46D9] = 4 (Paul is shot, the user's recording; here extra.battleScreen = 4). */
+  battleAt(d) {
+    const st = this.st; st[0xfd] = 0; st[0x2b] = 0;
+    if (st[d + 10] & 2) { st[0x2b]++; this.battleTide(d); return; }
+    if (st[d + 8] >= 0x28 && (st[d + 10] & 8)) return;
+    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; this.battleTide(d); return; }
+    if (h) this.extra.battleScreen = 4;
+  }
+  /** seg000:6144 -> 60f8 (callback 6155 over the place's list): [FD] = the tide of the battle at d, 0x80 + (F - H) x 128 / max(F, H), | 1. F = the Fremen attackers' survivors
+   *  share: men / (men + the blows they took, +0E); H = the Harkonnens' men / (men + the blows the attackers dealt, +0C). 0x80 = even; the gauge the battle screen would draw. */
+  battleTide(d) {
+    const st = this.st; let men = 0, dealt = 0, taken = 0, hk = 0;
+    for (const o of this.listed(d)) { const n = st[o + 0x1a];
+      if (st[o + 0x10] & 0x80) hk += n; else if (st[o + 3] === 6) { men += n; dealt += this.w(o + 0xc); taken += this.w(o + 0xe); } }
+    const f = (taken + men) & 0xffff ? Math.floor(men * 256 / ((taken + men) & 0xffff)) & 0xffff : 0, h = (dealt + hk) & 0xffff ? Math.floor(hk * 256 / ((dealt + hk) & 0xffff)) & 0xffff : 0;
+    const m = Math.max(f, h); let ax = f - h; if (m) ax = Math.trunc(ax * 256 / m); ax >>= 1;
+    st[0xfd] = ((ax + 0x80) & 255) | 1;
+  }
+  /** seg000:1bec (end of every hour, 1b8d after a MASSIVE ATTACK): with a battle on ([2B]), 503c looks again; once it is over [473B] bit 0 is set (the notice that it ended, b21) - extra.battleOver. */
+  battleCheck() {
+    const st = this.st; if (!st[0x2b]) return;
+    this.battleAt(this.w(0x114e));
+    if (this.extra.battleScreen) this.extra.battleScreen = 6;   // 1bfa-1c01: a pending [46D9] (503c's 4 too) becomes 6
+    if (!st[0x2b]) this.extra.battleOver = true;
+  }
+  /** seg000:0fc5 FIGHT FOR A WHOLE DAY (command 0x9B, with a battle at Paul's place): up to 16 hours, one at a time (0fd9: [46DA] = 1, the clock + 1, the hour's work 1b23 = tick),
+   *  each ending with the battle check (1bec); the loop (loopne) stops as soon as [2B] is 0. The first hour is always taken. */
+  fightDay() {
+    const st = this.st; let c = 16;
+    do { this.tick(); this.battleCheck(); } while (--c > 0 && st[0x2b]);
   }
   /** seg000:668f: a Fremen troop is out of the fight (+3 0x20), loses its equipment, and Paul's charisma drops by 4 (6fb0). */
   outOfFight(o) { const st = this.st; if ((st[o + 3] & 0x20) || (st[o + 0x10] & 0x80)) return; st[o + 3] |= 0x20; st[o + 0x19] = 0; this.setw(o + 0xa, this.time); this.charismaDown(4); }
@@ -635,6 +684,7 @@ export class Game {
     }
     this.forces(d); if (!this.w(0x94) && st[0x2b]) this.attackWon(d);   // 7429 (MODEL: also when no attacking troop was there to notice it)
     this.setw(0x98, h0 - this.w(0x94) & 0xffff); this.setw(0x9a, a0 - this.w(0x96) & 0xffff);
+    this.battleCheck();   // jmp 1b8d -> 1bec: the battle is looked at again (503c)
     return { rounds, harkonnenLost: this.w(0x98), atreidesLost: this.w(0x9a), over: !st[0x2b] };
   }
   /** seg000:74b6: the attack on d fails (no Fremen attacker left): a sietch falls to the Harkonnens and becomes a fort ([27] - 1); the Fremen there are out of the fight, Harkonnen troops stand down.
@@ -1082,7 +1132,7 @@ export class Game {
    * The target (2017): the known Fremen sietch furthest north (+4 below 100) not under attack and with no held troops, with Fremen troops other than prospectors,
    * and a Harkonnen fort within 30 (a hidden one first, 5274) other than record 011C that has Harkonnen troops and no Fremen attackers.
    * Up to two Harkonnen troops from that fort go there at once (84a6 + 8357, +3 = 0x8D), the place is under attack (+0A 2), its free troops turn to attacking (83fd), the people there get code 1.
-   * The battle screen where Paul is: the page (night attack, MASSIVE ATTACK / FIGHT FOR A WHOLE DAY). NOT PORTED: 6144 ([FD] from 60F8), 5d50 (map marker). */
+   * When Paul is at that place (1ffa-2010) he is put in its room 1 with [0B] = 1 and the battle flag [2B] up (the page then shows the night attack: MASSIVE ATTACK / FIGHT FOR A WHOLE DAY). NOT PORTED: 5d50 (map marker). */
   raidHour() {
     const st = this.st;
     if (st[0x2a] < 0x3c) { const ax = this.time - this.w(0x1154); if (ax < 0x70) return; }
@@ -1108,6 +1158,7 @@ export class Game {
     st[di + 10] |= 2; this.allAttack(di);
     const id = 0x80 | ((di - 0x100) / 28 + 1) << 8; for (let k = 0; k < 9; k++) { const r = 0xfd8 + 16 * k; if (this.w(r + 2) === id) { st[r] = 1; st[r + 1] = st[di + 8]; } }
     this.notice(di === this.w(0x8e0 + 4) ? 0x0f0d : 0x0f0c, di);   // 1fe7: 0x0D when troop 3 (the prospectors) is there
+    if (this.w(6) === id) { this.setw(4, 1 | st[di + 8] << 8); st[0x0b] = 1; st[0x2b] = 1; this.extra.battleStart = true; this.battleTide(di); }   // 1ffa-2010: Paul is at the raided place: [4] = room 1 of its kind, [0B] = 1, [473B] |= 1, [2B] = 1, 6144
     this.say(`the Harkonnens attack ${this.sietchByPtr(di)?.name} from ${this.sietchByPtr(bp)?.name}`);
   }
   /** seg000:83fd -> 8403: every rallied troop at d still in the fight turns to attacking (6acb job 6); prospectors stop instead (7085). */

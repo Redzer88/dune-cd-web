@@ -1562,7 +1562,7 @@ async function massiveUi() {   // 7317 then 7373-7391: 20 steps of about 0x28 ti
 }
 async function fightDayUi() {   // 0fc5: up to 16 hours, each with its updates, while the battle goes on ([2B])
   battleFury = 1; V.blocked = true;
-  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); persist(); await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
+  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); g.battleCheck(); persist();   /* 0fc5: each hour is followed by the battle check (1bec -> 503c) */ await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
   render();
 }
 let moisSrc = null;   // the harvester's engine (SN5), looped while it is in the desert view
@@ -1871,6 +1871,7 @@ async function render() {
   g.st[0xfb] = V.kind === 'map' ? 0xff : 0;   // 5a3d: the Dune map sets [FB] = FF, leaving it clears it (5a10): a troop leader's list (person 0x0F) gives the map's figures box when > 127, his spoken lines when < 128
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
+  g.contact = (V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null ? g.st[0x8aa + 27 * V.mp.troop] : 0;   // [1954]: the troop whose contact box is up on the Dune Map; the hour's walk skips it (6cef), the map closing clears it (5adf)
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
     if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (V.kind === 'map') {} else if (!(V.kind === 'cave' && V.conv)) return scriptStep(); else V.conv.script = true; } }   // on the map the line that started it stays too, with Continue...
   bookOverlay?.remove(); bookOverlay = null;

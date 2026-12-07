@@ -132,3 +132,23 @@ Items built from the code (or measured once) that still want a capture of the re
 - **A fallen troop's equipment (7F75)**: one time in four its kit (not the atomics) is lost from the place's stock.
 - **The place the lines read on arrival ([11CE] / [4E])**: a model from the original's saves; Gurney's phase 13 and 16 hints, Chani's and Harah's place lines depend on it.
 - **Comms room**: the lit room while a message waits (from a capture), the Emperor's reply after a shipment, and the Baron's / Feyd's messages (only the Emperor's first has been played through).
+
+## From the cloud session (2026-12-07, merged)
+- A full sietch list on arrival (seg000:85cc, built from the code 2026-12-07; only a synthetic test so far): a Fremen troop reaching a place with no free
+  Fremen slot (more than 8 listed) leaves the list again, the first troop there that is out of the fight (+3 bit 0x20, not Harkonnen) is disbanded
+  (66b1), then it is listed again (851f). To confirm: tools/emu_js.mjs with a staged place (SETUP) against the game; and in DOSBox, a ninth troop
+  arriving at a full sietch with one troop out of the fight there. Not seen: what happens with no such troop (the game walks past the list's end).
+- The troop in contact on the Dune Map stands still while hours pass (seg000:6ced, [1954]; built from the code 2026-12-07). To confirm in DOSBox:
+  contact a walking troop, spend hours on the map (another troop's orders, say), and see whether its position changes; leave the map and check it
+  walks again.
+- The equipment trip (841f) was re-read against the code on 2026-12-07 and agrees; the full trip is checked hour by hour in the emulator already
+  (tools/emu_cases.sh), only the web's old g.extra.equip stand-in for older saves is a model.
+- MASSIVE ATTACK (seg000:7317, logic built from the code 2026-12-07, not offered in the web menu yet): one roll against the balance [9C] picks the strikers for up to 16
+  rounds; [98] / [9A] hold the strength each side lost; the 20 picture draws move the e3b7 seed. To confirm with the emulator: stage a battle at Paul's place and compare state,
+  [98] / [9A] and the three seeds after the command; in DOSBox: whether one command can really run the whole battle one-sided (the single roll), and what the screen shows.
+- FIGHT FOR A WHOLE DAY (seg000:0fc5, logic built from the code 2026-12-07, not offered in the web menu yet): up to 16 hours, one at a time, each followed by the battle check
+  (503c); it should stop at once when the last attacker is out of the fight or the place is won. To confirm in DOSBox: a day of fighting at a place under attack runs the whole
+  16 hours (the clock moves a full day); a battle won in hour N stops there. With the emulator: stage a battle, run fightDay, compare state and the seeds.
+- MASSIVE ATTACK / FIGHT FOR A WHOLE DAY are now in the web menu (2026-12-07), shown only while [2B] is up (a place under attack, or Atreides attackers still fighting there) in the order the
+  game builds them (2f13). To confirm in DOSBox: the order and wording of the four lines, that SEE DUNE MAP stays, and that TAKE AN ORNITHOPTER / ENTER are gone during a battle.
+  The raid on the place Paul is at (1ffa) puts him in room 1 with the battle up: confirm what the screen shows (not drawn in the web) and that [FD], the tide, matches the bar.

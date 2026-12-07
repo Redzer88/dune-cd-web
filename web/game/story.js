@@ -118,7 +118,8 @@ export function say(st, r, news) {
   if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; if (st[0x2a] === 1) { st[0x100b] = 1; news('Duncan Idaho arrives in the palace'); } }
   if (a === 12 && !off) setPhase(st, (st[0x2a] & 0xfc) + 4, news);
   if (a === 14 && !off) st[0xc2]++;
-  if (a === 3 && !off) { const b = st[0x2a]; eventHook?.(b < 0x14 ? 0x12f8 : b < 0x18 ? 0x134f : b < 0x30 ? 0x1370 : 0x12db); }   // a1f7: the script by phase
+  if (a === 3) { const b = st[0x2a];   // (a1f7 has no 'said' test, unlike a219 / a235 / a1ed: the scene runs every time the line is said)
+    eventHook?.(b < 0x14 ? 0x12f8 : b < 0x18 ? 0x134f : b < 0x30 ? 0x1370 : 0x12db); }   // a1f7: the script by phase
 }
 
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.

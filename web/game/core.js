@@ -112,7 +112,9 @@ export class Game {
   }
   /** seg000:7b6a: Paul stops talking to a troop's leader: 1ebe (in phases 0x60-0x63 a troop Chani released, +12 0x800, moves the story to phase 0x64),
    * +10 keeps only bits 0x3F0, +12 loses 0x1A00, the start day (+14) is today. */
-  endTalk(i) { const o = 0x8aa + 27 * i; if ((this.w(o + 0x12) & 0x800) && (this.st[0x2a] - 0x60 & 255) < 4) this.setPhase(0x64); this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
+  /** seg000:1ebe: a troop Chani's release freed (+12 bit 0x800) moves the story to phase 0x64 while it is 0x60-0x63; run when a talk with its leader starts (93a2) or a contact ends (7b79). */
+  chiefCheck(o) { if ((this.w(o + 0x12) & 0x800) && (this.st[0x2a] - 0x60 & 255) < 4) this.setPhase(0x64); }
+  endTalk(i) { const o = 0x8aa + 27 * i; this.chiefCheck(o); this.setw(o + 0x10, this.w(o + 0x10) & 0x3f0); this.setw(o + 0x12, this.w(o + 0x12) & 0xe5ff); this.st[o + 0x14] = (this.time >> 4) & 255; }
   /** seg000:9584 (the state part of OVERPOWER THE PRISONER): once per person ([EE], bit by picture pic) the captive troop o's motivation and the
    *  captain's resistance [ED] drop by 41; below zero (signed byte) he is held: o+3 and the captain's record +0F (10A7) get bit 0x10. */
   overpowerTry(pic, o) {

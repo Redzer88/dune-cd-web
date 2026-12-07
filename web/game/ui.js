@@ -1083,7 +1083,7 @@ function talk(w, topic) {
   const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
   if (!fresh && V.conv?.answerEnd) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
   if (fresh) { V.conv = newTalk(w.id); V.conv.come = w.id < 16 && !w.troopO ? !!(st[0xfd8 + 16 * w.id + 15] & 0x40) : undefined; V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
-  if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 9394: [476C] = the chief talked to
+  if (w.leader === 'ra') { V.chiefIdx = w.slot - 15; if (fresh) g.chiefCheck(w.troopO); }   // 9394: [476C] = the chief talked to; 93a2: 1ebe (phase 0x64)
   if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
   if (w.id === 2) g.thufirCount();   // 9f40: Thufir and the final attack's count
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
@@ -2770,10 +2770,11 @@ function troopRemark(t, code, was) {
   const st = g.st, o = t.o;
   if (code === 0x0c) { const now = st[o + 0x19], ch = now ^ was; st[0x3d] = now & ch; st[0x3e] = was & ch; st[0x3f] = (st[0x3d] & 0x40) && g.w(o + 4) === g.w(0x1150) ? 0x40 : 0; }
   g.troopSummary(o);   // 7bb9 -> 31f6: the troop's summary and its place's ([2F] the job, [3B] its kit, [53] the place's free kit) before the line is chosen
-  st[0x23] = code; const line = lineFor(st, 15, 4); if (!line) return null;
+  st[0x23] = code; prep(st, 15);
+  const line = lineFrom(st, g.dlg ? g.dlg.slice() : null, 15, 4)?.line; if (!line) return null;   // 7bd1 -> 96f1 -> 9f8b: mask 0x20, lines said once passed over
   const text = fmtText(line.text, st, t.at ? t.at.name.split('-') : ['', '']);
   V.lastRemark = { o, line };
-  g.lineAction(line.flags_a & 15, 15);   // the line's own action (1 / 2 / 7: the answer, a1e2)
+  { const ev = []; speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, 15)); for (const e of ev) g.say(e); }   // 9f9e -> a05a: the line's whole action (1 / 2 / 7 the answer; 3 the prospectors' 'something you may find interesting' starts its event script, a1f7) and the said mark
   if (V.kind === 'map' && V.mp?.troop === t.i) { V.mp.infoText = text; V.msg = V.tip = ''; startVoice({ id: 15, troopO: t.o }, line); }   // 7bb9: said in the troop's box, with his voice
   else V.msg = V.tip = `Troop ${t.id} leader: "${text}"`;
   return line;

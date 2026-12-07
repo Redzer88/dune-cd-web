@@ -933,8 +933,8 @@ const companions = () => { const o = []; for (let n = 0; n < 14; n++) { const r 
 // ([si+0F] bit 0x40 clear, troop leaders among them), then his companions; so a companion comes after everyone else
 function peopleHere(s, rec, recIdx) {
   const all = peopleAt(s, recIdx), comp = w => !w.troopO && w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40;
-  // 3093 -> 30a1 / 30da: [12] is rebuilt each time: the bit of every person here who is not with Paul (troop leaders as persons 14 / 15)
-  let m12 = 0; for (const w of all) if (!comp(w) && w.id < 16) m12 |= 1 << w.id; g.setw(0x12, m12);
+  // 3093 -> 30a1 / 30da: [12] is rebuilt each time from both passes of 36ee (30b9: those not with Paul; 3120: his companions, which jumps to the same 30ca): the bit of every person here, with Paul or not (troop leaders as persons 14 / 15) - Jessica's 'Paul with a girl!' reads [12] & 0x180 with Harah along
+  let m12 = 0; for (const w of all) if (w.id < 16) m12 |= 1 << w.id; g.setw(0x12, m12);
   return [...all.filter(w => !comp(w)), ...all.filter(comp)];
 }
 function peopleAt(s, recIdx) {
@@ -3350,4 +3350,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep };

@@ -254,6 +254,9 @@ function restore() {
         if (st[o + 3] & 0x40) { if ((st[o + 3] & 3) !== 3) st[o + 3] = st[o + 3] & 0xfc | 3; } else g.settle(o);
         g.say(`troop ${st[o]} (sent to no place) heads for ${g.sietchByPtr(at)?.name}`); }
       g.extra.fixKit2 = true; }
+    // [9F] left at 3 by Duncan's offers set up when a talk opened (before 2026-12-07) let Stilgar's reply 'You are wise...' (0x7E6, action 8 -> 2ccf) set the
+    // Water of Life invitation ([0A] bit 8) without his offer (0x7E2) ever being said: cleared once in that case, so Jessica does not speak of it early
+    if (!g.extra.fixWoL) { if (g.dlg && (g.st[0x0a] & 0x0a) === 8 && !(g.dlg[0x7e2] & 0x80)) g.st[0x0a] &= ~8; g.extra.fixWoL = true; }
     if (!g.extra.fixEA8) { if (g.dlg && g.dlg[0xea8] & 0x80 && g.st[0x2a] === 0x25) { g.st[0x2a] = 0x26; g.st[0xff] = 0; } g.extra.fixEA8 = true; }
     // our autosave can fall inside a talk (the game only saves from the mirror, never during one) and the talk itself is not kept: its end (97cf) is
     // done here for everyone, so the companion boxes ([1152]/[1153]) agree with who is with Paul (record +0F bit 0x40) - else someone told STAY HERE

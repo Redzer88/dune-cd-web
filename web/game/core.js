@@ -190,10 +190,20 @@ export class Game {
     else if ((nib & 3) === 3) return this.kitTrip(o);   // 83b6-83ba -> 841f
     this.settle(o);
   }
-  /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: 85cc (a full list), the figure on screen. */
+  /** seg000:83bc: joins the sietch's troop list (851f), stops walking, its equipment is counted at the place (7f5f) and it takes up its job there (6ad4). NOT PORTED: the figure on screen. */
   settle(o) {
-    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf; this.equipment(o, this.w(o + 4), 1);
+    const st = this.st; this.listAdd(o, this.w(o + 4)); st[o + 3] &= 0xbf; this.fullList(o, this.w(o + 4)); this.equipment(o, this.w(o + 4), 1);
     if (st[o + 3] < 0x80) this.setJobCode(o, st[o + 3] & 15, true);
+  }
+  /** seg000:85cc: a Fremen troop that has just been listed at d without a free Fremen slot (+2 above 8, +10 bit 0x80 clear) comes out of the list again (858c);
+   *  the first troop listed there that is out of the fight (+3 bit 0x20, not a Harkonnen) is disbanded to make room (66b1; the screen's figure calls e270 / e283
+   *  are not ported); then the arriving troop is listed again (851f). MODEL: the game's walk has no stop at the end of the list; here it ends there. */
+  fullList(o, d) {
+    const st = this.st; if ((this.w(o + 0x10) & 0x80) || st[o + 2] <= 8) return;
+    this.listRemove(o);
+    const q = this.listed(d).find(x => !(this.w(x + 0x10) & 0x80) && (st[x + 3] & 0x20));
+    if (q != null) { this.say(`troop ${st[q]} leaves ${this.sietchByPtr(d)?.name} to make room`); this.disband(q); }
+    this.listAdd(o, d);
   }
   /** seg000:6acb / 6ad4: a troop takes job cl (the whole +3 byte): flags cleared, whether it can work (6c15), the job clock restarts (6b25),
    * and +12 notes the kind of work it has done (0x2000 spice, 0x4000 army, 0x8000 ecology) for 6d7b. force: 6ad4 (no check for the same job). */

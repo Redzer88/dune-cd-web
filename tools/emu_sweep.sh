@@ -9,7 +9,7 @@ for save in "$@"; do
     h=$(node --input-type=module -e "
       import fs from 'fs'; import { decodeSave } from './web/game/core.js';
       const b = fs.readFileSync('$save'); const t = decodeSave(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).time; console.log((t + $p) & 15)")
-    list="1d9f 6c6f"; [ "$h" = 0 ] && list="1c46 1d9f 6c6f 63f0"
+    list="1d9f 6c6f 1bec"; [ "$h" = 0 ] && list="1c46 1d9f 6c6f 63f0 1bec"
     [ "$h" = 3 ] && list="$list 20a4"; [ "$h" = 4 ] && list="$list 1f64"; [ "$h" = 8 ] && list="$list 1dda"; [ "$h" = 15 ] && list="$list 1d10"
     for r in $list; do
       d="$OUT/$(basename $save .SAV)_${p}_${r}"; runs=$((runs + 1))

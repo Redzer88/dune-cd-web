@@ -1656,7 +1656,7 @@ async function massiveUi() {   // 7317 then 7373-7391: 20 steps of about 0x28 ti
 }
 async function fightDayUi() {   // 0fc5: up to 16 hours, each with its updates, while the battle goes on ([2B])
   battleFury = 1; V.blocked = true;
-  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); g.battleCheck(); persist();   /* 0fc5: each hour is followed by the battle check (1bec -> 503c) */ await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
+  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); persist();   /* 0fc5: each hour is followed by the battle check (1bec -> 503c) */ await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
   render();
 }
 let moisSrc = null;   // the harvester's engine (SN5), looped while it is in the desert view

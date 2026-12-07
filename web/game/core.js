@@ -640,7 +640,7 @@ export class Game {
    *  each ending with the battle check (1bec); the loop (loopne) stops as soon as [2B] is 0. The first hour is always taken. */
   fightDay() {
     const st = this.st; let c = 16;
-    do { this.tick(); this.battleCheck(); } while (--c > 0 && st[0x2b]);
+    do { this.tick(); } while (--c > 0 && st[0x2b]);   // (the hour itself ends with 1bec)
   }
   /** seg000:668f: a Fremen troop is out of the fight (+3 0x20), loses its equipment, and Paul's charisma drops by 4 (6fb0). */
   outOfFight(o) { const st = this.st; if ((st[o + 3] & 0x20) || (st[o + 0x10] & 0x80)) return; st[o + 3] |= 0x20; st[o + 0x19] = 0; this.setw(o + 0xa, this.time); this.charismaDown(4); }
@@ -654,7 +654,7 @@ export class Game {
    * The victors (75af) go to military training with +3 army skill and +4 motivation; the fallen Harkonnens leave (762a, one stays 1 time in 4). When at most one fort is left: [00C2] = 1 (1cda, 765e). */
   attackWon(d, at7429 = true) {
     const st = this.st, fort = st[d + 8] >= 0x28;
-    if (d === this.w(0x114e)) st[0x2b] = 0;   // MODEL: the battle where Paul is ([2B]) ends with the place won (only 503c / 471f / 2000 are found writing it)
+    // ([2B], the battle where Paul is, is not cleared here: the next 1bec -> 503c finds the place won and clears it with [FD] - checked in the emulator, 7317)
     if (at7429 && d !== this.w(0x114e)) this.notice(0x0f07, d);   // 742f: message 7 when Paul is elsewhere
     this.say(`${this.sietchByPtr(d)?.name}: the Harkonnens are beaten`);
     if (!fort) st[d + 10] &= 0xfd;
@@ -696,10 +696,11 @@ export class Game {
       for (const o of this.listed(d).slice()) if (st[o + 3] === 6) this.attackHour(o, d, strike);
       this.forces(d); if (!this.w(0x94) || !this.w(0x96) || !(st[0x2b])) break;
     }
-    this.forces(d); if (!this.w(0x94) && st[0x2b]) this.attackWon(d);   // 7429 (MODEL: also when no attacking troop was there to notice it)
+    this.forces(d);   // 735f: 33be (no 7429 here: the strikes call it when the last Harkonnen falls - checked in the emulator)
     this.setw(0x98, h0 - this.w(0x94) & 0xffff); this.setw(0x9a, a0 - this.w(0x96) & 0xffff);
+    const steps = Array.from({ length: 20 }, () => this.randMasked(0x201));   // 7370-738f: 20 animation steps, each a random (rand_masked 0x201): al the sound (0 -> 0x0B, else 0x11), ah + 0x28 the ticks to wait
     this.battleCheck();   // jmp 1b8d -> 1bec: the battle is looked at again (503c)
-    return { rounds, harkonnenLost: this.w(0x98), atreidesLost: this.w(0x9a), over: !st[0x2b] };
+    return { rounds, steps, harkonnenLost: this.w(0x98), atreidesLost: this.w(0x9a), over: !st[0x2b] };
   }
   /** seg000:74b6: the attack on d fails (no Fremen attacker left): a sietch falls to the Harkonnens and becomes a fort ([27] - 1); the Fremen there are out of the fight, Harkonnen troops stand down.
    * NOT PORTED: 5d44; at the place Paul is ([114E]) it only sets [46D9] = 6 (the battle screen). */
@@ -832,6 +833,7 @@ export class Game {
     if (nd) this.mapDay();                               // map_func_qq
     const h = t & 15; if (h === 3) this.shipmentDay(); else if (h === 4) this.raidHour(); else if (h === 8) this.demandReminder(); else if (h === 15) this.harkonnensGrow();
     if (c >= 0x100 && c < 0x100 + 28 * 70 && (c - 0x100) % 28 === 0) this.place(c);
+    this.battleCheck();   // 1b8d -> 1bec: every hour ends with the battle check (503c when [2B] is up)
   }
   // ---- the story's chapters (set_game_phase seg000:121f and its handlers, the word table at cs:11E7 indexed by [2A] / 2) ----
   /** seg000:121f set_game_phase: only forward; [2A] = ph, [FF] = 0, then the chapter's handler (up to phase 0x6C).

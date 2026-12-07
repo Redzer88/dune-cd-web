@@ -1536,7 +1536,9 @@ async function playScript(n, breaks = []) {
     const t0 = actx.currentTime + 0.02, gain = mixVol(0), br = breaks.slice(); let T = 0;
     const play = (f, at) => { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[f]; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + at); };
     const dur = it => it.k === 'sil' ? it.s / it.r : bufs[it.f]?.duration ?? 0;
-    for (const it of sc) { if (it.k === 'rep' && it.n >= 1000 && it.body.length === 1 && it.body[0].k === 'data') { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[it.body[0].f]; src.loop = true; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + T); sfxLoopSrc = src; break; }
+    for (const it of sc) { if (it.k === 'rep' && it.n >= 1000 && it.body.length === 1 && it.body[0].k === 'data') { const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = bufs[it.body[0].f]; src.loop = true; gn.gain.value = gain; src.connect(gn); gn.connect(actx.destination); src.start(t0 + T);
+        if (br.length) { const d = dur(it.body[0]) || 0.05, end = T + Math.max(1, Math.ceil((br.shift() - T) / d)) * d; src.stop(t0 + end); T = end; continue; }   // the loop is ended by the game (pcm func 5: the carrier's 19th picture), then the rest plays (SN 01: the fly-by)
+        sfxLoopSrc = src; break; }
       if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
   } catch {}
 }

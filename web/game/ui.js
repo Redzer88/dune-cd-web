@@ -997,7 +997,8 @@ function troopLeaders(s, recIdx) {
 // (31f6 -> 6efd), [23] = 2 (the refusal lines), else 0
 function rallyCheck() { const st = g.st; if (g.w(0xac) < 1000 || st[0x29] > 100) return 0; return ((100 - st[0x29]) >> 2) > st[0x36] ? 2 : 0; }
 // 961b: a yes rallies the troop (66ce); troop 3 (the prospectors) gets 24 more motivation
-function rallyLeader(w, ev) { const o = w.troopO, i = (o - 0x8aa) / 27; g.rally(i); if (o === 0x8e0) { g.st[o + 0x15] = g.st[o + 0x15] + 0x18 & 255; g.st[0x36] = g.st[0x36] + 0x18 & 255; } ev.push(`troop ${g.st[o]} joins Paul`); }
+function rallyLeader(w, ev) { const o = w.troopO, i = (o - 0x8aa) / 27; g.rally(i); V.forceFlip = true;   // 964f-9652: the talk menu rebuilt (90bd), then d280
+  if (o === 0x8e0) { g.st[o + 0x15] = g.st[o + 0x15] + 0x18 & 255; g.st[0x36] = g.st[0x36] + 0x18 & 255; } ev.push(`troop ${g.st[o]} joins Paul`); }
 function placePeople(sc, sheet, layout, who, skip = null) {
   who = who.filter(w => w.troopO || !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40));   // (a troop leader is never one of Paul's companions)   // people mask = in the room XOR with Paul (w[10]^w[12]): companions are not drawn
   const markers = sheet.markers[layout] ?? [], n = markers.length, slots = new Array(n).fill(null);
@@ -2427,7 +2428,25 @@ const MOVES = [[/^(Forward|Enter the (palace|sietch|fortress))$/i, 'up'], [/^(Ri
 // FLIP[step][row - 159] = the source row drawn there, or minus the fill colour, or 0 (left alone): obtained by running the driver's own code in the
 // emulator (unicorn) for each step.
 const FLIP = [[-254,-254,-254,161,162,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,196,197,-8,-254,-254],[-254,-254,-254,-254,161,162,163,164,166,167,168,169,170,171,172,174,175,176,177,178,179,180,181,182,183,184,186,187,188,189,190,191,192,194,195,196,197,-8,-242,-254,-254],[-254,-254,-254,-254,-254,-254,162,163,164,165,167,168,169,170,172,173,174,175,177,178,179,180,181,183,184,185,186,188,189,190,191,193,194,195,196,-8,-242,-8,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,161,162,164,165,167,168,170,171,173,174,176,177,179,181,182,184,185,187,188,190,191,193,194,196,197,-8,-242,-8,-242,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,163,164,165,168,169,170,173,174,175,178,179,180,183,184,185,188,189,190,193,194,195,-8,-242,-8,-242,-8,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,161,162,168,169,170,171,177,178,179,180,181,187,188,189,190,196,197,-8,-242,-8,-242,-8,-242,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,162,165,168,171,174,181,184,187,190,193,196,-8,-242,-8,-242,-8,-242,-8,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,162,168,184,190,196,-8,-242,-8,-242,-8,-242,-8,-242,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-8,-242,-8,-242,-8,-242,-8,-242,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,0],[-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-242,-8,-242,-8,-242,-8,-242,-8,162,168,184,190,196,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-254,-254,-8,-242,-8,-242,-8,-242,-8,162,165,168,171,174,181,184,187,190,193,196,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-254,-242,-8,-242,-8,-242,-8,161,162,168,169,170,171,177,178,179,180,181,187,188,189,190,196,197,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-254,-8,-242,-8,-242,-8,163,164,165,168,169,170,173,174,175,178,179,180,183,184,185,188,189,190,193,194,195,-254,-254,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-254,-242,-8,-242,-8,161,162,164,165,167,168,170,171,173,174,176,177,179,181,182,184,185,187,188,190,191,193,194,196,197,-254,-254,-254,-254,-254,-254,-254,-254],[-254,-254,-254,-8,-242,-8,162,163,164,165,167,168,169,170,172,173,174,175,177,178,179,180,181,183,184,185,186,188,189,190,191,193,194,195,196,-254,-254,-254,-254,-254,-254],[-254,-254,-242,-8,161,162,163,164,166,167,168,169,170,171,172,174,175,176,177,178,179,180,181,182,183,184,186,187,188,189,190,191,192,194,195,196,197,-254,-254,-254,-254],[-254,-254,-8,161,162,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,196,197,-254,-254,-254]];
-let lastPanel = null, mapMainSnap = null, blinkT0 = null;   // the Dune Map's main menu as last drawn: a place picked puts it back at once, then flips from it (seg000:7b36, 5fb0 -> 6003 -> d323)
+let lastPanel = null, mapMainSnap = null, blinkT0 = null;
+// The game's menu tables (DS) behind each of our panel states, for the flip rule (seg000:d316 / d280, docs/ENGINE.md section 1).
+const FLIPMENU = new Set(['20a2', '20b6', '2012', '1f92', '1f9e', '212e', '20e6', '210a', '215a', '1ffe', '206a', '208a', '1fc2', '1ff2', '1f7e', '21f4m', 'book']);   // 'book': its routine is not traced yet (approximation: flips as before)
+function menuId(prev) {
+  if (V.kind === 'gameover') return '20a2';   // 0e38
+  if (V.script) return '2220';
+  if (V.mirror) return '20c2';
+  if (V.kind === 'globe') return 'globe';
+  if (V.kind === 'book') return 'book';
+  if (V.kind === 'mixer') return V.mix?.menu === 'cd' ? '206a' : '21f4m';   // a429 (d32f) / ac8d (206A)
+  if (V.kind === 'zonewarn') return '1f9e';   // 3669
+  if (V.kind === 'spotted') return '1f92';   // 3562
+  if (V.plan) return '2012';   // 1944
+  if (V.comm && !V.comm.roomMenu) return V.comm.stage === 'list' ? '1fc2' : V.comm.stage === 'show' ? '1ff2' : prev ?? '1fc2';   // 289e / 298b; while the caller comes and goes no menu is set
+  if (V.conv) return V.conv.menu ? '1ffe' : '1f7e';   // a258 / 911a + 94da
+  if (V.kind === 'map') { const m = V.mp?.mode; return m === 'troop' ? '210a' : m === 'occ' ? '215a' : m === 'equip' ? '2012' : m === 'move' || m === 'contact' ? '212e' : m === 'siet' || m === 'worm' ? '20e6' : '8819'; }   // 7841 / 6a28 / 7cc6 / 807f, 430e / 600b
+  if (V.kind === 'flying' || V.kind === 'flight') return 'flight';
+  return '1f0e';
+}   // the Dune Map's main menu as last drawn: a place picked puts it back at once, then flips from it (seg000:7b36, 5fb0 -> 6003 -> d323)
 function flipPanel(cv, oldC, newC, pal, done) {
   const S = 3, R = y => Math.round((y - 152 + PANEL.top) * 3.6), p3 = crt && P3_OK, fills = {};
   const fillC = k => fills[k] ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 1; const fx = c.getContext('2d'), col = k === 8 ? PANELDATA.pers[8] : (pal[k - 239] ?? [0, 0, 0]); fx.fillStyle = `rgb(${col.join(',')})`; fx.fillRect(0, 0, 1, 1); return p3 ? crtCanvas(c) : c; })();
@@ -2597,9 +2616,18 @@ function origPanel(cmds0) {
     // troop and order menus and their returns (600b, 7841, 7cc6, 430e, 807f, 80a9, 5cda, 5cac, 5f8d), palace plan (1944, 18f7), mixer (a429, ac8d, ac78, acb4, aeb4),
     // load/save (b2b0, b385), game over / exit (0e38, 0e44). Menus set by d338 / d33a alone never flip: a room drawn anew (2dc4 clears [DCE6]; 2ec6/2ef8),
     // a scene or notice (1392/1399), the map's main menu (8819), the globe (af40, b95e, bc4a), the mirror (0f05).
-    const base = V.kind === 'mixer' || V.kind === 'book' ? V.back : V.kind, place = [base, V.rec, here()?.o, V.view, !!V.desert].join('|'), notice = !!V.notice;
-    const armed = lastPanel && (lastPanel.key !== key || V.forceFlip) && (lastPanel.place === place || V.forceFlip) && !V.script && !lastPanel.script && !V.mirror && !lastPanel.mirror && V.kind !== 'globe' && lastPanel.kind !== 'globe' && notice === lastPanel.notice;
-    let old = armed ? copy(lastPanel.cv) : null; lastPanel = { key, cv, place, notice, kind: V.kind, script: !!V.script, mirror: !!V.mirror }; V.forceFlip = false;
+    // The menu shown, by the game's own table, and whether the routine that sets it (or leaves it) goes through the flip:
+    // FLIP: set by d323 / d32f, or left by its own handler through d2e2 (Done, Cancel, STOP TALKING, IGNORE WARNING ...; the DS tables at 2012-212E, 1F7E, 1FFE).
+    // Not: 1F0E the room's menu (2ef8: d338), 2220 a scene's (2ec6), 20C2 the mirror's (0f05), 8819 the map's main menu, the globe's, the flight's (2fd7) -
+    // a change between two of these, or within one (a person leaving the room, a row greyed), is drawn at once.
+    const base = V.kind === 'mixer' || V.kind === 'book' ? V.back : V.kind === 'zonewarn' || V.kind === 'spotted' ? 'flying' : V.kind, place = [base, V.rec, here()?.o, V.view, !!V.desert].join('|'), notice = !!V.notice;
+    const id = menuId(lastPanel?.id);
+    // d280 plays only when armed (d316) and no HNM plays ([35A6]); a room drawn anew clears the flag (2dc4: [DCE6] = 0), so no flip across a change of place.
+    // The menu changing to or from a FLIP menu is the routine's d316 + d280; V.forceFlip is the same menu set again by d323 (another troop: 7841; the talk menu
+    // rebuilt after a rally: 961b -> 90bd -> 9652).
+    const armed = lastPanel && lastPanel.place === place && notice === lastPanel.notice && !V.script && !lastPanel.script
+      && ((id !== lastPanel.id && (FLIPMENU.has(id) || FLIPMENU.has(lastPanel.id))) || (V.forceFlip && lastPanel.key !== key));
+    let old = armed ? copy(lastPanel.cv) : null; lastPanel = { key, id, cv, place, notice, kind: V.kind, script: !!V.script, mirror: !!V.mirror }; V.forceFlip = false;
     if (V.kind === 'map' && V.mp?.mode === 'idle' && !V.mp?.troop) mapMainSnap = copy(cv);
     if (V.flipFromMain) { V.flipFromMain = false; if (mapMainSnap) old = copy(mapMainSnap); }   // every place picked: the main menu back at once (7b36: [DCE6] = 0x80, no flip), then the flip to the place's menu
     if (old && !document.querySelector('#scene video')) { cv._flipping = true; flipPanel(cv, old, copy(cv), pal, () => { cv._flipping = false; if (cv.isConnected) paint(); }); } }

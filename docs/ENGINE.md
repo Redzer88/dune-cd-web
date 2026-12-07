@@ -76,9 +76,26 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
 
 ### Ours, compared
 - **Paging, the greyed and lit colours, the lit row under the pointer and the scene's blinking row** match.
-- **The flip does not follow the code.** In `origPanel` (web/game/ui.js), ours guesses a flip from a change in the rows' text within the same place. The original flips only when a routine armed it (d316) and reached d280.
-  - **Fixed 6222d40:** VIEW NEW MESSAGES flipped twice. The Mixer Panel row was dropped as soon as the call began, but the original sets no menu during 2806, so only 289e flips. After the fix: one flip at the list, one at the caller's menu (298b), one back to the room (29c1/29d1).
-  - **To do (the rebuild):** replace the guess with explicit arming at the call sites above. Then a menu change flips exactly when the game's routine calls d323, d32f, d2e2 or d316+d280, and never otherwise. Our ported routines carry their addresses, so each call site can be matched.
+- **The flip is rebuilt from the code (2026-12-07).** `menuId()` in web/game/ui.js gives each panel state the game's menu table:
+  - **FLIP menus** are the ones set by d323/d32f or left through d2e2: 20A2, 20B6, 2012, 1F92, 1F9E, 212E, 20E6, 210A, 215A, 1FFE, 206A, 208A, 1FC2, 1FF2, 1F7E, and the Mixer Panel.
+  - **The panel flips only** when the menu changes to or from a FLIP menu, in the same place, with no notice and no scene in between. `V.forceFlip` covers a FLIP menu set again: another troop (7841), or the talk menu rebuilt by a rally (961b → 90bd → 9652).
+  - **These never flip:**
+    - a room drawn anew (2dc4 clears `[DCE6]`): a move, including a move out of a talk;
+    - changes within the room's menu 1F0E (2ef8: d338);
+    - the scene 2220, the mirror 20C2, the map's main menu, the globe and the flight's menu.
+  - **Checked in a test tab:**
+    - talk start: flip;
+    - TALK TO ME: none;
+    - STOP TALKING: flip;
+    - room moves and a move out of a talk: none;
+    - comms: one flip each at the list, the caller's menu and Viewed;
+    - the Mixer Panel: in and out each flip.
+  - **Approximations:**
+    - the book (its routine is not traced; it flips as before);
+    - CONTACT FREMEN TROOPS taken as 212E (via 430e);
+    - the ship choice's ARGUE: the code flips twice, back to 1F7E (249d) and then to 1FFE again (a258). Ours shows one change, or none when both happen before a redraw.
+- **Come with me / Stay here (95e2/9533)** neither rebuild the talk menu nor flip. Only a troop leader's rally does (9652).
+  - Still to check: whether our talk menu's row changes from COME WITH ME to STAY HERE within the same talk. The original's row is chosen once, by 90bd, at the talk's start.
 - **The exit handler on pop (d33a)** is not modelled as such. Ours ends talks on arrows and moves through separate code. Each of those should be checked against "the room menu replaces the talk menu → 97CF".
 
 ## 2. The talk loop (seg000:93aa-94f1, 9f9e-a0a7, 97cf)

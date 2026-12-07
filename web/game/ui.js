@@ -2237,11 +2237,13 @@ async function globeZoom(px, py, view) {
             for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const o = ((2 * j + b) * bw * 2 + 2 * i + a) * 4; d[o] = src[so]; d[o + 1] = src[so + 1]; d[o + 2] = src[so + 2]; d[o + 3] = 255; } }
           x.putImageData(im, ix, iy); await new Promise(res => setTimeout(res, 12)); } while (performance.now() - t0 < 50); } } }
   if (V.kind !== 'globe') return;
-  if (!view) { Object.assign(V.gl, globeHome()); const m0 = here(); view = { xw: g.w(m0.o + 2), row: m0.y }; }
+  if (!view) { Object.assign(V.gl, globeHome()); view = paulMapPos(); }
   V.kind = 'map'; V.msg = ''; V.mp = { mode: 'idle', intro: false, view }; persist(); render();
 }
+/** seg000:407e get_map_position (5b5d sets the map window from it): at a place ([6] low byte 0x80) the place's x and y ([114E] +2, +4), else Paul's own x [4] and y [6] (its low byte, signed): the Dune Map opens centred where Paul is, in the desert too. */
+function paulMapPos() { const st = g.st; if (st[6] === 0x80) { const d = g.w(0x114e); return { xw: g.w(d + 2), row: (g.w(d + 4) << 16) >> 16 }; } return { xw: g.w(4), row: st[6] << 24 >> 24 }; }
 function globeHome() {   // set_globe_tilt_and_rotation: from the player's map position
-  const s = here(), xw = g.st[s.o + 2] | g.st[s.o + 3] << 8, row = s.y; let t = row & 0xffff; if (t < 0x20) t = 0x20; if (t >= 0xffe0) t = 0xffe0;
+  const { xw, row } = paulMapPos(); let t = row & 0xffff; if (t < 0x20) t = 0x20; if (t >= 0xffe0) t = 0xffe0;
   return { rot: (0x18e * xw) >>> 16, tilt: t > 32767 ? t - 65536 : t };
 }
 async function renderGlobe(sc) {
@@ -2939,7 +2941,7 @@ async function renderMap(sc, flight = false) {
   let ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)
-  if (!mp.view) { const m0 = here(); mp.view = { xw: g.w(m0.o + 2), row: m0.y }; } mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
+  if (!mp.view) mp.view = paulMapPos(); mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
   const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
@@ -3338,4 +3340,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder };

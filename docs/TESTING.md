@@ -134,3 +134,6 @@ Items built from the code (or measured once) that still want a capture of the re
   walks again.
 - The equipment trip (841f) was re-read against the code on 2026-12-07 and agrees; the full trip is checked hour by hour in the emulator already
   (tools/emu_cases.sh), only the web's old g.extra.equip stand-in for older saves is a model.
+- MASSIVE ATTACK (seg000:7317, logic built from the code 2026-12-07, not offered in the web menu yet): one roll against the balance [9C] picks the strikers for up to 16
+  rounds; [98] / [9A] hold the strength each side lost; the 20 picture draws move the e3b7 seed. To confirm with the emulator: stage a battle at Paul's place and compare state,
+  [98] / [9A] and the three seeds after the command; in DOSBox: whether one command can really run the whole battle one-sided (the single roll), and what the screen shows.

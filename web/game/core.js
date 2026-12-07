@@ -546,7 +546,7 @@ export class Game {
     this.setw(o + 0xc, Math.floor(base / cx)); this.addSkill(o, 1, 1);
   }
   /** seg000:739e: one hour of attacking at d (each attacking troop in turn): a random byte below the balance [9C] means this troop strikes (73ef), otherwise the Harkonnens strike it (751d).
-   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. NOT PORTED: 7317 (the battle shown where Paul is), the map ring (644e / 6447). */
+   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. 7317 (MASSIVE ATTACK, the battle where Paul is) is massiveAttack below. NOT PORTED: the map ring (644e / 6447). */
   attackHour(o, d) {
     const st = this.st; st[0x11bc] |= 1;
     if (d === 0x11c) {
@@ -557,22 +557,46 @@ export class Game {
     }
     const { h } = this.forces(d); if (!h) return this.attackWon(d);
     const [al] = this.rand();
-    if (al < st[0x9c]) {                                  // 73ef: this troop strikes; its force is shared out over the Harkonnen troops there
-      const [nh] = this.fighters(d); let a = this.strength(o); if (nh) a = Math.floor(a / nh); a &= 255;
-      const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
-      for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
-        const k = this.blow(q, dl); kills += k; st[q + 0x1a] -= k; if (st[q + 0x1a] > 0) continue;
-        st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) st[q + 0x19] &= 0xfb; }   // NOT PORTED: 7f75 (the equipment it leaves)
-      this.setw(o + 0xc, this.w(o + 0xc) + kills & 0xffff);
-      if (!alive) this.attackWon(d);
-      return;
-    }
-    let dx = this.w(0x94); if (st[0x60]) dx = Math.floor(dx / st[0x60]);   // 751d: the Harkonnens strike back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e)
+    if (al < st[0x9c]) return this.attackerStrikes(o, d);   // 73ef
+    this.harkonnenStrikes(o, d);                            // 751d
+  }
+  /** seg000:73ef: the attacking troop o strikes; its force is shared out over the Harkonnen troops at d (also what 7419 runs for each attacker in a MASSIVE ATTACK). */
+  attackerStrikes(o, d) {
+    const st = this.st;
+    const [nh] = this.fighters(d); let a = this.strength(o); if (nh) a = Math.floor(a / nh); a &= 255;
+    const dl = a === 255 ? 255 : a + 1; let kills = 0, alive = 0;
+    for (const q of this.listed(d)) { if (!(st[q + 0x10] & 0x80)) continue; alive++;
+      const k = this.blow(q, dl); kills += k; st[q + 0x1a] -= k; if (st[q + 0x1a] > 0) continue;
+      st[q + 3] |= 0x20; st[q + 0x10] |= 0x10; alive--; if (!this.randMasked(3)) st[q + 0x19] &= 0xfb; }   // NOT PORTED: 7f75 (the equipment it leaves)
+    this.setw(o + 0xc, this.w(o + 0xc) + kills & 0xffff);
+    if (!alive) this.attackWon(d);
+  }
+  /** seg000:751d: the Harkonnens strike the attacking troop o back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e) (also 7516 for each attacker in a MASSIVE ATTACK). */
+  harkonnenStrikes(o, d) {
+    const st = this.st;
+    let dx = this.w(0x94); if (st[0x60]) dx = Math.floor(dx / st[0x60]);
     const k = this.blow(o, dx); this.setw(o + 0xe, this.w(o + 0xe) + k & 0xffff); st[o + 0x1a] -= k;
     if (st[o + 0x1a] > 0) return;
     st[o + 0x1a] = (this.randMasked(0x7f) & 255) + 0x1e;  // the troop falls back with what is left (30-157 men) and is out of the fight
     this.outOfFight(o); this.say(`troop ${st[o]} is beaten back at ${this.sietchByPtr(d)?.name}`);
     if (!this.fighters(d)[1]) this.attackLost(d);
+  }
+  /** seg000:7317 MASSIVE ATTACK (command 0x9A, offered with a battle at Paul's place [2B]): the strengths are noted in [98] / [9A]; ONE random byte against the balance [9C] picks
+   *  who strikes in every round (below it the attackers, 7419; else the Harkonnens, 7516); up to 16 rounds, each recomputing the strengths (33be) and giving every listed troop
+   *  of job 6 its strike, ending (the test uses the strengths from the round's start) when either side has none; then [98] / [9A] = the strength each side lost, and 20 draws
+   *  of the battle picture (sprite 0x28 + 0 or 2, colour 0x0B or 0x11, from the e3b7 generator) - returned for the screen; they move the seed. 1b8d then redraws the view. */
+  massiveAttack() {
+    const st = this.st, d = this.w(0x114e);
+    this.forces(d); this.setw(0x98, this.w(0x94)); this.setw(0x9a, this.w(0x96));
+    const fremen = this.rand()[0] < st[0x9c];
+    for (let c = 0; c < 16; c++) {
+      this.forces(d);
+      this.eachListed(d, o => { if (st[o + 3] !== 6) return; if (!fremen) this.harkonnenStrikes(o, d); else if (!this.w(0x94)) this.attackWon(d); else this.attackerStrikes(o, d); });
+      if (!this.w(0x94) || !this.w(0x96)) break;
+    }
+    this.forces(d); this.setw(0x98, this.w(0x98) - this.w(0x94) & 0xffff); this.setw(0x9a, this.w(0x9a) - this.w(0x96) & 0xffff);
+    const frames = []; for (let k = 0; k < 20; k++) { const r = this.randMasked(0x201); frames.push({ sprite: 0x28 + (r >> 8), colour: r & 255 ? 0x11 : 0x0b }); }
+    return frames;
   }
   /** seg000:668f: a Fremen troop is out of the fight (+3 0x20), loses its equipment, and Paul's charisma drops by 4 (6fb0). */
   outOfFight(o) { const st = this.st; if ((st[o + 3] & 0x20) || (st[o + 0x10] & 0x80)) return; st[o + 3] |= 0x20; st[o + 0x19] = 0; this.setw(o + 0xa, this.time); this.charismaDown(4); }

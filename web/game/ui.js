@@ -1390,11 +1390,12 @@ const commRows = () => {
 };
 function commView(which) {   // 283a (new) / 283e (already seen)
   const list = which === 'new' ? g.mail.inbox : g.mail.seen; if (!list.length) return;
-  V.comm = { stage: 'call', which, portrait: null }; g.st[0xdb] = which === 'new' ? 0 : 0xff; V.msg = '';
+  V.comm = { stage: 'call', which, portrait: null, roomMenu: true };   // 283a -> 2806: no menu is set while the call plays, so the room's own menu (its Mixer Panel row too) stays until 289e sets the list (d323: the one flip)
+  g.st[0xdb] = which === 'new' ? 0 : 0xff; V.msg = '';
   render().then(async () => {
     const c = V.comm; playNoticeVoice(which === 'new' ? 'PZ02AI' : 'PZ02BI');   // 2848: the voice 0x2A / 0x2B (system speaker 'Z')
     for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806 -> 281c
-    if (V.comm !== c) return; await commVoiceDone(5000); await commLive(commState()); c.stage = 'list'; render(); });
+    if (V.comm !== c) return; await commVoiceDone(5000); await commLive(commState()); c.stage = 'list'; c.roomMenu = false; render(); });
 }
 async function commPick(m) {   // 290b: the message picked; 2956-296f: its caller announced, the glow fades in, the picture comes with SN 0A, the caller speaks (96f1)
   const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
@@ -1402,7 +1403,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) (g.extra.bookOrder ??= []).push(line.off);   // the book collects it
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
-  Object.assign(c, { stage: 'call', m, sender, line, text }); st[0xe9] = sender; persist(); await render();
+  Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
@@ -2561,7 +2562,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside' && !V.notice) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
-    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && !V.comm && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)

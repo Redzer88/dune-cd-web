@@ -1998,7 +1998,8 @@ async function render() {
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
-    if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, who, cuW);   // the room's people are drawn in a close-up too: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
+    const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && companions().includes(cuW.id);
+    if (!cuW || cuCompanion) { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, who, cuW); }   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)
     if (cuW) { zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);

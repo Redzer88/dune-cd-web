@@ -1172,8 +1172,9 @@ export class Game {
     st[0xbf] |= 6; return [dem, have, dem + (dem >> 1), 2 * dem];
   }
   deliver(load) {                                            // loc_02566: the spice leaves from the comms room
+    this.setw(0x1158, 0);                                    // 25d7
     const st = this.st, dem = Math.max(1, this.w(0xbc));
-    load = Math.min(load, this.w(0xa0)); this.setw(0xa0, this.w(0xa0) - load); this.setw(0x1172, this.w(0x1172) + load & 0xffff); this.setw(0xc0, 0);   // 2524: [1172] counts the spice shipped today
+    load = Math.min(load, this.w(0xa0)); this.setw(0xa0, this.w(0xa0) - load); this.setw(0x1172, this.w(0x1172) + load & 0xffff);   // 2524 ([C0] stays: Duncan's lines after the scene read it (cond 152 / 155) and his 'the answer has just come' (a183 -> 24b0) clears it): [1172] counts the spice shipped today
     let be = Math.min(0x1ff, Math.floor(load * 256 / dem)) >> 1 || 1, ah = 0x40, add = 7;
     if (be >= 0xc0) ;
     else if (be > 0x80) add = 6;
@@ -1185,6 +1186,7 @@ export class Game {
     this.say(`shipment of ${load * 10} kg sent (${Math.round(be / 1.28)}% of the demand)`);
   }
   answer() {                                                 // loc_024b0: the Emperor's reply, after the load is sent
+    this.setw(0xc0, 0);                                      // 24b3
     const m = this.mood(); this.st[0xbf] |= 1; if (m === 5) this.st[0x11bb]++;
     this.post(this.emperor(163 + m));
   }
@@ -1203,7 +1205,7 @@ export class Game {
     else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
     else if (a === 9 && who === 5) this.stilgarAttack();
     else if (a === 15 && who === 1) st[0xf5] = st[0xf5] + 1 & 255;
-    else if (a === 15 && who === 3 && st[0x2a] < 0x10) st[0xff7] |= 0x10;
+    else if (a === 15 && who === 3) { if (st[0x2a] < 0x10) st[0xff7] |= 0x10; else this.answer(); }   // a183 -> 24a3: before phase 0x10 a flag; from then on the Emperor's answer (24b0)
   }
   /** seg000:2d2c (Stilgar's action 9, after "Do you want to launch the attack now?" is accepted): [C2] + 1; the rallied military troops (job 4) with
    * kit bit 2 at the three places from DS:0138 (1258 -> 2d62), at most 7, set off for the place at DS:011C (84a6) and take their first steps (8308). */

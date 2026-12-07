@@ -895,7 +895,7 @@ function roomMove(s, d, nb) {
   if (st[6] === 0x80) g.standAt(st[5] << 8 | nb, g.w(6));   // 4057
   if (V.conv && !companions().includes(V.conv.n)) { V.conv = null; V.talkTo = null; }   // a remark on the way out stays on screen; the talk does not follow
   if (nb === 1) { V.kind = 'outside'; } else { V.kind = 'cave'; V.rec = nb; if (endingCheck(s, nb)) return; }
-  if (!V.conv) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room
+  if (!V.conv && !(s.k === 0 && nb === 8 && g.w(0xc0) && companions().includes(3))) reactAtSpot(5, s, nb);   // 3fca: [23] = 5 in the new room (not before the shipment scene of 35ad: the people greet after it)
   persist(); render();
 }
 // seg000:4072 -> 16fc: Paul's position becoming 0x3002 (room 2 of the Harkonnen capital, area 0x30) with the Dune Map closed ends the game: [2A] = 0xC8
@@ -1314,7 +1314,7 @@ function shipChoice(kind) {
   const st = g.st, s = V.ship; if (!s) return;
   if (kind === 'argue') { let j = s.i + 1; while (j < 4 && !s.opts[j]) j++; if (j < 4) { s.i = j; st[0x1a] = j; return shipTalk(); } kind = 'refuse'; }
   if (kind === 'accept' && s.opts[s.i] > 0) {
-    g.setw(0xc0, s.opts[s.i]); st[0x9f] = 1; join(3);   // Duncan carries the load and follows Paul
+    g.setw(0xc0, s.opts[s.i]); g.setw(0x1158, 0xffff); st[0x9f] = 1; join(3);   /* 2510: [C0] = the load, [1158] = FFFF (35d2 tests both) */   // Duncan carries the load and follows Paul
     V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send; Duncan comes with you]`;
   } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
   V.ship = null; persist(); render();
@@ -1406,10 +1406,10 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), space: 0, ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
   await commLive({ ...commState(), space: 0 });   // 2661: 26ac with no carrier
   for (let k = 1; k <= 25 && V.comm === c; k++) { await space(k); await commWait(60); }   // 2666-2675: 25 steps of 12 ticks, the step going up (the loop ends when cx = 0x19)
-  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; await render(); playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; leave(3); await render(); playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
-  if (V.comm === c) { V.comm = null; persist(); render(); }
+  if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
@@ -1419,9 +1419,9 @@ async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: S
   persist(); render();
 }
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
-  const load = g.w(0xc0);
+  const load = g.w(0xc0) & g.w(0x1158);   // 35cf-35d6: [C0] and [1158]
   if (!load || !companions().includes(3)) return;
-  g.deliver(load); g.answer(); leave(3);
+  g.deliver(load);   // 2566 (the answer comes with Duncan's line 'The answer has just come', a183 -> 24b0). Duncan stays Paul's companion, so he is not on the screen, until the scene's last room picture: 2677, then the room's people greet, 36ee -> 3520)
   V.msg = ''; V.comm = { stage: 'send', portrait: null }; persist(); commSend();   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
 }
 
@@ -3335,4 +3335,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep };

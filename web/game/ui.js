@@ -232,6 +232,9 @@ function restore() {
       for (const [i, eq] of Object.entries(g.extra.equip)) { const d = g.w(0x8aa + 27 * i + 4); if (d < 0x100) continue; for (const [k, n] of Object.entries(eq)) if (IDX[k] && n > 0) g.st[d + IDX[k]] = Math.min(255, g.st[d + IDX[k]] + n); }
       delete g.extra.equip; }   // older web saves moved troops without keeping the sietch troop lists
     Object.assign(V, s.V); T.tidyVendors(g);
+    // the map's troop words (9719) did not run their line's action before 2026-12-07: a chief's 'his name is Stilgar' (0xEA8, action 11: a219) was marked said
+    // with the chapter left at 0x25, which a219 never runs again for a said line - done here once, as it would have been
+    if (!g.extra.fixEA8) { if (g.dlg && g.dlg[0xea8] & 0x80 && g.st[0x2a] === 0x25) { g.st[0x2a] = 0x26; g.st[0xff] = 0; } g.extra.fixEA8 = true; }
     // our autosave can fall inside a talk (the game only saves from the mirror, never during one) and the talk itself is not kept: its end (97cf) is
     // done here for everyone, so the companion boxes ([1152]/[1153]) agree with who is with Paul (record +0F bit 0x40) - else someone told STAY HERE
     // stays in a box (shown as a companion, not one), or someone told COME WITH ME is never boxed
@@ -3399,9 +3402,12 @@ function clickSietch(s, flight) {
 // said and the next ask starts again from the top. Contacting a troop starts from the top; ASK FOR MORE INFORMATION (7bed) goes on.
 function troopInfo(t, mp) {
   const st = g.st, o = t.o, d = g.w(o + 4); g.troopSummary(o); if (d >= 0x100) g.talkPlace(d); if (!troopInReach(t)) st[0x4c] = 0xff;   // 7c0e-7c17
-  let r = lineFrom(st, g.dlg, 15, 2, mp.infoPos ?? 0);
-  if (!r && mp.infoPos) r = lineFrom(st, g.dlg, 15, 2, 0);   // 7c2d: none left: the walk starts again from the top in the same click
+  g.askStart();   // 973b: a1c4 ([47A5] = FF), the speaker 0x0F (972f), his record 10C8 (9735)
+  const scratch = g.dlg ? g.dlg.slice() : null;   // (the pick on a copy: the line is marked said by speak, after its action has been checked - a219 runs only on a line not said before)
+  let r = lineFrom(st, scratch, 15, 2, mp.infoPos ?? 0);
+  if (!r && mp.infoPos) r = lineFrom(st, scratch, 15, 2, 0);   // 7c2d: none left: the walk starts again from the top in the same click
   if (!r) { mp.infoPos = 0; mp.infoText ??= ''; return; }
+  { const ev = []; speak(st, g.dlg, r.line, e => ev.push(e), a => g.lineAction(a, 0x0f)); for (const e of ev) g.say(e); }   // 9751 -> 9f9e -> a03f: the line's action (a05a: 11 the next chapter - 'his name is Stilgar' at phase 0x25) and the said mark (a097)
   mp.infoPos = r.next; mp.infoText = fmtText(r.line.text, st, t.at ? t.at.name.split('-') : ['', ''], { fields: true, days: g.jobDays }); persist();
   startVoice({ id: 15, troopO: o }, r.line);   // the leader says it (CD voices: person 15's file of the phrase)
 }

@@ -330,3 +330,11 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 - MASSIVE ATTACK (7317) sets `[473A]` = 1: 0c5b clears bit 4 of every launch word, so every launch is a rocket volley. After the fight its 20 steps (7370-738f) set the flash `[485D]` to 0x0B or 0x11 (rand_masked 0x201) and wait 0x28 + ah ticks (wait_interruptable: input ends a step), then `[473A]` = 0 and 1b8d.
 - FIGHT FOR A WHOLE DAY (0fc5) is up to 16 hours of 0fd9 while `[2B]`; the scene is left as it is.
 - Arriving where a battle is on (503c) raises `[2B]` at once; the scene is the battle, no question is asked (6144, its screen, is not ported).
+
+## 7. The map at its own scale (seg000:b714-b826, DNVGA 23EB)
+- Used by the cockpit (window (81,45)-(241,134)), the flight's small map (204,4)-(316,60) and a vision's map window (176,32)-(288,88): `map_draw_zoomed_globe` with `[46EB]` bit 0x80 clear.
+- b714: the window's centre row is (h - 1) / 2 down; `[197E]` is held within +-(0x56 - that) (the cockpit +-42, the small windows +-59).
+- b776 / b7d2: one map row a screen row (TABLAT: offset, width; north rows below the equator's start 0x62FC), 2 x width bytes, from the centre x word's column less half the window, wrapping; a row narrower than the window is centred (the rest of the buffer is left as it was).
+- The game's call table `[38xx]` holds far pointers into the driver's jump table: `[3929]` is entry 29 (1F4C, the zoomed map), so `[390D]` is entry 22 (23EB), `[38BD]` entry 2, `[394D]` entry 38, `[3951]` entry 39.
+- DNVGA 23EB: from the bottom row up, each byte as palette 0x10 + (byte & 15). 2396: for |row| >= 70, `dx` = CS:2384[|row| - 70] (2, 4, 6, 8, 11, 14, 16, 19, 22, 25, 28, 32, 36, 41, 47, 54, 65, 75); the row then starts with dx - 4 black pixels and 0x1C 0x19 0x18 0x17, the land between, and ends with 0x17 0x18 0x19 0x1C and dx - 4 black (23D7); 2 x dx wider than the window blacks the whole row. The rim always covers the gap a centred narrow row leaves. Checked against the driver in the emulator (rows 60-87).
+- Ported as `flatMap` in web/game/zmap.js. The density window (5692, MAP2 fields) has its own colouring and is not this path's output.

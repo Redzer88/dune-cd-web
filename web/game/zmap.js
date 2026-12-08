@@ -80,3 +80,30 @@ export function zoomedMap(map, tab, row, xw) {
   for (; left > 0; left--) { e++; emit(off(e), wid(e), 0x6cc); blend(wid(e), wid(e - 1), false, poleIdx(e)); }
   return scr;
 }
+
+// The map at its own scale ([46EB] bit 0x80 clear: the cockpit, the flight's small map, a vision's window), seg000:b714-b826 then the driver's [390D]
+// (DNVGA entry 22, 23EB):
+//  - b714: the window's centre row is ([46E9] - [46E5] - 1) / 2 down; the centre row [197E] is held within +-(0x56 - that) (b74a-b766)
+//  - b776 / b7d2: each of the window's rows is the next map row, its 2 x width bytes copied from the centre x word's column less half the window,
+//    wrapping round the row; a row narrower than the window is centred in it
+//  - 23EB: drawn from the bottom row up, each byte as palette 0x10 + (byte & 15); 2396: a row 70 or more from the equator is rounded off by the
+//    width of the table at CS:2384 (by |row| - 70): that many pixels at each side, black (0) but for the four next to the land, 0x1C 0x19 0x18 0x17
+//    on the left and 0x17 0x18 0x19 0x1C on the right (23D7); with fewer than four the two inner ones only
+const RIM = [2, 4, 6, 8, 11, 14, 16, 19, 22, 25, 28, 32, 36, 41, 47, 54, 65, 75];   // DNVGA CS:2384
+/** Returns { idx: W x H palette indices, row: the centre row as held (the icons are placed from it) }. */
+export function flatMap(map, tab, W, H, row, xw) {
+  const half = (H - 1) >> 1, lim = 0x56 - half; if (Math.abs(row) >= lim) row = row < 0 ? -lim : lim;
+  const idx = new Uint8Array(W * H), buf = new Uint8Array(W), off = e => tab.getUint16(e * 8), wid = e => tab.getUint16(e * 8 + 2);
+  for (let wy = 0; wy < H; wy++) {
+    const R = row - half + wy, e = Math.min(98, Math.abs(R)), si = CENTRE + (R < 0 ? -off(e) : off(e)), bx = 2 * wid(e);
+    let di = 0, n = W; if (bx < W) { di = (W - bx) >> 1; n = bx; }
+    let ax = Math.floor((xw & 0xffff) * bx / 65536) - (n >> 1); if (ax < 0) ax += bx;
+    buf.fill(0); for (let k = 0; k < n; k++) buf[di + k] = map[si + (ax + k) % bx] ?? 0;
+    const o = wy * W; let dx = 0; const a = Math.abs(R) - 0x46; if (a >= 0) dx = RIM[Math.min(RIM.length - 1, a)];
+    if (2 * dx > W) { continue; }   // 23cc: the whole row black
+    let p = o; if (dx >= 4) { p += dx - 4; idx[p++] = 0x1c; idx[p++] = 0x19; } if (dx) { idx[p++] = 0x18; idx[p++] = 0x17; }
+    for (let x = dx; x < W - dx; x++) idx[o + x] = 0x10 + (buf[x] & 15);
+    if (dx) { let q = o + W - dx; idx[q++] = 0x17; idx[q++] = 0x18; if (dx >= 4) { idx[q++] = 0x19; idx[q++] = 0x1c; } }
+  }
+  return { idx, row };
+}

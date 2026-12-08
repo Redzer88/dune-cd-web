@@ -2,7 +2,7 @@
 import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
-import { zoomedMap } from './zmap.js';
+import { zoomedMap, flatMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
 import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, mapIndex } from './core.js';
 
@@ -1390,11 +1390,8 @@ async function mapInset(place, palette = null) {
   // [46EB] = 1: no zoom, the window's centre (232, 59)), and 62fe the place's marker, ICONES 0x36 standing on it.
   const W0 = 176, Y0 = 32, WW = 112, WH = 56, CX = W0 + WW / 2, CY = Y0 + ((WH - 1) >> 1), M = MAPTEX.d, T = MAPTEX.t, CENTRE = 0x62fc;
   const view = { xw: g.w(place + 2), row: s.y }, cols = palette ? ZRAW : ZCOL, im = x.createImageData(WW, WH);
-  const r0 = view.row - ((WH - 1) >> 1);
-  for (let r = 0; r < WH; r++) { const R = r0 + r, a = Math.min(98, Math.abs(R)), off = T.getUint16(a * 8), w2 = 2 * T.getUint16(a * 8 + 2), si = CENTRE + (R < 0 ? -off : off);
-    let dst = 0, n = WW; const p = Math.floor((view.xw & 0xffff) * w2 / 65536); if (w2 < WW) { dst = (WW - w2) >> 1; n = w2; }
-    let ax = p - (n >> 1); if (ax < 0) ax += w2;
-    for (let k = 0; k < n; k++) { const b = M[si + ((ax + k) % w2)] ?? 0, c = cols[16 + (b & 15)] ?? [0, 0, 0], o = 4 * (r * WW + dst + k); im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } }
+  const fm = flatMap(M, T, WW, WH, view.row, view.xw); view.row = fm.row;   // b714 -> 23EB (zmap.js): the rows, the centre row held, the rim near the poles
+  for (let i = 0; i < WW * WH; i++) { const c = cols[fm.idx[i]] ?? [0, 0, 0], o = 4 * i; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; }
   const win = h('canvas', { width: 320, height: 152 }), f = win.getContext('2d'); f.putImageData(im, W0, Y0);
   const wOf = r => T.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   const SP = (xw, row) => [CX + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) / 65536), CY + (row - view.row)];
@@ -1954,9 +1951,8 @@ async function drawFlyMap() {
   f.view ??= { xw: p.xw, row: Math.round(p.row) }; let [px, py] = at(f.view)(p.xw, Math.round(p.row));
   if (px < 0xd6 || py < 0x0a || px >= 0x132 || py >= 0x36) { f.view = { xw: p.xw, row: Math.round(p.row) }; [px, py] = at(f.view)(p.xw, Math.round(p.row)); }
   const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw;
-  for (let wy = 0; wy < ih; wy++) { const r = f.view.row - 27 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 56;
-    for (let wx = 0; wx < iw; wx++) { let col; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;
-      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const c = OPAL ? OPAL[16 + hgt] : ZCOL[20 + Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } }
+  const fm = flatMap(M, T, iw, ih, f.view.row, cxw);   // b714 -> 23EB (zmap.js): one map row a screen row, the rim near the poles (the centre row is held within +-59, beyond any flight)
+  for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], c = v ? (OPAL ? OPAL[v] : ZCOL[v]) ?? [0, 0, 0] : [0, 0, 0], o = i * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
   x.clearRect(0, 0, 320, 152); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
   x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
   for (const s of g.sietches) { if (!s.discovered) continue; const [sx, sy] = toWin(g.w(s.o + 2), s.y); if (sx < ix - 8 || sx > ix + iw + 8 || sy < iy - 8 || sy > iy + ih + 8) continue; await dIcon(x, sietchIcon(s), sx, sy); }
@@ -3104,12 +3100,11 @@ async function cockpit(S, cu, crow, worm = false) {
   for (let k = 0; k < 4; k++) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, SKYH[k]); for (let px = 0; px < 320; px += 40) c.drawImage(band, px, 20 * k); }
   for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); } }
 
-  const [ix, iy] = COCKPIT_WIN, iw = 160, ih = 89, img = c.createImageData(iw, ih), M = MAPTEX.d, T = MAPTEX.t, cxw = Math.round(cu * 256) & 0xffff;
-  const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => T.getUint16(Math.min(98, Math.abs(r)) * 8);
-  for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 80;
-    for (let wx = 0; wx < iw; wx++) { let col; if (n < iw) { const a = (iw - n) >> 1; if (wx < a || wx >= a + n) continue; col = ((((Math.floor(cxw * n / 65536) - (n >> 1)) + (wx - a)) % n) + n) % n; } else col = (((c0 + wx) % n) + n) % n;
-      let hgt = M[base + col] & 15; if (!hgt) hgt = M[base + (col + n - 1) % n] & 15; const q = ORNY_MAPCOL[Math.max(0, Math.min(11, hgt - 4))], o = (wy * iw + wx) * 4;
-      img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; } }
+  const [ix, iy] = COCKPIT_WIN, iw = 160, ih = 89, img = c.createImageData(iw, ih), T = MAPTEX.t, cxw = Math.round(cu * 256) & 0xffff;
+  const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2);
+  // b714 -> 23EB (zmap.js flatMap): the window (81,45)-(241,134), one map row a screen row, the rim rounded near the poles; the centre row held to +-42
+  const fm = flatMap(MAPTEX.d, T, iw, ih, crow, cxw); crow = fm.row;
+  for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], q = v >= 20 && v < 32 ? ORNY_MAPCOL[v - 20] : [0, 0, 0], o = i * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; }   // ORNYPAN's 16-19 are black
   const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy);
   const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
   const icons = [];

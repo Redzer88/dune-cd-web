@@ -3414,7 +3414,11 @@ async function renderMap(sc, flight = false) {
     tallText(x, title, bx + 12, by + 4, 'rgb(234,198,0)'); tallText(x, name, bx + 4, by + 13, 'rgb(190,190,190)');   // 601d-603c: the type at +12,+4 in colour 0x9A, the name at +4,+13 in 0x96 (ONMAP)
     if (kind !== 2) { let y = by + 13;
       if (kind === 0 && (st[0x0a] & 0x20)) {   // 605c: water (small font, colour 0x90): the amount with a wind-trap (+0A bit 0x20; +1B), else "No wind-trap"
-        y += 10; smallText(x, COMMAND1[0x6b] + ((st[o + 10] & 0x20) ? String(st[o + 0x1b]) : ''), bx + 4, y, 'rgb(190,190,190)'); y += 7; if (!(st[o + 10] & 0x20)) smallText(x, COMMAND1[0x6c], bx + 10, y, 'rgb(190,190,190)'); }
+        y += 10; smallText(x, COMMAND1[0x6b] + ((st[o + 10] & 0x20) ? String(st[o + 0x1b]).padStart(3, ' ') : ''), bx + 4, y, 'rgb(190,190,190)'); y += 7;   // e295: the amount in three places, the leading zeros as spaces
+        if (!(st[o + 10] & 0x20)) smallText(x, COMMAND1[0x6c], bx + 10, y, 'rgb(190,190,190)');
+        else { const im = await onmap(0x75); let cnt = st[o + 0x1b];   // 609d -> 617a: one water sprite (ONMAP 0x75) per unit in a row under the label, from the box's left + 4 to its right edge: a sprite's width + 2 apart, closer (down to 2) when they would not fit
+          if (im && cnt) { let step = im.width + 2; const room = 106 - 4; if (Math.floor(room / cnt) < step) { const di = room - step; step = Math.floor(di / cnt); if (step < 2) { step = 2; cnt = di >> 1; } }
+            for (let k = 0; k < cnt; k++) x.drawImage(im, bx + 4 + k * step, y); } } }
       y += 12;
       if (battle) tallText(x, COMMAND1[0x4b], bx + 4, y, 'rgb(234,198,0)');   // 60d6: "Battle:" (its gauge, sprite 0x8E + the odds, not drawn yet)
       else { tallText(x, COMMAND1[0x6d], bx + 4, y, 'rgb(234,198,0)'); y += 10;   // 60c3: "Equipment:", then 7e3d: the place's stock (+14..+1A)

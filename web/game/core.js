@@ -61,9 +61,10 @@ export class Game {
   sietchByPtr(p) { const k = (p - 0x100) / 28; return Number.isInteger(k) && k >= 0 && k < 70 ? this.sietch(k) : null; }
 
   // ---- troops (68 records of 27 bytes at DS:08AA) ----
+  // (a Fremen troop is one without +10 bit 0x80 (seg000:33be, 8357...), not one of the first 26 records: a Harkonnen troop that joined the Fremen when its fort fell (75ea) is a Fremen troop of any record)
   troop(i) {            // i = 0-based index (id = i+1)
     const o = 0x8aa + 27 * i, r = this.st.subarray(o, o + 27), w = a => r[a] | r[a + 1] << 8;
-    return { i, o, id: r[0], job: r[3], nib: r[3] & 15, atreides: i < 26, rallied: !(r[3] & 0x80), moving: !!(r[3] & 0x40), harkonnen: (r[3] & 0xfc) === 0x8c,
+    return { i, o, id: r[0], job: r[3], nib: r[3] & 15, atreides: i < 67 && r[0] !== 0 && !(r[0x10] & 0x80), rallied: !(r[3] & 0x80), moving: !!(r[3] & 0x40), harkonnen: (r[3] & 0xfc) === 0x8c,
       // +4 is the troop's sietch; while it walks (+3 bit 0x40) it is the sietch it is going to, and +6/+8 its own map position (x word, signed row), moved by seg000:8604
       at: this.sietchByPtr(w(4)), dest: r[3] & 0x40 ? this.sietchByPtr(w(4)) : null, pos: { x: w(6), y: (w(8) << 16) >> 16 }, startDay: r[0x14], motivation: r[0x15], abil: [r[0x16], r[0x17], r[0x18]], flags: r[0x19], men: r[0x1a] * 10, output: w(0xe) };
   }

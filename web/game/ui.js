@@ -3179,13 +3179,13 @@ async function renderMap(sc, flight = false) {
     for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
       const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
-    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') for (const t of trs) { const [ox, oy] = SLOTOFF[((g.st[t.o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; hs(px + ox, py + oy, 9, 14, `troop ${t.id}`, () => figureClick(t)); } }
+  }   // (the troops are clicked on their figures as drawn: 6946, below)
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
     const [qx, qy] = SP(g.w(q.dest.o + 2), q.dest.y), ddx = qx - px, ddy = qy - py, dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? 3 : 1) : (ddy < 0 ? 0 : 2);   // seg000:6827: larger difference decides; columns north 0, east 1, south 2, west 3
     await addFig(troopFrames(q, dir), px, py, q);
-    if (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') hs(px, py, 12, 14, `troop ${q.id}`, () => figureClick(q)); }
+  }
   const animFigs = !flight;
   // (with the density window up the troops and places outside it can still be picked: 5c76 tests the window first, then 6946 and 5e6d)
   // ---- the spice density window (170x108 frame, ONMAP 141): drawn before the boxes, so a sietch or troop picked on the map shows its box above it ----
@@ -3496,6 +3496,15 @@ async function renderMap(sc, flight = false) {
     const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
+  // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0
+  // x1 y1), from the last drawn back, strictly inside; the first one found decides: a troop of ours (+3 under 0x80) is taken (872c), anything else
+  // goes on to the places (5cb7: the nearest, 5e6d)
+  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {
+    const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+    if (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY) return;   // (the troop's box covers the map there)
+    for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (!(f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height)) continue;
+      if (f.troop && g.st[f.troop.o + 3] < 0x80) { ev.stopPropagation(); ev.preventDefault(); figureClick(f.troop); }
+      return; } }, true);
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
   if (mapDoneGen > gen) return;   // a newer drawing has already been shown (e.g. SEE SPICE DENSITY chosen while the map was still loading): this older one is dropped

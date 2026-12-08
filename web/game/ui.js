@@ -889,7 +889,7 @@ async function openingIntro() {
       if (quit) break; playSfx(4); await put([at(await introRoom(8, 4))], 0x10); await wait(6000);           // 38: water in the cave (07e0: sound 4, area 8 room 4)
       if (quit) break; await video('PLANT'); await wait(2500);                                               // 39: PLANT.HNM (06ea)
       if (quit) break; await put([at(await introPic('INT07'))], 0x10); await wait(2000);                     // 40: INT07
-      if (quit) break; playSfx(8); await video('VER');                                                       // 41: VER.HNM with sound 8 (0711 / 071d)
+      if (quit) break; playSfx(8, [11 / 12 / hnmRate('assets/video/VER.mp4')]); await video('VER');                                                       // 41: VER.HNM with sound 8 (0711 / 071d)
       for (const [name, tr, ms] of [['INT15', 0x3a, 2000], ['INT13', 0x10, 2000], ['INT14', 0x10, 1000]]) { if (quit) break; await put([at(await introPic(name))], tr); await wait(ms); }   // 42-44
       if (quit) break; await put([], 0x3a); await put([at(await introPic('INT15'))], 0x36); await wait(2000); await put([], 0x38);   // 45-47
     }
@@ -1572,8 +1572,10 @@ function wormRide(s, fromMap = false) {
   const from = here(); V.mode = null; g.say(`rode a worm to ${s.name}`);
   if (fromMap) return startWorm(from, s);
   const ev = []; g.setPhase(0x50, e => ev.push(e)); g.st[0xe8] = 0; if (ev.length) V.msg = ev.join('  ');
-  V.kind = 'outside'; render().then(() => playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => startWorm(from, s) }));
-  playSfx(8);
+  // 491c -> 4922 -> 492a: SN 08 starts as the worm's film (VER) starts, and on its frame 0x0B (4937: [DBE8] = 0x0B) the voice driver's function 5 ends the
+  // sound's endless part, so the rest of SN 08 plays out (not a loop over the whole ride)
+  V.kind = 'outside'; render().then(() => { const v = playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => startWorm(from, s) });
+    v.addEventListener('playing', () => playSfx(8, [11 / 12 / (v.playbackRate || 1)]), { once: true }); });
 }
 const startWorm = (from, s) => startFlight(from, s, null, false, true);
 function flyTo(s, desert = null, reacted = false) {

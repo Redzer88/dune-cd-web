@@ -1577,18 +1577,19 @@ function orniCheck() { if (!g) return; const n = orniTotal(); if (V.orniTot != n
 // map closed ([46EB] >= 0, 4795) the story moves to 0x50 (47a8: set_game_phase, only forward), [E8] = 0 and VER.HNM plays with sound SN8 (4913 / 491c);
 // then the journey runs on the flight's steps in state 2 (4709: [11C9] |= 8 >> 2): DFL2 all the way, no Harkonnen zone (4182), no ornithopter moved, no
 // landing video (4fb6). From the Dune Map (50ea, [46EB] negative) there is neither the video nor the phase change.
-function wormRide(s, fromMap = false) {
-  const from = here(); V.mode = null; g.say(`rode a worm to ${s.name}`);
-  if (fromMap) return startWorm(from, s);
+function wormRide(s, fromMap = false, desert = null) {   // desert: a point of the open desert picked in the worm's window (450e -> 4534 -> 4944: the worm too)
+  const from = here(); V.mode = null; g.say(desert ? 'rode a worm into the desert' : `rode a worm to ${s.name}`);
+  if (fromMap && s) return startWorm(from, s);
   const ev = []; g.setPhase(0x50, e => ev.push(e)); g.st[0xe8] = 0; if (ev.length) V.msg = ev.join('  ');
   // 491c -> 4922 -> 492a: SN 08 starts as the worm's film (VER) starts, and on its frame 0x0B (4937: [DBE8] = 0x0B) the voice driver's function 5 ends the
   // sound's endless part, so the rest of SN 08 plays out (not a loop over the whole ride)
-  V.kind = 'outside'; render().then(() => { const v = playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => startWorm(from, s) });
+  V.kind = 'outside'; render().then(() => { const v = playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => desert ? startDirectional(from, desert, null, false, true) : startWorm(from, s) });
     v.addEventListener('playing', () => playSfx(8, [11 / 12 / (v.playbackRate || 1)]), { once: true }); });
 }
 const startWorm = (from, s) => startFlight(from, s, null, false, true);
 function flyTo(s, desert = null, reacted = false) {
   if (V.mode === 'worm' && s && !desert) return wormRide(s);
+  if (V.mode === 'worm' && desert) return wormRide(null, false, desert);   // 4944: a worm can be sent into the open desert like an ornithopter ([11C8] = 1: the heading kept)
   const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
   // 40d5: before the ornithopter leaves, [23] = 7 and the people at Paul's spot react (36d3: 'I'm staying here.'); companions whose +0F bit 2 is set stay
   // behind (40e6 -> 9556 / 9655)
@@ -1808,9 +1809,9 @@ async function startFlight(from, s, pos = null, orni, worm) {
   return beginLeg({ to: s.k, p0, path, steps, dir: false, home: from?.k, orni, worm });
 }
 // a desert flight: the heading from where you are to the point picked (4950: b5f9 turns the click into a map position, 5133 the heading), then kept
-function startDirectional(from, target, pos = null, orni) {
+function startDirectional(from, target, pos = null, orni, worm) {
   const p0 = pos ?? { xw: g.w(from.o + 2), row: from.y }, h = flyHeading(p0.xw, Math.round(p0.row), target.xw, target.row) ?? 0, home = from?.k ?? V.fly?.home ?? here().k;
-  return beginLeg({ to: home, p0, path: [{ xw: p0.xw, row: Math.round(p0.row), frac: 0x80, h }], steps: Infinity, dir: true, home, orni });
+  return beginLeg({ to: home, p0, path: [{ xw: p0.xw, row: Math.round(p0.row), frac: 0x80, h }], steps: Infinity, dir: true, home, orni, worm });
 }
 // 51cb with [11C8] set: the heading is kept, except within 0x4D rows of a pole when it points poleward: then due east or west (51d9-51f3)
 function dirStep(p) { let h = p.h; if (p.row < -0x4d || p.row > 0x4d) { const bh = p.row < 0 ? 0xff : 0; if (!(((h - 0x40) ^ bh) & 0x80)) h = (h & 0x80) | 0x40; } return flyStepH(p, h); }
@@ -3161,12 +3162,12 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
   hot.addEventListener('click', async ev => { const [gx, gy, ic] = at(ev); if (busy || ic || !pickDesert || !inWin(gx, gy)) return; busy = true;
     const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1), t = COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : '');
     const voice = playFile('PZ' + (d >= 0 ? 0x2ac + d : 0x2bb).toString(16).toUpperCase() + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
-    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
-    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, t, 85, 38, 'rgb(255,255,255)'); await voice; pickDesert(ck.fromWin(gx, gy)); });
+    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, t, 85, TY, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); await sleep(50); }
+    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, t, 85, TY, 'rgb(255,255,255)'); await voice; try { await pickDesert(ck.fromWin(gx, gy)); } catch (e) { busy = false; throw e; } });
   hot.addEventListener('click', async ev => { const [, , ic] = at(ev); if (!ic || busy || (!V.fly && ic.s.k === here().k)) return; busy = true; const s = ic.s;   // your own place is refused only on the ground (4526: [11C9] & 3 set in flight skips 452d)
     const id = 0x2bc + ((((g.st[s.o] - 1) << 4) | g.st[s.o + 1]) & 255), voice = playFile('PZ' + id.toString(16).toUpperCase().padStart(3, '0') + 'I'), sleep = ms => new Promise(r => setTimeout(r, ms)); clearInterval(typing);
-    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); await sleep(50); }
-    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, COMMAND1[67] + s.name, 85, 38, 'rgb(255,255,255)'); await voice; pick(s); });
+    for (let i = 0; i < 9; i++) { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, COMMAND1[67] + s.name, 85, TY, 'rgb(255,255,255)'); await sleep(100); c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); await sleep(50); }
+    c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, COMMAND1[67] + s.name, 85, TY, 'rgb(255,255,255)'); await voice; try { await pick(s); } catch (e) { busy = false; throw e; } });
   sc.append(tc);
 }
 async function renderMap(sc, flight = false) {

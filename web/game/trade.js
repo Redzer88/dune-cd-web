@@ -80,9 +80,9 @@ export function loadOldestBill(g) {
   const st = g.st, list = vendorList(st); st[0x9f] = 0; put16(st, 0x20, 0); st[0x1a] = 0; if (w16(st, 0xa0)) st[0x9f] = 3;
   let best = -1, dl = 0;
   for (const v of list) if (w16(st, v + 0xe) && !(st[v + 2] & 0x60)) { const age = (day(g) - st[v + 0x10]) & 255; if (age > dl) { dl = age; best = v; } }
-  if (dl > 0) return loadBill(g, best);
+  if (dl > 0) { loadBill(g, best); put16(st, 0x11f7, st[best]); return; }
   let si = w16(st, 0x113f) || V0;
-  for (let i = 0; i < list.length; i++) { si = list[(list.indexOf(si) + 1) % list.length]; if (w16(st, si + 0xe)) { put16(st, 0x113f, si); return loadBill(g, si); } }
+  for (let i = 0; i < list.length; i++) { si = list[(list.indexOf(si) + 1) % list.length]; if (w16(st, si + 0xe)) { put16(st, 0x113f, si); loadBill(g, si); put16(st, 0x11f7, st[si]); return; } }   // 22a3-22ad: and [11F7] = the vendor's number
 }
 /** Duncan's three answers (loc_024ee): 1 pay now, 2 refuse ("I hope he'll wait"), 3 later. The answer is only noted first: the game
  *  settles it when Duncan has said his reply (action 9), so the reply's own conditions still see the open bill. */

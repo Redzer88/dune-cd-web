@@ -478,7 +478,8 @@ const CARDS = { 0x89f: [0x37, 13, 91], 0x8a0: [0x37, 13, 91], 0x8a1: [0x37, 13, 
   0x8c6: [0x39, 86, 113], 0x8c7: [0x39, 86, 113], 0x8c8: [0x39, 86, 113], 0x8c9: [0x39, 86, 113], 0x8ca: [0x39, 86, 113], 0x8cb: [0x39, 86, 113],
   0x8e8: [0x30, 113, 89], 0x8ea: [0x31, 113, 86], 0x8eb: [0x32, 113, 86], 0x8f0: [0x37, 113, 89], 0x8f1: [0x33, 113, 89], 0x8f2: [0x34, 113, 89],
   0x8f3: [0x35, 113, 89], 0x8f4: [0x36, 113, 89], 0x8f5: [0x33, 113, 89], 0x8f6: [0x34, 113, 89], 0x8f7: [0x34, 113, 89], 0x8f8: [0x35, 113, 89],
-  0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89] };
+  0x8f9: [0x36, 113, 89], 0x8fa: [0x36, 113, 89], 0x8fb: [0x35, 113, 89], 0x8fc: [0x36, 113, 89],
+  0x909: [0x38, 151, 119] };   // DS:197C to its end (0xFFFF): 0x909 is Duncan's 'Look at this bill...' - the ledger with the bill [20]
 function cardFor(w) {
   const r = V.conv?.last ?? (V.comm?.stage === 'show' ? V.comm.line : null); if (!r || ![4, 5, 10].includes(r.flags_a & 15)) return null;   /* actions 4 and 5 (a244 / a248, the menus) fall through into a25b, the card, as action 10 (a25b) does */
   const e = CARDS[r.phrase + 0x801]; if (!e) return null;
@@ -487,7 +488,6 @@ function cardFor(w) {
 }
 function cardNumber(w) {
   const c = cardFor(w); if (c) { V.cardText = c.text ? c : null; return c.n; }
-  if (w.id === 3 && V.conv?.menu === 'choice' && g.extra.m476d) return g.w(0x20);   // (the bill's ledger while its menu is up, [476D] = 1: not from line action 10's table; kept as before)
   return null;
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger

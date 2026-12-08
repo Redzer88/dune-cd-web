@@ -773,7 +773,9 @@ let ATTACK = null;
 async function attackData() {
   if (ATTACK) return ATTACK; const m = await fetch(fresh('assets/sky/ATTACK.json')).then(r => r.json());
   m.px = await Promise.all(m.sprites.map((sz, k) => sz ? fetch(fresh(`assets/sky/ATTACK_${String(k).padStart(3, '0')}.bin`)).then(r => r.arrayBuffer()).then(b => new Uint8Array(b)) : null)); return ATTACK = m; }
-async function introNight() {
+// o.massive(): [473A] is up (MASSIVE ATTACK, 7317): 0c5b clears bit 4 of every launch word, so each launch is a rocket volley. cv.setFlash(v) writes
+// [485D] (= [+7], 7382). Also the battle at Paul's place (2dd3 -> 0acd, the same scene and frame task).
+async function introNight(o = {}) {
   const m = await attackData(), bg = new Uint8Array(320 * 152), buf = new Uint8Array(320 * 152), cv = h('canvas', { width: 320, height: 152 }), x = cv.getContext('2d'), im = x.createImageData(320, 152);
   const blit = (to, k, X, Y, clip = [0, 0, 320, 152]) => { const [w, hh] = m.sprites[k] ?? [0, 0], px = m.px[k]; if (!px) return; for (let y = 0; y < hh; y++) { const yy = Y + y; if (yy < clip[1] || yy >= clip[3]) continue; for (let xx0 = 0; xx0 < w; xx0++) { const v = px[y * w + xx0], xx = X + xx0; if (v && xx >= clip[0] && xx < clip[2]) to[yy * 320 + xx] = v; } } };
   for (let X = 0; X < 320; X += m.sprites[2][0]) blit(bg, 2, X, 0, [0, 0, 320, 0x51]);
@@ -790,7 +792,7 @@ async function introNight() {
     if (st.flash <= 0x10) { if (st.flash === 0x10 || st.flash === 0x0a) { cur = Float32Array.from(palOf(st.flash === 0x10 ? 0x37 : 0x36)); target = palOf(0x35); } else { const n = st.flash + 1; for (let i = 0; i < 768; i++) cur[i] += (target[i] - cur[i]) / n; } }
     if (--st.pause < 0) { if (--st.burst < 0) { st.burst = rnd(128); st.pause = rnd(256); } else { const y = rnd(128), xx = rnd(512); if (y >= 0x30 && y < 0x60 && xx < 320) spawn(0x1c + (y & 7), xx, y, 0, 0); } }
     if (--st.t < 0) { st.t = 8;   // 0c3b
-      if (--st.launch < 0) { st.flash = rnd(4) ? st.flash : rnd(4) ? 0x0b : 0x11; st.launch = rnd(8); st.word = rnd(65536) | (st.launch >= 4 ? 0x4000 : 0); }
+      if (--st.launch < 0) { st.flash = rnd(4) ? st.flash : rnd(4) ? 0x0b : 0x11; st.launch = rnd(8); st.word = (rnd(65536) & (o.massive?.() ? ~0x10 : ~0)) | (st.launch >= 4 ? 0x4000 : 0); }   // 0c58-0c76
       const w = st.word ?? 0, at = AT[(w & 0x0c) >> 2];
       if (!(w & 0x10)) { const k = (w >> 8) & 6, [vx, vy] = VEL[k >> 1]; spawn(4 + 2 * k, at[0], at[1], vx, vy); parts.at(-1).rocket = true; }
       else { if ((w & 0x4000) && Math.random() < .5) { st.angle += st.dir ? -10 : 10; if (st.angle < 0) { st.angle = 0; st.dir ^= 1; } if (st.angle >= 0x40) { st.angle = 0x3f; st.dir ^= 1; } }
@@ -804,9 +806,11 @@ async function introNight() {
       if (!p.flak) { p.x += p.vx; p.y += p.vy; }
       const [w, hh] = m.sprites[p.k]; if (p.x >= 320 || p.x + w < 0 || p.y + hh < 0) parts.splice(i, 1); }
   };
-  const paint = () => { buf.set(bg); for (const p of parts) blit(buf, p.k, p.x, p.y); const d = im.data; for (let i = 0; i < buf.length; i++) { const c = buf[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); };
-  paint(); const tm = setInterval(() => { if (!cv.isConnected && cv._on) return clearInterval(tm); if (cv.isConnected) cv._on = true; step(); paint(); }, 15);
-  return cv;
+  const paint = () => { buf.set(bg); for (const p of parts) blit(buf, p.k, p.x, p.y); const d = im.data; for (let i = 0; i < buf.length; i++) { const c = buf[i] * 3; d[4 * i] = cur[c]; d[4 * i + 1] = cur[c + 1]; d[4 * i + 2] = cur[c + 2]; d[4 * i + 3] = 255; } x.putImageData(im, 0, 0); if (out) { const d = out.getContext('2d'); d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(cv) : cv, 0, 0); } };
+  const p3 = o.battle && crt && P3_OK, out = o.battle ? h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic battle', width: 320, height: 152, style: 'z-index:2' }) : null, shown = out ?? cv;
+  shown.setFlash = v => { st.flash = v; };
+  paint(); const tm = setInterval(() => { if (!shown.isConnected && shown._on) { clearInterval(tm); o.end?.(); return; } if (shown.isConnected) shown._on = true; step(); paint(); }, 15);
+  return shown;
 }
 const HEADV = n => n < 0x10 ? `P${String.fromCharCode(65 + Math.min(n, 14))}190I` : null;   // 9efd: load_voc_and_lipsync_data with phrase [4780] = 0x190 of person [47C4]
 async function openingIntro() {
@@ -1668,44 +1672,29 @@ async function playScript(n, breaks = []) {
       if (it.k === 'rep') { for (let i = 0; i < it.n; i++) { for (const b of it.body) { if (b.k === 'data') play(b.f, T); T += dur(b); } if (br.length && br[0] <= T) { br.shift(); break; } } } else { if (it.k === 'data') play(it.f, T); T += dur(it); } }
   } catch {}
 }
-// the night attack scene (seg000:0acd-0b21, 0b45; sheet ATTACK = resource 0x2B): the sky tile (sprite 2, 40 x 81, across rows 0-80), the ground tile (3, 40 x 53, rows 81-133),
-// the silhouette frame (0x31 = 49 of 47-52, 320 x 58, at y 76) and the foreground strip (1, 320 x 18, at y 134); SN 03 loops under it. The frame task 0b45 sets off
-// explosions (sprites 28-45, frame after frame; they start at 28 + a random 0-7) at random places and flashes the picture for 11 or 17 steps.
-// MODEL: where, how often and how bright (the particle engine c58a-c6ad and the flash 0d0d are not decoded); the soldiers (sprites 4-27) are not drawn. NOT PORTED.
+// the night attack at Paul's place (2dd3 -> 0acd: sheet ATTACK = resource 0x2B, the frame task 0b45, SN 03 looped): the same scene as the opening's
+// (introNight, the decode above it). 0b21 ends it (pcm func 5, the frame task removed).
 let battleFury = 0, battleSrc = null;
 async function battleSound(on) { if (!on) { try { battleSrc?.stop(); } catch {} battleSrc = null; return; } if (battleSrc) return; battleSrc = 'starting';
   try { audioUnlock(); const buf = await sfxBuffer('SFX3_0'); if (battleSrc !== 'starting' || !buf || !actx) { if (battleSrc === 'starting') battleSrc = null; return; }
     const src = actx.createBufferSource(), gn = actx.createGain(); src.buffer = buf; src.loop = true; gn.gain.value = mixVol(0); src.connect(gn); gn.connect(actx.destination); src.start(); battleSrc = src; } catch { battleSrc = null; } }
 async function battleCanvas() {
-  const A = n => loadImg(`assets/img/ATTACK_${String(n).padStart(3, '0')}.png`), [t2, t3, fr, st1] = await Promise.all([A(2), A(3), A(49), A(1)]), boom = await Promise.all([...Array(18)].map((_, i) => A(28 + i)));
-  const p3 = crt && P3_OK, cv = h('canvas', { class: (p3 ? 'p3c ' : '') + 'pic battle', width: 320, height: 152, style: 'z-index:2' }), d = cv.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
-  const src = Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), x = src.getContext('2d'); x.imageSmoothingEnabled = false;
-  const base = Object.assign(document.createElement('canvas'), { width: 320, height: 152 }), bx = base.getContext('2d'); bx.imageSmoothingEnabled = false; bx.fillStyle = '#000'; bx.fillRect(0, 0, 320, 152);
-  if (t2) for (let xx = 0; xx < 320; xx += t2.width) bx.drawImage(t2, xx, 0);   // 0ae6: blit_repeated_x, sprite 2 over (0,0)-(320,81)
-  if (t3) for (let xx = 0; xx < 320; xx += t3.width) bx.drawImage(t3, xx, 0x51);   // 0aef: sprite 3 over (0,81)-(320,134)
-  if (fr) bx.drawImage(fr, 0, 0x4c); if (st1) bx.drawImage(st1, 0, 0x86);   // 11DD: sprite 0x31 at (0,76), sprite 1 at (0,134)
-  const booms = []; let flash = 0;
-  const frame = () => {
-    x.clearRect(0, 0, 320, 152); x.drawImage(base, 0, 0);
-    if (Math.random() < (battleFury ? 0.7 : 0.18)) booms.push({ x: Math.random() * 300 | 0, y: 36 + (Math.random() * 70 | 0), k: 28 + (Math.random() * 8 | 0) });
-    for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i], im = boom[b.k - 28]; if (im) x.drawImage(im, b.x, b.y); if (++b.k > 45) booms.splice(i, 1); }
-    if (flash <= 0 && Math.random() < (battleFury ? 0.12 : 0.03)) flash = Math.random() < 0.5 ? 11 : 17;
-    if (flash > 0) { x.fillStyle = `rgba(255,255,255,${Math.min(0.5, flash / 17 * 0.55)})`; x.fillRect(0, 0, 320, 152); flash--; }
-    d.clearRect(0, 0, 320, 152); d.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
-  };
-  frame(); battleSound(true);
-  const t = setInterval(() => { if (!cv.isConnected) { clearInterval(t); if (!document.querySelector('#scene canvas.battle')) battleSound(false); return; } frame(); }, 80);
-  return cv;
+  const cv = await introNight({ battle: true, massive: () => battleFury, end: () => { if (!document.querySelector('#scene canvas.battle')) battleSound(false); } });
+  battleSound(true); return cv;
 }
 const battleCmds = () => [['See Dune map', openMap], ['Massive attack', massiveUi], ['Fight for a whole day', fightDayUi], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]];   // 2efb: DS:220C, 2218, 2214 (CALL A WORM greyed before phase 0x4F)
-async function massiveUi() {   // 7317 then 7373-7391: 20 steps of about 0x28 ticks
+async function massiveUi() {   // 7317: [473A] = 1 (every launch a rocket volley, 0c5b), the fight (core), then 7370-738f: 20 steps, each [485D] = 0x0B or 0x11
+  // (the flash: rand_masked 0x201, al 0 -> 0x0B) and a wait of 0x28 + ah ticks (5 ms), ended early by a click (wait_interruptable); [473A] = 0, 1b8d
   const r = g.massiveAttack(); persist(); battleFury = 1; V.blocked = true;
-  try { for (let i = 0; i < 20; i++) await new Promise(res => setTimeout(res, 200)); } finally { battleFury = 0; V.blocked = false; }
+  let cut = null; const onIn = () => cut?.(); addEventListener('pointerdown', onIn, true); addEventListener('keydown', onIn, true);
+  try { for (const v of r?.steps ?? []) { document.querySelector('#scene canvas.battle')?.setFlash?.(v & 255 ? 0x11 : 0x0b);
+      await new Promise(res => { const t = setTimeout(res, (0x28 + (v >> 8)) * 5); cut = () => { clearTimeout(t); res(); }; }); } }
+  finally { removeEventListener('pointerdown', onIn, true); removeEventListener('keydown', onIn, true); battleFury = 0; V.blocked = false; }
   V.msg = ''; render();
 }
-async function fightDayUi() {   // 0fc5: up to 16 hours, each with its updates, while the battle goes on ([2B])
-  battleFury = 1; V.blocked = true;
-  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); persist();   /* 0fc5: each hour is followed by the battle check (1bec -> 503c) */ await new Promise(res => setTimeout(res, 250)); } } finally { battleFury = 0; V.blocked = false; }
+async function fightDayUi() {   // 0fc5: up to 16 hours, each with its updates, while the battle goes on ([2B]); [473A] stays 0 (the scene as it is). MODEL: 250 ms an hour
+  V.blocked = true;
+  try { for (let i = 0; i < 16 && g.st[0x2b]; i++) { g.advanceHours(1); persist();   /* 0fc5: each hour is followed by the battle check (1bec -> 503c) */ await new Promise(res => setTimeout(res, 250)); } } finally { V.blocked = false; }
   render();
 }
 let moisSrc = null;   // the harvester's engine (SN5), looped while it is in the desert view

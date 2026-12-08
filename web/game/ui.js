@@ -2591,18 +2591,23 @@ async function tvCollapse(change) {
 // DNVGA transition 8 (CS:2A15, table CS:25A9 entry al/2): the new picture is copied onto the old one pixel by pixel in the order of a 15-bit shift register
 // (cx >>= 1, a carry xors 0x4400; period 32767), 150 states per timer tick of 5 ms (about 1.1 s), each state copying the offset cx and cx + 0x7FFF (the second
 // only inside the picture, 320 x 152). Where the pictures are the same nothing seems to change: the caller on the comms screen materialises and goes the same way.
+const SHOT_CS = P3_OK ? { colorSpace: 'display-p3' } : undefined;   // the transitions' copies of the screen
 function sceneShot() {
   const sc = document.getElementById('scene'); if (!sc) return null;
-  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
+  // the picture as it is seen, the CRT look included: with Display-P3 the pictures carry it (p3c) and the copy is kept in that colour space (so a
+  // view without the look, the map's, converts into it too); otherwise the CSS filter is baked into the copy
+  const filt = sc.classList.contains('crt') && !sc.classList.contains('p3');
+  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d', SHOT_CS); sx.imageSmoothingEnabled = false; if (filt) sx.filter = 'url(#crt)';
   const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height;
   for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    sx.filter = filt && (n.tagName === 'IMG' || n.classList.contains('pic')) ? 'url(#crt)' : 'none';   // (the look is on the pictures, as the CSS has it)
     try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
   return sx.getImageData(0, 0, 320, 152);
 }
 async function lfsrDissolve(change, sound, spiral = false) {
   const old = sceneShot(); if (!old || !document.getElementById('scene')) return change();
-  const cv = h('canvas', { width: 320, height: 152, style: 'position:fixed;z-index:9000;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d');
+  const cv = h('canvas', { width: 320, height: 152, style: 'position:fixed;z-index:9000;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d', SHOT_CS);
   const place = () => { const e = document.getElementById('scene'); if (!e) return; const b = e.getBoundingClientRect(); Object.assign(cv.style, { left: b.left + e.clientLeft + 'px', top: b.top + e.clientTop + 'px', width: e.clientWidth + 'px', height: e.clientHeight + 'px' }); };
   cx.putImageData(old, 0, 0); place(); document.body.append(cv);   // the old picture stays over the screen while the new one is drawn under it (a fixed layer: renders replace the scene)
   const T0 = performance.now(); await change(); if (!document.getElementById('scene')) { cv.remove(); return; }

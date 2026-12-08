@@ -92,7 +92,10 @@ function applyMusic() {
     musicAudio = a; a.volume = musicVol(); a.play().catch(() => {});
   } else if (musicAudio && musicAudio.paused && !musicAudio.ended) musicAudio.play().catch(() => {});
 }
-const musicVol = () => { const talking = voice && voice.audio && !voice.audio.paused && !voice.audio.ended; return Math.max(0, Math.min(1, talking ? mixVol(2) : mixVol(1))); };
+// while a voice plays the music goes to the 'music during voices' slider ([289E], ade0 -> the driver's fade, DNADP 0x35B), back to the music slider
+// after ([2896], aded). MODEL (the user's tests of the original, several characters): with the music slider at zero there is no music during
+// voices either. Not found in the code: the game hands the driver [289E] alone and DNADP's fade replaces the level ([19D]) - open question
+const musicVol = () => { const talking = voice && voice.audio && !voice.audio.paused && !voice.audio.ended; const m = mixVol(1); return Math.max(0, Math.min(1, talking ? (m <= 0.02 ? 0 : mixVol(2)) : m)); };
 setInterval(() => { if (musicAudio) musicAudio.volume = musicVol(); }, 120);   // "music during voices" while someone speaks
 const fresh = u => typeof u === 'string' && u.startsWith('assets/') && !u.includes('?') ? u + '?v=' + ASSET_V : u;
 const h = (tag, attrs = {}, ...kids) => {

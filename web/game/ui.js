@@ -1193,13 +1193,15 @@ async function waterOfLife(gen) {
   const sc = document.getElementById('scene'), veil = h('div', { style: 'position:absolute;inset:0;background:#000;opacity:0;z-index:9;transition:opacity 1.2s linear' });
   sc?.append(veil); await new Promise(r => requestAnimationFrame(() => { veil.style.opacity = 1; setTimeout(r, 1200); }));
   await new Promise(r => setTimeout(r, 5000));
-  g.advanceHours(3); st[0x23] = 0x11; V.conv = null; V.msg = ''; persist(); await render();
+  g.advanceHours(3); st[0x23] = 0x11; talkEnd(); V.conv = null; V.msg = ''; persist(); await render();
   const sc2 = document.getElementById('scene'), v2 = h('div', { style: 'position:absolute;inset:0;background:#000;opacity:1;z-index:9;transition:opacity 1.2s linear' });
-  sc2?.append(v2); requestAnimationFrame(() => { v2.style.opacity = 0; setTimeout(() => v2.remove(), 1300); }); V.blocked = false;
+  sc2?.append(v2); await new Promise(r => requestAnimationFrame(() => { v2.style.opacity = 0; setTimeout(() => { v2.remove(); r(); }, 1300); })); V.blocked = false;
+  // 2d1e -> 2d23: [23] = 0x11 and on to 35ad -> 36ee: the people where Paul stands react at once (their lines after the Water of Life)
+  if (V.gen === gen && reactAtSpot(0x11, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); }
 }
 function tradeAct(w, a, ev) {
   g.lineAction(a, w.id);
-  if (w.id === 5 && a === 8) setTimeout(() => waterOfLife(V.gen), 3000);   // a13a: [227E] = 2ccf, run after the line (2cde: when the voice is done, else 600 ticks)   // the state parts of the line's action (core lineAction)
+  if (w.id === 5 && a === 8) { const gen = V.gen; setTimeout(() => (voice ? commVoiceDone(120000) : commWait(3000)).then(() => waterOfLife(gen)), 0); }   // a13a: [227E] = 2ccf, run after the line: 2cde-2ceb waits for its voice to end (abd5), or 600 ticks (3 s) without one   // the state parts of the line's action (core lineAction)
   if (w.id === 13 && a === 8) { setPhase(g.st, 0x3c, e => ev.push(e)); if (!T.nextOffer(g)) ev.push('he has nothing in stock'); }   // the first smuggler visit starts chapter 15 (seg000:2388)
   if (w.id === 3 && a === 8) {   // a132 -> 2239: [9F] = 0, [20] = 0, [1A] = 0; [9F] = 3 with spice in stock; 22b1 the four loads ([B4]-[BA], [BF] |= 2/4/6); then the oldest bill (2253)
     const st = g.st; st[0x9f] = 0; g.setw(0x20, 0); st[0x1a] = 0; if (g.w(0xa0)) st[0x9f] = 3;

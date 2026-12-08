@@ -41,7 +41,8 @@ const mixVol = i => muted ? 0 : (V.mix?.vol ?? MIXDEF)[i];
 // ---- the game clock runs in real time (timer interrupt seg000:ef6a: the PIT at 200.3 Hz (divisor 0x1745, e8a5), 12001 ticks ([146E] = 12000) make one
 // clock unit = about 60 s, 16 units a day = 16 minutes). It stands still while [2788] is raised (b2b9), which only these do: the mirror (0ea6), an event
 // script (177e, until 1755), a notice (2c5d, its 3000-tick wait), the globe (aeec), the load/save menu (b2aa) and the P pause (de8e). Talks, the book and
-// the Mixer Panel do not stop it. (A hidden browser tab also stops ours: not the game's behaviour, but the tab's timers are throttled there.) ----
+// the Mixer Panel do not stop it. (A hidden browser tab also stops ours, the flight's steps too (V.fly.timer): not the game's behaviour, but the
+// tab's timers are throttled there.) ----
 let clockOn = (() => { try { return localStorage.getItem('dune.clock') !== '0'; } catch { return true; } })(), clockLast = performance.now();
 setInterval(() => {
   const now = performance.now(), still = document.hidden || !clockOn || !g || V.mirror || V.script || V.notice || V.kind === 'globe' || V.globeMenu || V.overLoad;
@@ -1769,7 +1770,7 @@ async function beginLeg(F) {
   V.fly = { ...F, step: 0, trail: old?.trail, view: old?.view, home: F.home ?? old?.home, orni: F.orni ?? old?.orni, worm: F.worm ?? old?.worm }; V.airborne = false;
   // the first clip: 4e12 at the start, the ground where you are; a new destination keeps the clip playing
   const p0 = V.fly.path[0]; if (old?.clip) { V.fly.clip = old.clip; V.fly.next = old.next; } else { V.fly.clip = 0; V.fly.next = nextClip(0, MAPTEX.d[mapCell(p0.xw, p0.row)] & 15); }
-  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || V.kind === 'flight' || V.kind === 'zonewarn' || V.kind === 'spotted' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
+  V.fly.timer = setInterval(() => { const f = V.fly; if (!f || document.hidden || V.kind === 'flight' || V.kind === 'zonewarn' || V.kind === 'spotted' || f.arriving) return; f.step++; extendPath(f); (f.trail ??= []).push(flyPos(f, f.step - 1)); if (f.trail.length > 276) f.trail.shift(); if (f.step % 16 === 0) { g.advanceHours(1); persist(); }
     if (f.step >= f.steps || f.dir && mapCell(f.path[f.step].xw, f.path[f.step].row) === g.w(g.sietch(f.to).o + 6)) return arrive();
     f.next = nextClip(f.clip, aheadHeight(f)); spotPlaces(f); if (zoneStep(f)) return; if (V.kind === 'flying') drawFlyMap(); }, 3840);
   V.kind = 'flying'; V.desert = false; V.msg = ''; render();

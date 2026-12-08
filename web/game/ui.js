@@ -923,8 +923,14 @@ function enter(s) { roomMove(s, 'up', firstRec(s)); }
 // talk to you!"). Otherwise he moves ([23] = 5, 4057: [4], his companions with him) and the people there may react in turn ("Look! Paul is back!").
 function reactAtSpot(code, s, recIdx) {
   const st = g.st; st[0x23] = code; let spoke = null;
-  const here_ = (V.kind === 'cave' ? peopleHere(s, areaOf(s)?.rooms[recIdx - 1], recIdx) : companions().map(id => ({ id, name: PEOPLE[id] }))).filter(w => w.id < 16);
-  for (const n of companions()) if (!here_.some(w => w.id === n)) here_.push({ id: n, name: PEOPLE[n] });
+  // 36ee: every person record (DS:0FD8, in order) whose position words are Paul's ([4] / [6]) - his companions among them, who stand where he does, and
+  // one just left behind (9673 -> 969e: the first companion, now off the party, still there: 'I'll stay here'); the troop leaders (records 14 / 15)
+  // come last, as ours keeps them apart
+  if (s?.k === 0 && V.kind === 'cave') peopleAt(s, recIdx);   // (the palace: the companions' room words follow Paul)
+  const here_ = [];
+  for (let n = 0; n < 14; n++) { const o = 0xfd8 + 16 * n; if (st[o + 3] !== 0xff && g.w(o) === g.w(4) && g.w(o + 2) === g.w(6)) here_.push({ id: n, name: PEOPLE[n] }); }
+  for (const n of companions()) if (!here_.some(w => w.id === n)) here_.push({ id: n, name: PEOPLE[n] });   // (a companion whose words lag behind Paul's in ours)
+  if (V.kind === 'cave') here_.push(...peopleHere(s, areaOf(s)?.rooms[recIdx - 1], recIdx).filter(w => w.troopO && w.id < 16));
   for (const w of here_) { if (w.troopO) g.troopSummary(w.troopO); prep(st, w.id); const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, w.id, 4)?.line; if (!r) continue;   // 3520: a troop's leader gets the troop's figures first (31f6: [2E] its number, [36] its motivation - 'Welcome to our sietch!' needs more than 35)
     const ev = []; V.conv = newTalk(w.id); V.conv.slot = w.slot ?? w.id; V.conv.headSheet = w.headSheet; V.conv.face = w.face; V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);   // (the same set-up as talk(): a troop leader's own head sheet and face, so the greeting is a close-up with its subtitles)
     V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w;
@@ -2064,11 +2070,11 @@ async function render() {
     // 36ee at a place's entrance (room 1, view 0): the people standing there who are not with Paul (someone told STAY HERE outside); 30a1 gives each
     // a row of the command list like in any room, and 3a21 draws them at room 1's markers
     const entry = at && V.view === 0 && s.k !== 0 && (held(s) || s.area < 0x20) && areaOf(s)?.rooms[0] ? peopleHere(s, areaOf(s).rooms[0], 1).filter(w => w.id < 16 && !w.troopO && !(g.st[0xfd8 + 16 * w.id + 15] & 0x40)) : [];
-    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come ?? companions().includes(V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : entry.find(w => w.id === V.conv.n) ?? null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come || companions().includes(V.conv.n) || entry.some(w => w.id === V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
     if (at && !battle && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
-    const zoomed = cuW && (cuW.id === 13 || entry.some(w => w.id === cuW.id) && !V.conv?.come);   // 3af9: only a speaker standing at a marker is zoomed on (the smuggler at the village's, someone left at the entrance at room 1's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
+    const zoomed = cuW && (cuW.id === 13 || !desert && V.conv?.come === false && V.conv.n === cuW.id);   // 3af9: only a speaker standing at a marker is zoomed on (the smuggler at the village's, someone left at the entrance at room 1's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
     if (zoomed) zoomBack(sc, cuW);
     // 4d06 -> 4d57 -> 4c92: by the last sietch ([F6], core.harvesterInView) its harvester (MOIS, resource 0x31) at x 5 + 4 * [7], y 0x29: sequence 1's first
     // list once (4d34, 4bdf), then - when no more steps out than its troops mining with a harvester (job 0, +19 bit 0x80: 4e04) - sound SN5 and

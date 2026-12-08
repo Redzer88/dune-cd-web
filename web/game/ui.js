@@ -942,7 +942,12 @@ function reactAtSpot(code, s, recIdx) {
 function roomMove(s, d, nb) {
   if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
-  talkEnd(); V.conv = null; V.msg = '';   // 3f28 -> d2bd: the talk menu goes, its exit 97cf runs
+  const left = talkEnd(V.conv, true); V.conv = null; V.msg = '';   // 3f28 -> d2bd: the talk menu goes, its exit 97cf runs
+  // 97cf -> 9849 -> 9673 -> 9870 -> 9898: a companion put off the full party (COME WITH ME to a third) says so in the room, at once (36d3), and the move
+  // waits for it and 0xC8 ticks more (98a1) - so Duncan asked along with two companions already: 'I'll stay here' before Paul walks off
+  if (left && reactAtSpot(left, s, from)) { const c = V.conv, len = Math.max(1500, 60 * (V.msg || '').length); V.blocked = true; persist(); render();
+    (voice ? commVoiceDone(len) : commWait(len)).then(() => commWait(1000)).then(() => { V.blocked = false; if (V.conv === c) { talkEnd(c); V.conv = null; V.msg = ''; stopVoice(); } roomMove(s, d, nb); });
+    return; }
   if (st[6] === 0x80 && nb > 0 && nb < 0x80) {   // 3f72-3fa4: the game saves before the move - from outside into the place: DUNE37S3; a place not visited yet: DUNE37S4
     if (from === 1) writeGameSlot(3);
     if (!(st[g.w(0x114e) + 10] & 0x10)) writeGameSlot(4); }
@@ -996,12 +1001,12 @@ function join(n) {
 // now with Paul (record +0F bit 0x40: the first free box; with both taken the first one's person stays behind, [23] = 0x64 + his picture, 9556, and he
 // reacts once the room is drawn: 9870 -> 9898 -> 36d3), 9655 for one who is not (his box emptied, the second moving up). COME WITH ME / STAY HERE only
 // set or clear the bit and [10] (9608-9616 / 9556-9568); the panel's boxes, and the person leaving or joining the room's picture, wait for this.
-function talkEnd(c = V.conv) {
+function talkEnd(c = V.conv, defer = false) {   // defer: the reaction of a companion left behind is not scheduled - its code is returned for the caller (an arrow: 9898 before the move)
   const n = c?.n; if (n == null || n >= 14 || c.troopO) return; const st = g.st, rec = 0xfd8 + 16 * n, pic = st[rec + 14];
   if (st[rec + 15] & 0x40) {   // 9673
     if (st[0x1152] === pic || st[0x1153] === pic) return;
     if (st[0x1152] === 0xff) st[0x1152] = pic; else if (st[0x1153] === 0xff) st[0x1153] = pic;
-    else { const out = st[0x1152]; st[0x23] = 0x64 + out; companionOff(out); st[0x1152] = st[0x1153]; st[0x1153] = pic; const code = 0x64 + out; setTimeout(() => { if (reactAtSpot(code, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); } }, 0); }   // 9870 -> 9898: the room drawn, then at once 36d3 - he says he stays behind
+    else { const out = st[0x1152]; st[0x23] = 0x64 + out; companionOff(out); st[0x1152] = st[0x1153]; st[0x1153] = pic; const code = 0x64 + out; if (defer) return code; setTimeout(() => { if (reactAtSpot(code, here(), V.kind === 'cave' ? V.rec ?? 2 : 1)) { persist(); render(); } }, 0); }   // 9870 -> 9898: the room drawn, then at once 36d3 - he says he stays behind
   } else if (st[0x1153] === pic) st[0x1153] = 0xff; else if (st[0x1152] === pic) { st[0x1152] = st[0x1153]; st[0x1153] = 0xff; }   // 9655
 }
 const companionOn = n => { g.st[0xfd8 + 16 * n + 15] |= 0x40; g.setw(0x10, g.w(0x10) | 1 << n); };   // 9608-9616
@@ -1429,8 +1434,8 @@ function shipChoice(kind) {
   const st = g.st, s = V.ship; if (!s) return;
   if (kind === 'argue') { let j = s.i + 1; while (j < 4 && !s.opts[j]) j++; if (j < 4) { s.i = j; st[0x1a] = j; return shipTalk(); } kind = 'refuse'; }
   if (kind === 'accept' && s.opts[s.i] > 0) {
-    g.setw(0xc0, s.opts[s.i]); g.setw(0x1158, 0xffff); st[0x9f] = 1; join(3);   /* 2510: [C0] = the load, [1158] = FFFF (35d2 tests both) */   // Duncan carries the load and follows Paul
-    V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send; Duncan comes with you]`;
+    g.setw(0xc0, s.opts[s.i]); g.setw(0x1158, 0xffff); st[0x9f] = 1;   /* 2510: [C0] = the load, [1158] = FFFF (35d2 tests both); Duncan is not taken along: COME WITH ME does that */
+    V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send]`;
   } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
   V.ship = null; persist(); render();
 }
@@ -1540,9 +1545,9 @@ async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: S
 }
 function commRoom() {   // entering the communications room with Duncan and a load sends it (seg000:35e0), then the Emperor answers
   const load = g.w(0xc0) & g.w(0x1158);   // 35cf-35d6: [C0] and [1158]
-  if (!load || !companions().includes(3)) return;
-  leave(3); g.deliver(load);   // 2566: Duncan leaves Paul's company first (9556-9568, before the stock is touched at 2524), so he stands in the comms room through the scene (traced from the user's save); the answer comes later with his line 'The answer has just come' (a183 -> 24b0)
-  V.msg = ''; V.comm = { stage: 'send', portrait: null, unseen: 3 }; persist(); commSend();   // (unseen: the room was drawn (2dd3 -> 37b2) with Duncan still a companion, so he is not in it until 2677 draws it again)   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
+  if (!load || !(g.w(0x12) & 8)) return;   // 35d8: Duncan among the people at Paul's spot ([12], 3093: standing in the room or with Paul)
+  const wasWith = companions().includes(3); leave(3); g.deliver(load);   // 2566: Duncan leaves Paul's company first (9556-9568, before the stock is touched at 2524), so he stands in the comms room through the scene (traced from the user's save); the answer comes later with his line 'The answer has just come' (a183 -> 24b0)
+  V.msg = ''; V.comm = { stage: 'send', portrait: null, unseen: wasWith ? 3 : null }; persist(); commSend();   // (unseen: the room was drawn (2dd3 -> 37b2) with Duncan still a companion, so he is not in it until 2677 draws it again)   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
 }
 
 const here = () => g.sietch(V.k);
@@ -2172,10 +2177,10 @@ async function render() {
     const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
     if (V.conv && !partner) { talkEnd(); V.conv = null; }                              // walked away: the conversation is over (97cf)
     if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
-    else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; c[1](); }, c[2]]);   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
+    else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.talkTo = null; c[1](); }, c[2]]);   // (roomMove ends the talk: 97cf, with a companion left behind speaking first)   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
       cmds = [...(V.ship ? cmds.filter(c => ['Accept', 'Argue', 'Refuse'].includes(c[0])) : []), ...convCmds(partner), ...moves]; info = infoSietch(s); }
     else for (const w of who) cmds.push([w.troopO ? w.name : `Talk to ${w.name}`, () => talk(w)]);   // a troop leader's row is the game's own name (0x78 + picture, 30e7)
-    if (!V.pendingLeave) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => { if (partner) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; } roomMove(s, d, nb); }]); }   // in a talk too (DS:1C84-1CAE stay active: an arrow ends it and moves, 3f27 / 3f2e)
+    if (!V.pendingLeave) for (const [d, label] of [['up', 'Forward'], ['right', 'Right'], ['down', 'Back'], ['left', 'Left']]) { const raw = rec.neighbours[d], nb = raw & 0x7f; if (!(raw & 0x80) && nb && nb < 100) cmds.push([nb === 1 ? (s.k === 0 ? 'Go outside' : held(s) ? 'Leave the fortress' : 'Leave the sietch') : label, () => { if (partner) { stopVoice(); V.talkTo = null; } roomMove(s, d, nb); }]); }   // in a talk too (DS:1C84-1CAE stay active: an arrow ends it and moves, 3f27 / 3f2e)
     if (!partner && V.rec === 1) cmds.push(['Leave', () => { V.kind = 'outside'; V.msg = ''; render(); }]);
     if (V.plan && s.k === 0 && V.rec > 1) {   // the palace plan (only the palace has one)
       const counts = {}; for (let r = 2; r <= 12; r++) { const rr = areaOf(s).rooms[r - 1]; if (!rr) continue; const ws = peopleHere(s, rr, r).filter(w => w.id < 16), comp = ws.filter(w => companions().includes(w.id)).length; counts[r] = { people: r === V.rec ? ws.length - comp : ws.length - ws.filter(w => companions().includes(w.id)).length, companions: r === V.rec ? comp : 0 }; }

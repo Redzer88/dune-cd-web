@@ -434,8 +434,30 @@ function playSegment(k) {
   voice.audio.play().catch(() => {});
   if (voice.stop != null) voiceWatch = setInterval(() => { if (!voice || voice.audio.currentTime >= voice.stop) { try { voice?.audio.pause(); } catch {} clearInterval(voiceWatch); } }, 25);
 }
+// ---------- the dialogue log (a tool of the page, not of the game): every line spoken, by whom, the words and the voice file played ----------
+const DLOG = (() => { try { return JSON.parse(localStorage.getItem('dune.dialogue') || '[]'); } catch { return []; } })();
+const speakerName = w => w.troopO ? (w.id === 12 ? 'Harkonnen captain' : `Troop ${g.st[w.troopO]} leader`) : (w.name ?? PEOPLE[w.id] ?? `Person ${w.id}`);
+function logDialogue(w, r, file) {
+  if (!r?.text) return;
+  let text; try { text = fmtText(r.text.replace(/\{FE\}/g, ' '), g.st, placeNames(), w.troopO ? { fields: true, days: g.jobDays } : ctx()); } catch { text = r.text; }
+  const e = { t: `Day ${g.day} h${g.hour}`, who: speakerName(w), text, file: file || '(no voice)' };
+  DLOG.push(e); if (DLOG.length > 1000) DLOG.splice(0, DLOG.length - 1000);
+  try { localStorage.setItem('dune.dialogue', JSON.stringify(DLOG)); } catch {}
+  const list = document.getElementById('dlog-list'); if (list) list.prepend(dlogRow(e));
+  const cnt = document.getElementById('dlog-n'); if (cnt) cnt.textContent = DLOG.length;
+}
+const dlogRow = e => h('div', {}, h('span', { class: 'dim' }, e.t + ' · '), h('b', {}, e.who), ': ', e.text, h('span', { class: 'dim' }, ` [${e.file}]`));
+function dlogPanel() {
+  return h('details', { class: 'news dlog', open: (() => { try { return localStorage.getItem('dune.dlogOpen') !== '0'; } catch { return true; } })(),
+      ontoggle: e => { try { localStorage.setItem('dune.dlogOpen', e.target.open ? '1' : '0'); } catch {} } },
+    h('summary', {}, 'Dialogue log (', h('span', { id: 'dlog-n' }, DLOG.length), ') ',
+      h('button', { onclick: ev => { ev.preventDefault(); navigator.clipboard?.writeText(DLOG.map(e => `${e.t} | ${e.who}: ${e.text} [${e.file}]`).join('\n')); }, title: 'Copy the whole log' }, 'Copy'),
+      h('button', { onclick: ev => { ev.preventDefault(); DLOG.length = 0; try { localStorage.removeItem('dune.dialogue'); } catch {} render(); }, title: 'Empty the log' }, 'Clear')),
+    h('div', { id: 'dlog-list' }, DLOG.slice().reverse().map(dlogRow)));
+}
 function startVoice(w, r) {
-  stopVoice(); if (V.mix?.voice === false) return; const name = voiceName(w.id, r, V.kind === 'cave'); if (!name) return;
+  const name = voiceName(w.id, r, V.kind === 'cave'); logDialogue(w, r, name);
+  stopVoice(); if (V.mix?.voice === false) return; if (!name) return;
   const audio = new Audio(fresh(`assets/voice/${name}.wav`)); audio.volume = mixVol(0); const pages = (r.text || '').split('{FE}').length, lip = LIPS[name]?.l || [];
   const pageFiles = pages > 1 ? Array.from({ length: pages }, (_, k) => k ? name.replace(/[A-Z]?$/, m => /[IO]$/.test(name) ? m + String.fromCharCode(65 + k) : String.fromCharCode(65 + k)) : name) : null;
   const ownPages = pageFiles && pageFiles.slice(1).every(n => n in LIPS);
@@ -1153,7 +1175,8 @@ function talk(w, topic) {
   if (!fresh && V.conv?.answerEnd) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
   if (fresh) { V.conv = newTalk(w.id); V.conv.come = w.id < 16 && !w.troopO ? !!(st[0xfd8 + 16 * w.id + 15] & 0x40) : undefined; V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
   if (w.leader === 'ra') { V.chiefIdx = w.slot - 15; if (fresh) g.chiefCheck(w.troopO); }   // 9394: [476C] = the chief talked to; 93a2: 1ebe (phase 0x64)
-  if (w.troopO) g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6)
+  if (w.leader === 'hark' && fresh) g.captainTalk(w.troopO);   // 932e-936b: the captain's talk opens with his troop's summary and the summary of the hidden fort near him ([61] = its Harkonnen troops, his action 8 uncovers it)
+  if (w.troopO && w.leader !== 'hark') g.troopSummary(w.troopO);   // 96f1 / 3520: the troop's figures for its leader's lines (31f6; the captain (0x0C) has none per line: 9332 only)
   if (w.id === 2) g.thufirCount();   // 9f40: Thufir and the final attack's count
   if (fresh && w.id === 13) T.beginVisit(g, V.k);   // arriving at the smuggler: his bill, his stock, the first item (loc_02318)
   st[0xe] |= (1 << w.id) & 255; st[0xf] |= (1 << w.id) >> 8; st[0x14] |= (1 << w.id) & 255; st[0x15] |= (1 << w.id) >> 8; V.talkTo = w;   // persons met (seg000:93df)
@@ -1414,7 +1437,8 @@ async function mapInset(place, palette = null) {
 // The notice's voice (seg000:2c4a -> 9ef1 -> 9efd, [47DC] = 1 -> a6f8): the speaker's letter ('A' + person, 'O' from 14 on) and number 0x3E7 + the
 // line's place in the notices' list (person 16; the table entry DS:D814 is its first phrase less one), the take by its words (voiceVariant);
 // [EA] holds the message code meanwhile, so the outdoor recording is taken (a8e3)
-function noticeVoice(who, line) {
+function noticeVoice(who, line) { const f = noticeVoiceName(who, line); if (line) logDialogue({ id: who, name: who >= 14 ? 'Fremen' : PEOPLE[who] }, line, f); return f; }
+function noticeVoiceName(who, line) {
   if (!line || line.phrase == null) return null; const b = phraseBase(16); if (!isFinite(b)) return null;
   const base = `P${String.fromCharCode(65 + Math.min(who, 14))}${(0x3e8 + line.phrase - b).toString(16).toUpperCase().padStart(3, '0')}`, take = voiceVariant(line), tl = take ? String.fromCharCode(65 + take) : '';
   for (const k of ['O', 'I']) if (base + k + tl in LIPS) return base + k + tl;
@@ -2833,7 +2857,7 @@ function show(sc, cmds, info) {
   // most), and a picture overtaken by a newer one is dropped
   const seq = V.showSeq = (V.showSeq ?? 0) + 1, p3 = crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe';
   const attach = () => { if (V.showSeq !== seq) return;
-    root.replaceChildren(hud, sc, panel, news);
+    root.replaceChildren(hud, sc, panel, news, dlogPanel());
     applyMusic();
     if (p3) for (const el of sc.querySelectorAll('img, canvas.pic:not(.p3c)')) p3Swap(el); };   // a talking head draws its own CRT picture (p3c) and animates: copying it froze it unseen
   const pending = [...sc.querySelectorAll('img')].filter(i => !i.complete);

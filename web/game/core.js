@@ -1068,13 +1068,25 @@ export class Game {
       if (cx < this.w(bp)) { this.setw(bp, cx); this.setw(bp + 2, s); }
       if (cx < this.w(0xca)) { this.setw(0xca, cx); this.setw(0xcc, s); }
     }
-    const dir = bp => { const t = this.w(bp), cx = this.w(t + 4), di = this.w(t + 2);   // 5323 -> 5133
+    const dir = bp => this.dirFrom(dx, by, bp);
+    dir(0xde); dir(0xe4); this.setw(0x11fd, dir(0xd8) + 0xda); dir(0xcc); dir(0xd2);
+  }
+  /** seg000:5323 -> 5133: the direction (0-7, from 0 north) from the point (dx, by) to the place whose pointer is at [bp]; stored at [bp+2]. */
+  dirFrom(dx, by, bp) { const st = this.st, S = v => v << 16 >> 16, t = this.w(bp), cx = this.w(t + 4), di = this.w(t + 2);
       let bx = S(cx - by), ddx = S(di - dx); if (bx < -0x80 || bx >= 0x80) { bx >>= 1; ddx >>= 1; }   // 83 FB 80 = cmp bx,-80h (the listing prints 80h), then 81 FB 80 00
       bx = S((bx & 255) << 8); const ax = Math.abs(bx), c = Math.abs(ddx); let al;
       if (c >= ax) { if (c < 1) al = 0; else { al = Math.trunc(32 * bx / ddx) & 255; al = al + (ddx >= 0 ? 0x40 : 0xc0) & 255; } }
       else { al = Math.trunc(32 * ddx / bx) & 255; if (bx >= 0) al = al - 0x80 & 255; al = -al & 255; }
-      const r = (al + 0x10 & 255) >> 5; st[bp + 2] = r; return r; };
-    dir(0xde); dir(0xe4); this.setw(0x11fd, dir(0xd8) + 0xda); dir(0xcc); dir(0xd2);
+      const r = (al + 0x10 & 255) >> 5; st[bp + 2] = r; return r; }
+  /** seg000:932e-936b (the Harkonnen captain's talk starts, person 0x0C, his troop o = [4768]): the troop's summary (31f6); with no place kept in the troop's +0C ([44] = 0)
+   *  and a hidden fort within 30 ([E2], from the place summary) the troop's +0C = that fort ([E4]); [11CE] then becomes the fort ([44] or [E4], 331e: its Harkonnen troop
+   *  count [61] is the "N troops there", and his action 8 at a146 clears its +0A bit 0x80, so it shows on the map) and [11FD] = 0xDA + its direction from Paul (5323). No fort within
+   *  reach and nothing kept: the summary stays on Paul's place. */
+  captainTalk(o) {
+    const st = this.st; this.troopSummary(o);
+    let bp = 0x44; if (!this.w(0x44)) { if (this.w(0xe2) >= 30) return; bp = 0xe4; this.setw(o + 0xc, this.w(0xe4)); }
+    const [px, py] = this.mapPos(), dir = this.dirFrom(px, py, bp), d = this.w(bp);
+    if (d >= 0x100) { this.place(d); this.setw(0x11fd, dir + 0xda); }
   }
   // ---- the Emperor's spice shipments (seg000:2090-2165, 22b1, 24a3-24ed, 2566-25dd) ----
   // b[0xbf] bits: 0x80 shipments running, 0x10 demand open, 0x20 demand read in the comms room, 0x01 the Emperor's answer is waiting,

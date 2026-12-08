@@ -3079,11 +3079,21 @@ function canFlyFromMap() { const f = V.mapFrom ?? { kind: 'outside', desert: !!V
 function blinkLayer(ev) { const set = () => { ev.style.visibility = performance.now() % 3000 < 1500 ? 'visible' : 'hidden'; }; set(); const iv = setInterval(() => { if (!ev.isConnected) return clearInterval(iv); set(); }, 50); }   // one clock for all: the map is redrawn often, and a fresh start each time kept it lit
 const PERS_LOW = Object.fromEntries(PANELDATA.pers.slice(0, 16).map((c, i) => [i, c.map(v => Math.round(v * .87))]));
 const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], [145, 72, 0], [125, 48, 24], [105, 40, 0], [89, 36, 0], [72, 36, 0], [56, 28, 0], [44, 24, 0], [24, 12, 0]].map(c => c.map(v => Math.round(v * .87)));   // as on the DOSBox screen: the window's mean colour in your recording is 0.87 of the palette's
-async function cockpit(S, cu, crow) {
+// Calling a worm (2fb6 -> 42d1 -> 4285 -> 42aa) is the same screen with [473E] = 0 and [11C9] = 8: 439f leaves the view on the screen (no sky, no ORNYPAN),
+// draws the frame round the map window (5b69: outlines in 0xFC, 0xFA, 0xF8, 0xF6, each a pixel further out, round DS:149C (81,45)-(241,134)) and fills
+// the title bar DS:14A4 (77,33)-(245,41) in 0xF5; the map has no grid (4358). Its colours are the cockpit's: this path too opens ORNYPAN (43a9:
+// resource 0x24) and sets its palette (43b5: [3935]) - VER (0x39, 42c6) has none of its own; the title line sits at y 0x22 (45f4)
+async function cockpit(S, cu, crow, worm = false) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
   const SKYH = [20, 20, 20, 18];
+  if (worm) { const op = outdoorPic(); if (op.pic.startsWith('VG')) { c.drawImage(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), 0, 0); c.drawImage(await pngCanvas(op.pic), 0, 0); } else c.drawImage(await skyCanvas(op.pic), 0, 0);
+    const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`;
+    let [x0, y0, x1, y1] = [81, 45, 241, 134]; for (const k of [0xfc, 0xfa, 0xf8, 0xf6]) { x0--; y0--; c.strokeStyle = pc(k); c.lineWidth = 1; c.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); x1++; y1++; }
+    c.fillStyle = pc(0xf5); c.fillRect(77, 33, 245 - 77, 41 - 33); }
+  else {
   for (let k = 0; k < 4; k++) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, SKYH[k]); for (let px = 0; px < 320; px += 40) c.drawImage(band, px, 20 * k); }
-  for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); }
+  for (const [k, px, py] of [[0, 0, 19], [1, 10, 43]]) { const im = await loadImg(`assets/img/ORNYPAN_00${k}.png`); if (im) c.drawImage(im, px, py); } }
+
   const [ix, iy] = COCKPIT_WIN, iw = 160, ih = 89, img = c.createImageData(iw, ih), M = MAPTEX.d, T = MAPTEX.t, cxw = Math.round(cu * 256) & 0xffff;
   const tabW = r => T.getUint16(Math.min(98, Math.abs(r)) * 8 + 2), tabO = r => T.getUint16(Math.min(98, Math.abs(r)) * 8);
   for (let wy = 0; wy < ih; wy++) { const r = crow - 44 + wy; if (Math.abs(r) > 98) continue; const n = Math.max(1, 2 * tabW(r)), base = 25340 + (r >= 0 ? tabO(r) : -tabO(r)), c0 = Math.floor(cxw * n / 65536) - 80;
@@ -3100,7 +3110,7 @@ async function cockpit(S, cu, crow) {
   // the Atreides emblem over the place you are (seg000:445d): drawn on its own layer so the blink leaves the map alone
   const me = here(), [ex, ey] = toWin(g.st[me.o + 2] | g.st[me.o + 3] << 8, me.y), em = document.createElement('canvas'); em.width = 320; em.height = 152;
   { const ec = em.getContext('2d'); ec.save(); ec.beginPath(); ec.rect(ix, iy, iw, ih); ec.clip(); await dIcon(ec, 76, Math.round(ex) - 13 + 11, Math.round(ey) - 10 + 5); ec.restore(); }
-  const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45);
+  if (!worm) { const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45); }   // 4358: the grid with [473E] only
   // b5f9: a click in the window as a map position (the row from the centre row, the column through the row's width)
   ck.fromWin = (gx, gy) => { const row = Math.max(-98, Math.min(98, crow + Math.round(gy - iy - 44))); return { row, xw: (cxw + Math.round((gx - ix - 80) * 65536 / (2 * tabW(row)))) & 0xffff }; };
   return { ck, icons, em, me: [ex, ey] };
@@ -3110,11 +3120,12 @@ async function cockpit(S, cu, crow) {
 // (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
 // directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
 // set by any palette ours has; the recording shows it white
-function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert) {
-  const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, 37, 158, 8);
+function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
+  const TY = worm ? 0x22 : 0x26;   // 45eb-45fe: y 0x22, 4 lower in the cockpit
+  const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, TY - 1, 158, 8);
   const sky = SKY.palettes[skyPhase()], typeCol = `rgb(${[0, 1, 2].map(k => Math.round(sky[0x61 * 3 + k] * .87)).join(',')})`;
   let typing = 0, shown = '';
-  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, 37); smallText(c, s.slice(0, n), 85, 38, col); };
+  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, s.slice(0, n), 85, TY, col); };
     if (!typed) { shown = s; return put(s.length); } if (shown === s) return; shown = s; let n = 0; put(0); typing = setInterval(() => { put(++n); if (n >= s.length || !tc.isConnected) clearInterval(typing); }, 120); };
   const angle = (dx, dy) => { let a; if (Math.abs(dx) >= Math.abs(dy)) { if (Math.abs(dx) < 1) return null; a = Math.trunc(32 * dy / dx) + (dx >= 0 ? 0x40 : 0xc0); } else { if (Math.abs(dy) < 1) return null; a = Math.trunc(32 * dx / dy); if (dy >= 0) a -= 0x80; a = -a; } return a & 255; };
   const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; let best = null, bd = 9; for (const i of icons) { const d = Math.abs(i.px - gx) + Math.abs(i.py - gy); if (d < bd) { bd = d; best = i; } } return [gx, gy, inWin(gx, gy) && best]; };
@@ -3474,9 +3485,10 @@ async function renderMap(sc, flight = false) {
     }
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
-  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row); sc.append(ck);
+  const wormCall = flight && V.mode === 'worm';   // 2fb6: CALL A WORM ([473E] = 0)
+  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t)); } else { await mapFrame(x); sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     const myBoxesE = BOXES;

@@ -577,7 +577,7 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
   // (the timer stops when the head leaves the page, not before it is put there: the intro builds the next head while the screen fades)
   paint(); clearInterval(headTimer);
   headTimer = setInterval(() => { if (!shown.isConnected) { if (shown._on) clearInterval(headTimer); return; } shown._on = true; if (tick++ % 4 === 0) { const pool = fixedSeq ? lists : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length))]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // 994f: with [47D0] = 0 one of the first four sequences at random; with [47D0] set (a troop leader, 9123; the smuggler) always sequence [47D0] - 1, so his face stays his
-  if (!V.cuOn) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in
+  if (!V.cuOn && V.mirror) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in: only in Paul's mirror (the user's recording). A close-up conversation shows the head at once - nothing in 9197-9c25 slides it in (baseline: the slide was added by an early guess and is gone)
   return shown;
 }
 // the backdrop (what is behind the person) magnified about three times, as the real close-ups show it

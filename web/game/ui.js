@@ -3317,7 +3317,16 @@ async function renderMap(sc, flight = false) {
       for (const id of H.seqs[q][0]) for (const [sp, X, Y] of H.frames[id - 2] || []) { const im = await headPic(sh, sp - 1); if (im?.naturalWidth) cx.drawImage(im, X, Y); } portraits[key] = c; }
     x.fillStyle = 'rgb(64,16,12)'; x.fillRect(X0, Y0, w, hh); const p = portraits[key]; if (p) { x.imageSmoothingEnabled = false; const [cx0, cy0] = FACECROP[sh]; x.drawImage(p, cx0, cy0, w, hh, X0, Y0, w, hh); }   // the conversation picture at 1:1, cut to the face (FACECROP)
     x.strokeStyle = BLUEEDGE; x.strokeRect(X0 - .5, Y0 - .5, w + 1, hh + 1); };
-  const eqIcons = async (list, X0, Y0, onClick) => { let px = X0; for (const [b, n] of list) for (let k = 0; k < Math.min(n, 4); k++) { const im = await onmap(KITSPR[b]); x.drawImage(im, px, Y0); if (onClick) hs(px + im.width / 2, Y0 + im.height / 2 + TBY, im.width, im.height, KIT[b], () => onClick(b), 'win');   /* the window's own (7cbb -> 7e97 / 7eb8): not the map's, which 5c76 keeps from a click inside a window */ px += im.width + (onClick ? 3 : 1); } };   // 61d3 -> 622d: the next kind at the sprite's width + 1
+  // 7e3d -> 61d3: with a bottom limit (the window of MODIFY EQUIPMENT: [1946]) one column per kind - the copies one under another, a sprite's height + 2 apart, closer together
+  // (down to 2) when they would pass the limit - and the next kind at the sprite's width + 1 (622d). Without one (the troop's own strip) the copies stand in a row as before.
+  const eqIcons = async (list, X0, Y0, onClick, bottom = null, ty = TBY) => { let px = X0;
+    const hot1 = (im, qx, qy, b) => { if (onClick) hs(qx + im.width / 2, qy + im.height / 2 + ty, im.width, im.height, KIT[b], () => onClick(b), 'win'); };   /* the window's own (7cbb -> 7e97 / 7eb8): not the map's, which 5c76 keeps from a click inside a window */
+    for (const [b, n] of list) { const im = await onmap(KITSPR[b]); if (!im) continue;
+      if (bottom == null) { for (let k = 0; k < Math.min(n, 4); k++) { x.drawImage(im, px, Y0); hot1(im, px, Y0, b); px += im.width + (onClick ? 3 : 1); } continue; }
+      let step = im.height + 2, cnt = n; const room = bottom - Y0;
+      if (Math.floor(room / cnt) < step) { const di = room - step; step = Math.floor(di / cnt); if (step < 2) { step = 2; cnt = di >> 1; } }   // 61f5-620d
+      for (let k = 0, yy = Y0; k < cnt; k++, yy += step) { x.drawImage(im, px, yy); hot1(im, px, yy, b); }
+      px += im.width + 1; } };
   const carried = o => [0, 1, 2, 3, 4, 5, 6].filter(b => g.st[o + 0x19] & (0x80 >> b)).map(b => [b, 1]);   // the troop's kit: +19 bits 0x80..0x02
   // seg000:79ee: the box [18E9] = (5, 5)-(232, 72) (y 0x50 when the troop is high: TBY), filled and outlined to (x2 - 1, y2 - 1) (7b1b -> c551); the
   // portrait's frame [18F3] = box + (4, 3), 0x3D square (7a53-7a64), the face inside it from + (1, 1), 0x3B square (7adc-7af8); the words from
@@ -3385,8 +3394,11 @@ async function renderMap(sc, flight = false) {
     // whether it can work (6c15). NOT PORTED: the troop's remark on what it got (7bb9 with [3D] / [3E] / [3F]).
     const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19];   // [3D] = +19 when the screen opens (7cf7)
     await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], 'edit');
-    boxAt(x, 48, 75, 216, 55, 'rgb(64,32,18)', 'rgb(180,120,40)'); COMMAND1[110].split('\n').forEach((ln, i) => tallText(x, ln, 54, 80 + i * 12, GOLD)); if (!free.length) tallText(x, COMMAND1[104], 140, 80, GOLD);
-    await eqIcons(free, 140, 80, b => { if (!(g.st[t.o + 0x19] & (0x80 >> b))) { g.st[t.o + 0x19] |= 0x80 >> b; persist(); render(); } });
+    // 7dd9: the place's window is the troop box's width less 0x30 from the left ([18E9] + 0x30 .. its right edge), 0x28 high, just under the troop box (+1; above it, -0x6d, when that is
+    // 0x70 or more: the troop box high); 7d0c: its words at x + 8, the kit from (x + 0x50, y + 4) down to its bottom edge ([1946]); 7e58: 'none' at the kit's place + (0x0C, 5)
+    const wx = 5 + 0x30, ww = 232 - wx, wy0 = 72 + TBY + 1, wy = wy0 < 0x70 ? wy0 : wy0 - 0x6d;
+    boxAt(x, wx, wy, ww, 0x28, 'rgb(64,32,18)', 'rgb(180,120,40)'); COMMAND1[110].split('\n').forEach((ln, i) => tallText(x, ln, wx + 8, wy + 4 + i * 12, GOLD)); if (!free.length) tallText(x, COMMAND1[104], wx + 0x50 + 0x0c, wy + 4 + 5, GOLD);
+    await eqIcons(free, wx + 0x50, wy + 4, b => { if (!(g.st[t.o + 0x19] & (0x80 >> b))) { g.st[t.o + 0x19] |= 0x80 >> b; persist(); render(); } }, wy + 0x28, 0);
     cmds.push([COMMAND1[160], () => { if ((g.st[t.o + 3] & 15) === 8) g.ecologyCheck(t.o); troopRemark(t, 0x0c, mp.kitWas); mp.kitWas = null; persist(); mp.mode = 'troop'; render(); }]);
   } else if (mp.mode === 'siet' && mp.sk != null) {
     const s = g.sietch(mp.sk), pal = s.k < 2, village = !pal && s.area === 0x21, fort = !pal && s.area > 0x21, eq = Object.entries(s.inv ?? {}).filter(([k, n]) => n && EQSPR[k]);
@@ -3411,7 +3423,7 @@ async function renderMap(sc, flight = false) {
         else { let cx = bx + 4; const bottom = by + hgt;
           for (let b = 0; b < 7; b++) { const n = kit[b]; if (!n) continue; const im = await onmap(KITSPR[b]); if (!im) continue;
             // 61d3: one column per kind, the copies one under another (height + 2 apart), closer together when they would pass the box's bottom
-            let step = im.height + 2, cnt = n; const room = bottom - y; if (Math.floor(room / cnt) < step) { step = Math.floor((room - step) / cnt); if (step < 2) { step = 2; cnt = room >> 1; } }
+            let step = im.height + 2, cnt = n; const room = bottom - y; if (Math.floor(room / cnt) < step) { const di = room - step; step = Math.floor(di / cnt); if (step < 2) { step = 2; cnt = di >> 1; } }   // 61f5-620d: the count then is half of what is left after one step
             for (let k = 0, yy = y; k < cnt; k++, yy += step) x.drawImage(im, cx, yy);
             cx += im.width + 1; } } } }
     hot.addEventListener('click', ev => { if (ev.target !== hot || flight) return; const r = hot.getBoundingClientRect(), cx = (ev.clientX - r.left) / r.width * 320, cy = (ev.clientY - r.top) / r.height * 152;   // a click on the open map, outside the box, puts it away

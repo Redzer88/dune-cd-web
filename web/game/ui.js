@@ -189,7 +189,7 @@ const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 const slots = () => { try { return JSON.parse(localStorage.getItem('dune.saves') || '[]'); } catch { return []; } };
 function saveSlot() { try { const data = localStorage.getItem('dune.game'); if (!data) return null; const s = here(), label = `Day ${g.day} · hour ${g.hour} · ${s?.name ?? '?'}${V.kind === 'cave' ? ' (inside)' : ''}`;
   const list = [{ id: Date.now(), label, data }, ...slots()].slice(0, 10); localStorage.setItem('dune.saves', JSON.stringify(list)); return label; } catch { return null; } }
-function loadSlot(id) { const q = slots().find(x => x.id === id); if (!q) return; try { stopFlight(); localStorage.setItem('dune.game', offGlobe(q.data)); } catch { return; } location.reload(); }
+function loadSlot(id) { const q = slots().find(x => x.id === id); if (!q) return; try { stopFlight(); localStorage.setItem('dune.game', offGlobe(q.data)); sessionStorage.setItem('dune.loadOnBoot', '1'); } catch { return; } location.reload(); }
 // The game's save files (create_save_cl b389 / b30f): Log 1 and Log 2 (DUNE37S1 / S2) written by SAVE GAME, DUNE37S3 'LAST ENTERING INTO A PLACE' and
 // DUNE37S4 'LAST ENTERING NEW SIETCH' written by the game itself (3f7e / 3fa4). Ours keep them in the browser; a slot never written falls back to the
 // game's own file of that number. A Log's label gets its day and time (b2c4: day ((t + 3) >> 4) + 1, the time from COMMAND1 0x117's list)
@@ -202,7 +202,7 @@ function slotLabel(k, t) { const base = COMMAND1[0x10d + k] ??`Log ${k}`; if (t 
   return base.replace(/DAY\s+\d+/, 'DAY ' + String(((t + 3) >> 4) + 1).padStart(2, ' ')).replace(/\d+\.\d+ [ap]\.m\./, (times[t & 15] ?? '').trim()); }
 // a load (b3b0) starts the game again where the save left Paul, never on the Globe (saves made before the fix kept 'globe' as the view)
 const offGlobe = d => { try { const q = JSON.parse(d); if (q.V?.kind === 'globe') { q.V.kind = 'outside'; return JSON.stringify(q); } } catch {} return d; };
-function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { d = offGlobe(d); stopFlight(); try { if (V.kind === 'globe') sessionStorage.setItem('dune.toGlobe', '1'); } catch {} localStorage.setItem('dune.game', d); location.reload(); } }
+function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) { d = offGlobe(d); stopFlight(); try { if (V.kind === 'globe') sessionStorage.setItem('dune.toGlobe', '1'); } catch {} localStorage.setItem('dune.game', d); try { sessionStorage.setItem('dune.loadOnBoot', '1'); } catch {} location.reload(); } }
 async function slotMenu(kind, done) {   // DS:207C (save: Log 1, Log 2) / DS:208C (load: the four), then Cancel (COMMAND1 0xA3); a slot without a save greyed
   // after a save (b371) the command box holds only SAVE SUCCESSFUL / SAVE ERROR for 0x12C ticks (1.5 s; a click ends it), then the menu before (d2e2)
   if (kind.note) { clearTimeout(V.noteTimer); V.noteTimer = setTimeout(done, 1500); return [[kind.note, () => { clearTimeout(V.noteTimer); done(); }]]; }
@@ -901,11 +901,12 @@ async function openingIntro() {
       if (quit) break; playSfx(8, [11 / 12 / hnmRate('assets/video/VER.mp4')]); await video('VER');                                                       // 41: VER.HNM with sound 8 (0711 / 071d)
       for (const [name, tr, ms] of [['INT15', 0x3a, 2000], ['INT13', 0x10, 2000], ['INT14', 0x10, 1000]]) { if (quit) break; await put([at(await introPic(name))], tr); await wait(ms); }   // 42-44
       if (quit) break; await put([], 0x3a); await put([at(await introPic('INT15'))], 0x36); await wait(2000); await put([], 0x38);   // 45-47
+      if (!quit) await video('CREDITS');   // 0010: play_CREDITS_HNM after the intro
     }
   } finally {
     removeEventListener('keydown', onKey); stopVoice(); ov.remove(); V.cuOn = false; V.story = false; V.blocked = false; musicOverride = null; applyMusic();
   }
-  if (quit && V.gen === gen) await storyPages(); else render();
+  if (V.gen === gen) await storyPages(); else render();   // 0013: play_intro2 (the story pages) follows either way, then the game (0019-0037)
 }
 async function dead3Stages() {
   const sc = document.getElementById('scene'); if (!sc) return;
@@ -3609,7 +3610,14 @@ function exportSave() { const a = h('a', { href: URL.createObjectURL(new Blob([J
 // ---------- boot ----------
 window.dune = { get g() { return g; }, V, render, start };
 mixLoad(); if (V.mix?.lang) await setLanguage(V.mix.lang);   // the Mixer's settings come back with the page
-if (!restore()) await start(M.saves.includes('DUNE37S2.SAV') ? 'DUNE37S2.SAV' : M.saves[0]);
+// seg000:000d-0037: the program always starts a new game after the intro, credits and story pages (0024 / 0029 create_save_cl 0xFF); a saved game is
+// only loaded from the game's own menu. So every page load starts DUNE37S0.SAV under the intro (loading the autosave is for the remaster); the last
+// session's autosave is first put in the Load list ("Last session"), the one safeguard, so a reload loses nothing. A load from the menus
+// (loadSlot / loadGameSlot) reloads the page with the marker dune.loadOnBoot: that load restores the chosen game, without the intro
+const loadOnBoot = (() => { try { const v = sessionStorage.getItem('dune.loadOnBoot') === '1'; sessionStorage.removeItem('dune.loadOnBoot'); return v; } catch { return false; } })();
+if (loadOnBoot && restore()) {} else { try { const data = localStorage.getItem('dune.game'); if (data) { const s = JSON.parse(data), t = parseInt(s.st.substr(4, 2), 16) | parseInt(s.st.substr(6, 2), 16) << 8;
+    if (t > 2 && !slots().some(q => q.data === data)) localStorage.setItem('dune.saves', JSON.stringify([{ id: Date.now(), label: `Last session · day ${(t >> 4) + 1} · hour ${t & 15}`, data }, ...slots()].slice(0, 10))); } } catch {}   // not a game still at its start ([2] = 2, 001e), not one kept already
+  await start('DUNE37S0.SAV'); }
 render();
 root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor('arrow');
 { const edgeDir = ev => { const e = V.mapEdge, sc = document.getElementById('scene'); if (!e || V.kind !== 'map' || !sc) return null; const r = sc.getBoundingClientRect();
@@ -3621,9 +3629,8 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   document.addEventListener('mousemove', ev => { const d = edgeDir(ev); document.body.style.cursor = gameCursor(d ? d[0] : 'arrow'); });
   document.addEventListener('click', ev => { const d = edgeDir(ev); if (d) V.mapEdge.scroll(d[1], d[2]); }); }   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
 // seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
-// that click, then the intro runs (Esc: the story pages, Esc: the game). Once a browser session (sessionStorage), so a reload goes straight back in.
-(() => { let seen = false; try { seen = sessionStorage.getItem('dune.introSeen') === '1'; sessionStorage.setItem('dune.introSeen', '1'); } catch {}
-  if (seen) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
+// that click, then the intro runs (Esc: the story pages, Esc: the game). Every page load, as every start of the program.
+(() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
 window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView };

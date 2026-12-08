@@ -1225,14 +1225,27 @@ export class Game {
    * Fremen guide (0x0C) makes the sietch at [11CE] known (+0A bit 7, without 425b's count). 15 (a172): Jessica [F5] + 1 (her remark on Paul's tired face
    * is said once); Duncan (3) before phase 0x10 sets his record's +0F bit 4 (24a3; from 0x10 on the Emperor's answer, which the page sends with the load).
    * The rest (3, 6, 11, 12, 14 in story.js; Duncan's, Stilgar's and the smuggler's trade and screens in the page) is handled elsewhere. */
+  /** seg000:24ee: Duncan's answer ([9F] from ARGUE 3 / ACCEPT 1 / REFUSE 2) taken in, for the menu it came from - [476D] = 0 his offer of a
+   *  shipment (a244), 1 a bill (a248): ACCEPT (or none) on an offer is the load he will carry ([C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF);
+   *  on a bill it is paid (2517: the vendor's +0E taken, [22] - 1, [A0] less it, [1172] more); REFUSE marks the bill refused (+2 bit 0x40),
+   *  ARGUE 'later' (0x20); on an offer they do nothing. ([476D] is outside the saved block: extra.m476d.) */
+  duncanAnswer() {
+    const st = this.st, bill = !!this.extra.m476d, v = this.w(0x10b4), f = st[0x9f];
+    if (f === 2) { if (bill) st[v + 2] = st[v + 2] & 0x9f | 0x40; return; }   // 2541
+    if (f > 2) { if (bill) st[v + 2] = st[v + 2] & 0x9f | 0x20; return; }      // 252d
+    if (!bill) { this.setw(0xc0, this.w(0xb4 + 2 * ((st[0x1a] - 1) & 3))); this.setw(0x1158, 0xffff); return; }   // 24fe-2510
+    const ax = this.w(v + 0xe); this.setw(v + 0xe, 0); st[0x22] = st[0x22] - 1 & 255;   // 2517-2520
+    this.setw(0xa0, this.w(0xa0) - ax & 0xffff); this.setw(0x1172, this.w(0x1172) + ax & 0xffff);   // 2524-2528
+  }
   lineAction(a, who) {
     const st = this.st;
+    if (a === 4 || a === 5) this.extra.m476d = a === 5 ? 1 : 0;   // a244 / a248: [476D] = 0 (the offers' menu) or 1 (a bill's); then [9F] = 0 (a24d)
     if (a === 1 || a === 2 || a === 7) this.extra.answer = a === 1 ? 0xff : a === 2 ? 0 : 0x80;
     else if (a === 3) { const p = st[0x2a]; this.eventScript(p < 0x14 ? 0x12f8 : p < 0x18 ? 0x134f : p < 0x30 ? 0x1370 : 0x12db); }   // a1f7 -> 1771: the script of the story's stage
     else if (a === 8 && who === 1) this.reachUp();
     else if (a === 8 && who === 0x0c) { const d = this.w(0x11ce); if (d) st[d + 10] &= 0x7f; }
     else if (a === 9 && who === 5) this.stilgarAttack();
-    else if (a === 9 && who === 3) { if (st[0x9f] < 2) { this.setw(0xc0, this.w(0xb4 + 2 * ((st[0x1a] - 1 & 3)))); this.setw(0x1158, 0xffff); } }   // a157 -> 24ee (the table's action 9 = index 8): the load Duncan will carry
+    else if (a === 9 && who === 3) this.duncanAnswer();   // a157 -> 24ee (the table's action 9 = index 8)
     else if (a === 15 && who === 1) st[0xf5] = st[0xf5] + 1 & 255;
     else if (a === 15 && who === 3) { if (st[0x2a] < 0x10) st[0xff7] |= 0x10; else this.answer(); }   // a183 -> 24a3: before phase 0x10 a flag; from then on the Emperor's answer (24b0)
   }

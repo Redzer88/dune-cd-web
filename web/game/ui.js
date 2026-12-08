@@ -487,7 +487,7 @@ function cardFor(w) {
 }
 function cardNumber(w) {
   const c = cardFor(w); if (c) { V.cardText = c.text ? c : null; return c.n; }
-  if (w.id === 3 && V.conv?.menu === 'bill') return g.w(0x20);   // (the bill's ledger: not from line action 10's table; kept as before)
+  if (w.id === 3 && V.conv?.menu === 'choice' && g.extra.m476d) return g.w(0x20);   // (the bill's ledger while its menu is up, [476D] = 1: not from line action 10's table; kept as before)
   return null;
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
@@ -512,7 +512,7 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
   const paint = () => {
     const vo = still ? null : voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
-    const talking = still ? false : vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
+    const talking = still ? false : vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? !(V.conv?.menu === 'choice' && g.extra.m476d) : last.purple);
     if (n != null) last = V.cardLast = { n, purple };
     if (n != null && !up && !anim) { up = true; dropN = null; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
     else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // and lowers (the Emperor's canister: MODEL, the same frames backwards)
@@ -1150,7 +1150,7 @@ function talk(w, topic) {
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
-    V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id === 3 && (r.flags_a & 15) === 5 ? 'bill' : w.id !== 13 && ((r.flags_a & 15) === 4 || w.id !== 3 && (r.flags_a & 15) === 5) ? 'choice' : null;   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
+    V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // a244 / a248: offers and bills alike get the list DS:1FFE (ARGUE / ACCEPT / REFUSE / WHAT ?), [476D] telling them apart   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
     if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
       const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
@@ -1167,7 +1167,7 @@ function talk(w, topic) {
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
       (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
-      + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'bill' ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
+      + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
@@ -1194,9 +1194,8 @@ function tradeAct(w, a, ev) {
     const st = g.st; st[0x9f] = 0; g.setw(0x20, 0); st[0x1a] = 0; if (g.w(0xa0)) st[0x9f] = 3;
     const opts = g.offers(); opts.forEach((v, k) => g.setw(0xb4 + 2 * k, v)); V.shipOffer = { opts, i: 0 }; T.loadOldestBill(g); }
   if (a === 4 || a === 5) g.st[0x9f] = 0;   // a24d: the choice menu (a244 / a248) clears [9F] before it is set (d323)
-  if (w.id === 3 && a === 9 && V.conv?.settle) { V.conv.settle = false; T.billSettle(g); }   // pay / refuse / later takes effect after Duncan's reply (seg000:24ee)
 }
-const answer = (w, fn) => { fn(g); V.conv.menu = null; V.conv.settle = w.id === 3; talk(w); };
+const answer = (w, fn) => { fn(g); V.conv.menu = null; talk(w); };   // (the smuggler's offer menu)
 // "What?": the person says the last line again (the same voice, the mouth moving again), from its first page
 function what(w) {
   const r = V.conv?.last;
@@ -1237,7 +1236,6 @@ function convCmds(w) {
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
       /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
-  if (V.conv?.menu === 'bill') return [['Pay', () => answer(w, gg => T.billAnswer(gg, 1))], ['Refuse', () => answer(w, gg => T.billAnswer(gg, 2))], ['Later', () => answer(w, gg => T.billAnswer(gg, 3))], wh];
   const c0 = V.conv?.come ?? comp;   // 90bd builds the talk menu once, when the talk starts: COME WITH ME stays COME WITH ME after he joins (the traced talk with Duncan)
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)],
     ['What?', () => what(w)],

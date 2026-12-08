@@ -306,3 +306,27 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
   shown rows only, and stays still during transitions (above).
 - **The cockpit and the worm's window** (4320 -> 4500s): only the map window's rectangle (DS:149C) takes a pick; ours tests the same window.
 - **The Dune Map's edge scrolling** answers only while the map is on screen (`V.kind === 'map'`), beside the picture on its rows.
+
+## 6. Troops and battles (seg000:6c6f-7600, 0acd-0d44, 7bb9, 9f9e, a8fa)
+
+### The troop record (DS:08AA + 27 x i, 67 records)
+- `+3` the job (low nibble: 0 mining, 1 prospecting, 2 new/waiting, 4 training, 5 espionage, 6 attack, 8 irrigation, 9 bulbs), bit 0x10 cannot work, 0x20 out of the fight, 0x40 walking, 0x80 Harkonnen.
+- `+10` flags. None of the high byte is ever cleared once set: every write keeps it (6e16 `and 0FFDFh`, 32a5 / 70c8 the low byte, 6ef9 the low two bits, 6af1 / 7068 / 71f2 single bits 0x100 / 0x200). So:
+  - 0x400 "won a battle" (75bd, set for each attacker still in the fight when the fort falls) stays for good: troop leaders' line 122/18 "We've won the battle" (cond 507: +10 & 0x400 and the troop's place a fort, `[4D]` = +8 > 39) is said on every contact while that troop stands at a fort, whatever its job; the line is repeatable (flag 0x40).
+  - 0x800 "trained by Gurney" (7209: the training clock runs out at the sietch in `[473C]`, Gurney's when his record `[101A]` has 0x80, i.e. stationed, not with Paul) stays for good: line "Gurney Halleck is a very qualified instructor" (cond 577: job 4 and +10 & 0x800) keeps coming after Gurney has left with Paul.
+- `+12` 0x400 held (1e43), 0x800 released, 0x1000 fortress transformed (6e1a).
+
+### The leader's lines
+- ASK FOR MORE INFORMATION and the talk use record 122 (person 15) walked by 9f9e: the first line whose condition holds and that is not marked said (a said line with 0x80 is passed over unless it has 0x40, repeatable).
+- Remarks after an order use 7bb9: record 124 (0x0F x 8 + 4) with `[23]` = the topic (0x0A a new job, 0x0B a move, 0x0C equipment, 0x0E / 0x0F nothing to find).
+- The summary 31f6 is always taken first: `[2F]` job, `[30]` +3, `[32]` +10, `[34]` +12, `[11F3]` = job + 0x18 (the name in `{84}`).
+
+### Voices of lines with takes (8a3b-8acc, a8fa, a90b)
+- A line with flag 0x10 has takes; the take letter comes from the first placeholder the game knows (`{84}` the job: plain spice mining, E training, I ecology ...). It is part of the file name; when that file is not on the disk, `open_pcm_voice_file` fails (a91f) and the line has **no voice**, there is no fallback to the plain take.
+- PO04A ("We've been asked to do {84} but can't start it right now") is recorded only plain (spice mining) and I: a training troop says it silently. Ours had fallen back to the plain take, so the voice said "spice mining" under the subtitle "Military Training".
+
+### The battle scene (0acd, frame task 0b45 every 3 ticks)
+- The scene and its particle engine are decoded in ui.js (introNight): rockets (sprites 4-19, from the four points DS:1592 with the steps DS:15A2), flak (0x14-0x1B, 5198 headings), bursts of explosions (0x1C-0x2D), palette flashes `[485D]` (0x10: palette 0x37, 0x0A: 0x36, faded to 0x35 by [3951]).
+- MASSIVE ATTACK (7317) sets `[473A]` = 1: 0c5b clears bit 4 of every launch word, so every launch is a rocket volley. After the fight its 20 steps (7370-738f) set the flash `[485D]` to 0x0B or 0x11 (rand_masked 0x201) and wait 0x28 + ah ticks (wait_interruptable: input ends a step), then `[473A]` = 0 and 1b8d.
+- FIGHT FOR A WHOLE DAY (0fc5) is up to 16 hours of 0fd9 while `[2B]`; the scene is left as it is.
+- Arriving where a battle is on (503c) raises `[2B]` at once; the scene is the battle, no question is asked (6144, its screen, is not ported).

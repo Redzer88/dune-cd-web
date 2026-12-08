@@ -353,8 +353,9 @@ function voiceName(n, r, inside) {
   const b = phraseBase(n); if (!isFinite(b) || r.phrase == null) return null;
   const base = `P${String.fromCharCode(65 + n)}${(r.phrase - b + 1).toString(16).toUpperCase().padStart(3, '0')}`;   // 'I' inside, 'O' outside; the other one when a line has only one
   const take = voiceVariant(r), tl = take ? String.fromCharCode(65 + take) : '';
+  // a8fa: the take letter is part of the name; a take not recorded is not found (a91f: open fails) and the line has no voice. No fallback to the plain
+  // take: PO04A ('asked to do {84}') has only spice mining (plain) and ecology (I), so a training troop's line is silent, not 'spice mining'.
   for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k + tl in LIPS) return base + k + tl;
-  for (const k of [inside ? 'I' : 'O', inside ? 'O' : 'I']) if (base + k in LIPS) return base + k;
   return null;
 }
 // a28e (line action 13) for persons 14 and up: when the line ends, the place's name is said (a789: clip [DC30] = 0x2BC + (first name - 1) * 16 + second)

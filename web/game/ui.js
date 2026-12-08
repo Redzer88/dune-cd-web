@@ -3407,7 +3407,7 @@ async function renderMap(sc, flight = false) {
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
     // 5c46 -> 5692: the place under the pointer in the density window (5e6d: |dx| + |dy| under 9) is named in the window's bar: 5605 clears the strip
     // (x +6 .. right -6, y +0x62, colour 0xF5), its type and name (colours F5/FE); at a sietch (not the first two places, not a village: 56b0-56ba)
-    // 6639 -> 5728 counts the Atreides troops there (rallied, at it or bound for it; job 2 left out) by job: 0/1/3, 4-7, 8 up, each shown from x +0x71
+    // 6639 -> 5728 counts the Atreides troops (+3 under 0x80) in the place's list (6603) and those on their way to it (bit 0x40), job 2 left out, by job: 0/1/3, 4-7, 8 up, each shown from x +0x71
     // as ONMAP 0x82 / 0x83 / 0x84 and ':' with the number, 0x12 apart (56ed); with none, 'no troops' (phrase 0x66) in colour 0xFB after the name.
     // Off a place, 563e puts the label and the legend back
     const near = (gx, gy) => { let best = null, bd = 9; for (const d of densIcons) { const e = Math.abs(d.px - gx) + Math.abs(d.py - gy); if (e < bd) { bd = e; best = d.s; } } return best; };
@@ -3419,8 +3419,9 @@ async function renderMap(sc, flight = false) {
         const pal = q.k < 2, vill = !pal && q.area === 0x21, fort = !pal && q.area > 0x21, name = `${COMMAND1[pal ? 68 : vill ? 69 : fort ? 70 : 67].trim()} ${q.name}`;
         smallText(lx, name, 0, 0, oc(0xfe) ?? 'rgb(232,243,253)');
         if (!pal && !vill) { const n = [0, 0, 0];
-          for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || b >= 0x80) continue; const at = (b & 3) === 3 ? g.w(o + 12) : g.w(o + 4); if (at !== q.o) continue;
-            const j = b & 15; if (j === 2) continue; n[j >> 2 === 0 ? 0 : j >> 2 === 1 ? 1 : 2]++; }
+          const add = o => { const b = g.st[o + 3]; if (b >= 0x80) return; const j = b & 15; if (j === 2) return; n[j >> 2 === 0 ? 0 : j >> 2 === 1 ? 1 : 2]++; };   // 5728 (6906 / 665c: carry = +3 < 0x80)
+          for (let t = g.st[q.o + 9], guard = 0; t && guard < 68; guard++) { const o = 0x8aa + 27 * (t - 1); add(o); t = g.st[o + 1]; }   // 6603: the place's own list ([di+9], then each troop's +1)
+          for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40)) continue; if (((b & 3) === 3 ? g.w(o + 12) : g.w(o + 4)) === q.o) add(o); }   // 663d-666c: and those on their way to it (+3 bit 0x40)
           if (n[0] + n[1] + n[2] === 0) { const pr = document.createElement('canvas'); pr.width = 158; pr.height = 8; smallText(pr.getContext('2d'), name, 0, 0, '#fff'); const pd = pr.getContext('2d').getImageData(0, 0, 158, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 158 + 1);
             smallText(lx, COMMAND1[0x65], tw + 4, 0, oc(0xfb) ?? 'rgb(190,205,245)'); }
           else { let x0 = 0x71 - 6; for (let k = 0; k < 3; k++) { if (!n[k]) continue; const ic = await onmap(0x82 + k); if (shown !== q) return; if (ic) lx.drawImage(ic, x0, 0); smallText(lx, ':' + Math.min(9, n[k]), x0 + 6, 0, oc(0xfe) ?? 'rgb(232,243,253)'); x0 += 0x12; } } }

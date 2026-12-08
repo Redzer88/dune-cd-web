@@ -2305,7 +2305,7 @@ async function render() {
     show(sc, menu, h('div', { class: 'dim' }, 'The game is over (seg000:0d8e).')); return;
   }
   else if (V.kind === 'globe') { return await renderGlobe(sc); }
-  show(sc, cmds, info);
+  return show(sc, cmds, info);
 }
 // ---------- the Globe screen (the planet turning between the Harkonnen and Atreides panels) ----------
 // FRESK sheet: 000 and 001 the two side panels (106 wide, at x 0 and 214), 002 the globe's frame. The planet is drawn exactly as the game does (DNVGA driver entry 23, file 0x1bb6):
@@ -2814,9 +2814,18 @@ function show(sc, cmds, info) {
   if (V.kind === 'map' || V.kind === 'flight' || V.kind === 'globe') sc.classList.add('mapscene');   // drawn in the capture's own colours: no CRT filter
   else if (V.kind === 'book') sc.classList.add('bookscene');   // the book pages are shown as drawn, exactly as drawn (the CRT filter made them far darker than the real recording)
   else if (crt && sc.classList.contains('room')) { sc.classList.add('crt'); if (P3_OK) sc.classList.add('p3'); }
-  root.replaceChildren(hud, sc, panel, news);
-  applyMusic();
-  if (crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe') for (const el of sc.querySelectorAll('img, canvas.pic:not(.p3c)')) p3Swap(el);   // a talking head draws its own CRT picture (p3c) and animates: copying it froze it unseen
+  // the game draws a picture whole into its back buffer and then shows it; ours is built of separate images, each loading on its own - a
+  // figure could show for a few frames before the piece of the room drawn over it (the comm table over Thufir and Duncan as the shipment's
+  // room is drawn again, a picture never loaded before). So the old picture stays up until every image of the new one has loaded (300 ms at
+  // most), and a picture overtaken by a newer one is dropped
+  const seq = V.showSeq = (V.showSeq ?? 0) + 1, p3 = crt && P3_OK && sc.classList.contains('room') && V.kind !== 'book' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'globe';
+  const attach = () => { if (V.showSeq !== seq) return;
+    root.replaceChildren(hud, sc, panel, news);
+    applyMusic();
+    if (p3) for (const el of sc.querySelectorAll('img, canvas.pic:not(.p3c)')) p3Swap(el); };   // a talking head draws its own CRT picture (p3c) and animates: copying it froze it unseen
+  const pending = [...sc.querySelectorAll('img')].filter(i => !i.complete);
+  if (!pending.length) return attach();
+  return Promise.race([Promise.all(pending.map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 300))]).then(attach);
 }
 
 // ---------- the Fremen chief ----------
@@ -3491,7 +3500,7 @@ async function renderMap(sc, flight = false) {
     if (densBox && cx >= densBox[0] && cx < densBox[0] + densBox[2] && cy >= densBox[1] && cy < densBox[1] + densBox[3]) return; V.overlay = false; mp.dens = null; render(); });
   if (V.script && V.kind === 'map') cmds.splice(0, cmds.length, [COMMAND1[0xa1], () => scriptStep()], ...(V.scriptWhat !== false ? [[COMMAND1[0x94], scriptReplay]] : []));   // a script on the map: DS:1FAE / 1FBA, Continue... and " WHAT ? "
   mapDoneGen = Math.max(mapDoneGen, gen);
-  show(sc, cmds, info);
+  return show(sc, cmds, info);
 }
 function clickSietch(s, flight) {
   if (flight) { flyTo(s); return; }

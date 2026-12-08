@@ -679,6 +679,10 @@ async function introGlobe(x, timers) {
 async function introBack(x, list, fill = '#000') { x.fillStyle = fill; x.fillRect(0, 0, 320, 152);   // draw_icons_list_at_si on BACK.HSQ: sprite (0x4000 = mirrored), x, y
   for (const [k, X, Y] of list) { const im = await introImg('BACK_' + String(k & 0x1ff).padStart(3, '0')); x.save(); if (k & 0x4000) { x.translate(X + im.width, Y); x.scale(-1, 1); x.drawImage(im, 0, 0); } else x.drawImage(im, X, Y); x.restore(); } }
 // 094a: draw_sky (38b4: SKY bands 0-3, 40 wide, 8 times across at y 0, 20, 40, 60), then INTDS sprite 0 at (0, 60)
+// draw_sky (38b4): SKY sprites 0-3, 40 wide, 8 times across at y 0, 20, 40, 60, in the time of day's palette
+async function skyBands() { const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d');
+  for (const [k, hh] of [[0, 20], [1, 20], [2, 20], [3, 18]]) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, hh); for (let px = 0; px < 320; px += 40) x.drawImage(band, px, 20 * k); }
+  return cv; }
 async function introDesert(x) { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152);
   for (const [k, hh] of [[0, 20], [1, 20], [2, 20], [3, 18]]) { const band = await spriteCanvas('SKY_' + String(k).padStart(3, '0'), 40, hh); for (let px = 0; px < 320; px += 40) x.drawImage(band, px, 20 * k); }
   x.drawImage(await introImg('INTDS_000'), 0, 60); }
@@ -2151,6 +2155,7 @@ async function render() {
     if (!rec) { V.kind = 'outside'; return render(); }
     if (s.k === 0 && V.rec === 8 && !V.script) commRoom();
     const p8 = g.st[0x1248], palace = s.k === 0, layout = palace && V.rec === 8 && p8 >= 0x26 && p8 <= 0x28 ? (p8 - 1) & 15 : rec.layout, file = salOf(s).files[layout];   // 37d4 / 3b59: room 8's picture is the room table's byte ([1248], set by 2efb)
+    if (!palace && s.area === 0x10 && V.rec === 5) sc.append(await skyBands());   // 39ec -> 3a18: [4] = 0x1005 (Sihaya's greenhouse, room 222): draw_sky first, the room over it
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     // the room is not drawn again while a talk is open (3af9; 97cf draws it at the end): someone a line of his own sends elsewhere (Kynes' 'Come in

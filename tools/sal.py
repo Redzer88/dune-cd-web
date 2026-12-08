@@ -180,18 +180,21 @@ def compose(room, sheet, fb=None, W=320, H=200, polygons=True, use_pal=True, gra
 SHEETS = {
     "PALACE": {0: "POR", 1: "POR", 2: "POR", 3: "POR", 4: "PROUGE", 5: "COMM", 6: "COMM", 7: "COMM",
                8: "EQUI", 9: "EQUI", 10: "BALCON", 11: "BALCON", 12: "CORR", 13: "CORR", 14: "SERRE"},
-    "SIET": {i: "SIET1" for i in range(14)},
+    "SIET": {**{i: "SIET1" for i in range(13)}, 13: "BOTA"},   # the room table: sietch rooms 114-125 -> resource 0x13 + 7 = SIET1; 222 (area 16, Sihaya's greenhouse) -> 0x13 + 13 = 0x20 BOTA, layout 13
     "HARK": {i: ("BUNK" if i in (5, 6, 7) else "HARK") for i in range(8)},   # fortress interiors: room numbers 166-168 -> resource 0x13 + (n - 1) / 16 = 29 BUNK, layouts 5-7 (168: the Harkonnen capital's throne room, area 0x30 record 2); 1-16 keep the place's own sheet
     "VILG": {i: None for i in range(11)},
 }
 CONFIRMED = {
     "PALACE": {0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14},  # real captures and/or the game's room table; 6-7: COMM by capture only
-    "SIET": set(range(1, 13)),  # the game's room table gives SIET1 for layouts 1-12 (tools/roomtable.py)
+    "SIET": set(range(1, 14)),  # the game's room table gives SIET1 for layouts 1-12 and BOTA for 13 (room 222; tools/roomtable.py)
     "HARK": set(),
     "VILG": set(),
 }
 # Landscape drawn first for outdoor scenes. The game chooses it from game state; these are stand-ins
 # (DH0 for Harkonnen; VIL3 is the smuggler village seen in the real game).
+# Rooms the game draws over the sky (seg000:39ec: draw_sky for [4] = 0x1005, Sihaya's greenhouse, room 222 -> SIET layout 13): left transparent
+# where the room draws nothing, so the page can put the time of day's sky under them
+SKY_ROOMS = {("SIET", 13)}
 BACKDROPS = {"HARK": "DH0", "VILG": "VIL3"}
 
 
@@ -285,7 +288,7 @@ def main(raw_dir, unp_dir, out_dir):
             for k in range(320 * 200):
                 if mask[k]:
                     rgba[k * 4:k * 4 + 4] = bytes(room_colour(pal, sky, day, fb[k])) + b"\xff"
-                elif not back_name:
+                elif not back_name and (sal_name, i) not in SKY_ROOMS:
                     rgba[k * 4:k * 4 + 4] = b"\x00\x00\x00\xff"
             # (no fill: with the flips and scale bits right, the gaps that remain are black in the real game too)
             if sal_name == "HARK" and i in (5, 6, 7):

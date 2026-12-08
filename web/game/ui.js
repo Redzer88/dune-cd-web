@@ -497,11 +497,11 @@ const LIPRECT = [[66, 55, 99, 86], [47, 84, 105, 114], [63, 89, 140, 136], [68, 
 // 9123: the head number - persons 0-12 their own, the smuggler 0x0D, a Fremen troop leader 0x0E + (troop number mod 3) (FRM1-3); Paul (>= 0x11) has none
 const LIPHEAD = { LETO: 0, JESS: 1, HAWA: 2, IDAH: 3, GURN: 4, STIL: 5, KYNE: 6, CHAN: 7, HARA: 8, BARO: 9, FEYD: 10, EMPR: 11, HARK: 12, SMUG: 13, FRM1: 14, FRM2: 15, FRM3: 16 };
 const CARDSEQ = (sheet, seq, purple) => sheet === 'EMPR' ? [5, 5] : sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
-async function headCanvas(w, still = false) {   // still: no lip sync (a vision's speaker: his mouth stays at rest)
+async function headCanvas(w, still = false, raw = false) {   // raw: without the CRT look (a vision draws it into its own picture, which gets the look once)   // still: no lip sync (a vision's speaker: his mouth stays at rest)
   const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
-  const p3 = crt && P3_OK, shown = h('canvas', { class: p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
   const fixedSeq = sheet === 'SMUG' || w.face != null || w.seq != null;
   // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
   // so a troop leader only ever uses his own four mouths
@@ -1252,13 +1252,16 @@ function noticeSpeakerHere(n) {
 const MOSAIC_OFFS = { 2: [0, 321, 1, 320], 4: [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640], 8: [963, 1600, 1285, 644, 960, 1604, 640, 1283, 645, 1603, 964, 1605, 1284, 643, 965, 1282] };   // CS:2FB7, 2FD7, 300F (DNVGA runs 0x100 above its file)
 async function mosaicEffect(sizes) {
   const sc = document.getElementById('scene'); if (!sc) return;
-  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d');
+  // with the CRT look the copy keeps it: in Display-P3 the pictures carry it themselves (p3c), so the copy is made and shown in that colour space;
+  // otherwise the CSS filter does it, so the copy is a 'pic' like them
+  const p3 = sc.classList.contains('crt') && sc.classList.contains('p3'), cs = p3 ? { colorSpace: 'display-p3' } : undefined;
+  const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d', cs);
   // the screen as it is: every picture at its own place and size in the 320x152 view (figures, the head, zoomed backdrops), not stretched to it
   const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height; sx.imageSmoothingEnabled = false;   // the inside of the scene (its border left out)
   for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue; const flip = /scaleX\(-1\)/.test(n.style.transform || '');
     try { sx.save(); if (flip) { sx.translate((r.right - R.left) * kx, 0); sx.scale(-1, 1); sx.drawImage(n, 0, (r.top - R.top) * ky, r.width * kx, r.height * ky); } else sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); sx.restore(); } catch {} }
-  const px = sx.getImageData(0, 0, 320, 152), cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d'), out = cx.createImageData(320, 152);
+  const px = sx.getImageData(0, 0, 320, 152), cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d', cs), out = cx.createImageData(320, 152);
   sc.append(cv); let k = 0;
   for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
     while (performance.now() - t0 < 180) { const off = offs[k++ % offs.length], ox = off % 320, oy = Math.floor(off / 320);
@@ -1997,7 +2000,7 @@ async function render() {
   if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
     sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
-    let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w, true); head.style.visibility = 'hidden'; }   // the vision's speaker does not lip-sync (the user's play of the original)   // drawn into the picture the wave copies (your recording: the speaker waves too)
+    let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w, true, true); head.style.visibility = 'hidden'; }   // the vision's speaker does not lip-sync (the user's play of the original)   // drawn into the picture the wave copies (your recording: the speaker waves too)
     // with the Mixer on Balloons the map window is not drawn (a2a0: [28E7] = 1) and the balloon goes into the rippling picture under the speaker
     const balloons = (V.mix?.sub ?? 0) === 1, over = !V.notice.vision ? null : balloons ? await balloonCanvas(spokenText(V.notice.text, w), { pal: await visPalette(), x: balloonX(w) }) : V.notice.inset ? await mapInset(V.notice.inset, (await visPalette())) : null;
     const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;

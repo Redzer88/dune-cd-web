@@ -746,6 +746,10 @@ export class Game {
   /** seg000:e3df: a random number 0..bx from a third generator (seed [D828] x 0xCBD1 + 1), drawn again while above bx. */
   randRange(bx) { if (!bx) return 0; let m = 0; while (m < bx) m = m << 1 | 1; for (;;) { const p = (this.extra.qseed ?? 0x3b1d) * 0xcbd1, lo = (p + 1) & 0xffff; this.extra.qseed = lo; const ax = ((lo >> 8) | (Math.floor(p / 65536) & 255) << 8) & m; if (ax <= bx) return ax; } }
   rand() { const p = (this.extra.rseed ?? 0x2b1d) * 0xcbd1, lo = (p + 1) & 0xffff; this.extra.rseed = lo; return [lo >> 8, Math.floor(p / 65536) & 255]; }
+  /** seg000:d84b / dda0: each pass of the input loops (after the frame tasks) sets the word [0000] to a fresh rand (e3cc): lines and choices that test
+   *  its low bits (Thufir's 'The Emperor only seems to be interested in getting spice', (w[0] & 3) == 0) roll again each time. The page calls it on
+   *  every press, before acting on it. */
+  inputSeed() { const [al, ah] = this.rand(); this.setw(0, al | ah << 8); }
   /** seg000:6efd: the motivation a job works with. +20 when [00FA] is set; attackers +30 where Paul is ([114E]); ecology always 100; others at most 100; phases 0x64-0x67 take 40 off (at least 10). */
   effMotivation(o) {
     const st = this.st, nib = st[o + 3] & 15; let al = st[o + 0x15]; if (st[0xfa]) al += 20;

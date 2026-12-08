@@ -1100,6 +1100,8 @@ document.addEventListener('mousemove', e => {
   V.panelSelName(id != null && id < 23 ? COMMAND1[119 + id] : null);
 });
 // d50f: the person under the pointer is the panel's command (0x78 + the person's number): a click on the picture runs it, as a click on the row does
+// d84b: the input loop draws [0000] anew on each pass before a press is acted on (capture: before any handler of the page)
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { try { g?.inputSeed(); } catch {} }, true);
 document.addEventListener('click', e => {
   const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;

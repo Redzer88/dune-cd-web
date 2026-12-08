@@ -2153,6 +2153,10 @@ async function render() {
     const p8 = g.st[0x1248], palace = s.k === 0, layout = palace && V.rec === 8 && p8 >= 0x26 && p8 <= 0x28 ? (p8 - 1) & 15 : rec.layout, file = salOf(s).files[layout];   // 37d4 / 3b59: room 8's picture is the room table's byte ([1248], set by 2efb)
     sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
+    // the room is not drawn again while a talk is open (3af9; 97cf draws it at the end): someone a line of his own sends elsewhere (Kynes' 'Come in
+    // the next room with me', action 12 -> 11b3 moves him to room 5) stays the one talking, in close-up, until the talk ends
+    { const key = V.conv ? (V.conv.slot ?? V.conv.n) : null, roomKey = `${V.k}:${V.rec}`;
+      if (V.conv && !V.script && key != null) { if (who.some(w => (w.slot ?? w.id) === key)) V.conv.where = roomKey; else if (V.conv.where === roomKey && V.conv.n < 14) who.push({ id: V.conv.n, name: PEOPLE[V.conv.n], sprite: PERS[2 * V.conv.n] }); } }
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
     const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id));   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it

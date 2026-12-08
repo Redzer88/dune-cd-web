@@ -1114,6 +1114,10 @@ document.addEventListener('mousemove', e => {
 // d50f: the person under the pointer is the panel's command (0x78 + the person's number): a click on the picture runs it, as a click on the row does
 // d84b: the input loop draws [0000] anew on each pass before a press is acted on (capture: before any handler of the page)
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { try { g?.inputSeed(); } catch {} }, true);
+// a transition (the dissolves, the mosaic, the TV collapse) is a loop of its own: the game reads no input until it is over (d83e only runs in
+// the main loop), so a click or key meant for the screen going away cannot reach the one coming, nor the menu
+let inputLock = 0;
+for (const ev of ['click', 'mousedown', 'pointerdown', 'keydown']) document.addEventListener(ev, e => { if (inputLock > 0) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 document.addEventListener('click', e => {
   const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.notice || V.picture || V.comm || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;   // (a notice, a scene's picture or the comm screen own the picture: d50f is not the handler then)
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
@@ -1268,7 +1272,8 @@ function noticeSpeakerHere(n) {
 // 152-row picture as blocks, each filled with the pixel at an offset in the block (lists CS:2FB7 / 2FD7, taken in turn, so the blocks shimmer), until
 // 36 timer ticks have passed (3087: 180 ms). How many redraws fit in a step depends on the machine: ours, one every 45 ms.
 const MOSAIC_OFFS = { 2: [0, 321, 1, 320], 4: [321, 960, 643, 2, 320, 962, 0, 641, 3, 961, 322, 963, 642, 1, 323, 640], 8: [963, 1600, 1285, 644, 960, 1604, 640, 1283, 645, 1603, 964, 1605, 1284, 643, 965, 1282] };   // CS:2FB7, 2FD7, 300F (DNVGA runs 0x100 above its file)
-async function mosaicEffect(sizes) {
+async function mosaicEffect(sizes) { inputLock++; try { return await mosaicEffect_(...arguments); } finally { inputLock--; } }
+async function mosaicEffect_(sizes) {
   const sc = document.getElementById('scene'); if (!sc) return;
   // with the CRT look the copy keeps it: in Display-P3 the pictures carry it themselves (p3c), so the copy is made and shown in that colour space;
   // otherwise the CSS filter does it, so the copy is a 'pic' like them
@@ -2603,7 +2608,8 @@ const SPIRAL8 = [[7,0],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[7,7],[6,7],[5,7],[4,
 // scene (the game drops rows).
 const TV4 = [null, [17, 1], [7, 1], [4, 1], [2, 1], [3, 2], [4, 5], [1, 2], [1, 5], null, [1, 5], [1, 2], [4, 5], [3, 2], [2, 1], [4, 1], [7, 1], [17, 1]];
 const tvRows = (al, ah) => { let dx = 76, n = 0, a = al; for (;;) { if (--dx < 0) break; n++; if (--a) continue; dx -= ah; if (dx <= 0) break; a = al; } return n; };   // 3193-31b9
-async function tvCollapse(change) {
+async function tvCollapse(change) { inputLock++; try { return await tvCollapse_(...arguments); } finally { inputLock--; } }
+async function tvCollapse_(change) {
   const sleep = ms => new Promise(r => setTimeout(r, ms)), el = () => document.getElementById('scene');
   const set = f => { const e = el(); if (!e) return; e.style.transformOrigin = '50% 50%'; e.style.transform = f >= 1 ? '' : `scaleY(${Math.max(f, 0.001)})`; e.style.visibility = f > 0 ? '' : 'hidden'; };
   for (let cl = 17; cl >= 1; cl--) {
@@ -2634,7 +2640,8 @@ function sceneShot() {
     try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
   return sx.getImageData(0, 0, 320, 152);
 }
-async function lfsrDissolve(change, sound, spiral = false) {
+async function lfsrDissolve(change, sound, spiral = false) { inputLock++; try { return await lfsrDissolve_(...arguments); } finally { inputLock--; } }
+async function lfsrDissolve_(change, sound, spiral = false) {
   const old = sceneShot(); if (!old || !document.getElementById('scene')) return change();
   const cv = h('canvas', { width: 320, height: 152, style: 'position:fixed;z-index:9000;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d', SHOT_CS);
   const place = () => { const e = document.getElementById('scene'); if (!e) return; const b = e.getBoundingClientRect(); Object.assign(cv.style, { left: b.left + e.clientLeft + 'px', top: b.top + e.clientTop + 'px', width: e.clientWidth + 'px', height: e.clientHeight + 'px' }); };
@@ -2654,7 +2661,8 @@ async function lfsrDissolve(change, sound, spiral = false) {
   if (window.__dbg) window.__dbg.t.push(['effect', Math.round(performance.now() - t0)]);
   cv.remove();
 }
-async function dissolve(change, spiral = false) {
+async function dissolve(change, spiral = false) { inputLock++; try { return await dissolve_(...arguments); } finally { inputLock--; } }
+async function dissolve_(change, spiral = false) {
   if (spiral === 4) return tvCollapse(change);
   const area = () => { const a = document.getElementById('scene')?.getBoundingClientRect(), b = document.querySelector('canvas.origpanel')?.getBoundingClientRect();
     return a ? { left: a.left, top: a.top, width: a.width, height: (b ? b.bottom : a.bottom) - a.top } : null; };

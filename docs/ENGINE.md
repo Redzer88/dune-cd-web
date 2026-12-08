@@ -293,3 +293,16 @@ pointer, the place within 9 of it is named in the window's bar (5c46 -> 5692); o
 map under it (the place zones, marked `data-layer="map"`, and the troop-figure test) are not reached, and place zones under a window are
 removed once the map is drawn. Outside the windows the order is the game's: the figure (6946), the place, the open map (5cca).
 Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a scene's picture or the comm screen is up.
+
+### 5.1 The rest of the screens
+
+- **Transitions** (the dissolves 2a68 / 28e1, the mosaic 2f53, the TV collapse, transition 8): each is a loop of its own; the game reads
+  no input until it is over (the pointer and the menu are only polled in the main loop, d83e). Ours: `inputLock` is raised for the length
+  of every transition, and a document listener (capture) drops clicks, presses and keys meanwhile.
+- **Rooms and the outside view** (d50f -> 9215): a click on the picture is a person's figure (the people's marker spots, 47F8), else
+  outside the ornithopter's spot (TAKE AN ORNITHOPTER) or the way in (ui_click_room_up); ours keeps that order, and does not take it while
+  a talk, a notice, a scene (its picture included) or the comm screen owns the picture.
+- **The menu panel** (d323 -> the rows of the current list): only the rows the current menu shows answer; ours draws and hit-tests the
+  shown rows only, and stays still during transitions (above).
+- **The cockpit and the worm's window** (4320 -> 4500s): only the map window's rectangle (DS:149C) takes a pick; ours tests the same window.
+- **The Dune Map's edge scrolling** answers only while the map is on screen (`V.kind === 'map'`), beside the picture on its rows.

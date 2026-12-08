@@ -3241,7 +3241,10 @@ async function renderMap(sc, flight = false) {
     { const kx = 65536 / (8 * wOf(mp.view.row)), u0 = (mp.view.xw - 156 * kx) / 256, u1 = (mp.view.xw + 156 * kx) / 256, r0 = mp.view.row - 18, r1 = mp.view.row + 18, [ax, ay] = toWin(Math.round(u0 * 256) & 0xffff, Math.round(crow)), [bx2] = toWin(Math.round(u1 * 256) & 0xffff, Math.round(crow));   // the dotted rectangle: the main map's view
       x.strokeStyle = 'rgba(190,200,255,.95)'; x.setLineDash([1, 1]); x.strokeRect(ax + .5, iy + 43 + (r0 - crow) + .5, bx2 - ax, Math.min(ih, r1 - r0)); x.setLineDash([]); }
     // 8140-81d1: the destinations picked, as a line from the troop to each in turn: colour 0x0C (ONMAP: 227,0,0), dotted (pattern 0x5555), in the window
-    if (mp.mode === 'move' && V.order?.picked.length) { const tq = g.troop(V.order.troop), pts = [tq.at, ...V.order.picked.map(k => g.sietch(k))].filter(Boolean).map(q => toWin(g.w(q.o + 2), q.y));
+    // 813e: the line starts at the troop's own map position (+6 / +8: where a walking troop is now, not the place it left), then goes through the
+    // prospectors' picks (troop 0x8E0: the list 4718) or, for any other troop, to its destination (+4)
+    if (mp.mode === 'move' && V.order) { const tq = g.troop(V.order.troop), dests = tq.o === 0x8e0 ? V.order.picked.map(k => g.sietch(k)) : [g.sietchByPtr(g.w(tq.o + 4))],
+      pts = [toWin(tq.pos.x, tq.pos.y), ...dests.filter(Boolean).map(q => toWin(g.w(q.o + 2), q.y))];
       x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip(); x.fillStyle = 'rgb(227,0,0)';
       for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0; for (let j = 0; j <= n; j += 2) x.fillRect(Math.round(x0 + (x1 - x0) * j / Math.max(1, n)), Math.round(y0 + (y1 - y0) * j / Math.max(1, n)), 1, 1); }
       x.restore(); }

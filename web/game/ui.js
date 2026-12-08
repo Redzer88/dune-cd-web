@@ -3339,6 +3339,9 @@ async function renderMap(sc, flight = false) {
   const cmds = []; let info;
   const inRange = q => troopInReach(q);
   const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 + ODX && b[1] === 15 + ODY) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them
+  // 7d68 -> 7d81: MODIFY EQUIPMENT ends however it ends (Done, or a click elsewhere: 46F5 -> d2e2): the kit given or taken is looked at again (7d81) and a troop on irrigation and tree care
+  // checks whether it can start now (7db1-7dba: 6c15 -> 6bd7), so bulbs given to an idle one start its work. (Only Done says what changed: the troop's remark, 7dbd, is NOT PORTED for the other ends.)
+  if (mp.kitWas != null && mp.mode !== 'equip' && mp.kitTroop != null) { const q = g.troop(mp.kitTroop); if ((g.st[q.o + 3] & 15) === 8) { g.ecologyCheck(q.o); persist(); } mp.kitWas = null; mp.kitTroop = null; }
   if (mp.mode === 'troop' && t) {
     if (mp.infoText == null) troopInfo(t, mp);
     { const tx = mp.infoText ?? '', eq = tx.indexOf(COMMAND1[109].trim()); await troopTop(wrapText(eq >= 0 ? tx.slice(0, eq).trim() : tx, 150), eq >= 0); }   // a line ending in "Equipment:" shows the troop's kit there (the dashes are its strip)
@@ -3392,7 +3395,7 @@ async function renderMap(sc, flight = false) {
     // (unused eqp.)", or "none"); a click on the place's kit gives the troop one if it has none of that kind (7eb8), on the troop's gives it back
     // (7e97). Only the troop's bits change (7f11): the place's stock counts what its troops carry too. Leaving (7d68): an ecology troop checks
     // whether it can work (6c15). NOT PORTED: the troop's remark on what it got (7bb9 with [3D] / [3E] / [3F]).
-    const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19];   // [3D] = +19 when the screen opens (7cf7)
+    const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19]; mp.kitTroop = t.i;   // [3D] = +19 when the screen opens (7cf7)
     await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], 'edit');
     // 7dd9: the place's window is the troop box's width less 0x30 from the left ([18E9] + 0x30 .. its right edge), 0x28 high, just under the troop box (+1; above it, -0x6d, when that is
     // 0x70 or more: the troop box high); 7d0c: its words at x + 8, the kit from (x + 0x50, y + 4) down to its bottom edge ([1946]); 7e58: 'none' at the kit's place + (0x0C, 5)

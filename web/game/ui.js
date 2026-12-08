@@ -2040,11 +2040,14 @@ async function render() {
     if (battle) sc.append(await battleCanvas());
     else if (pic.startsWith('VG')) { sc.append(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), await pngCanvas(pic)); } else sc.append(await skyCanvas(pic));   // plants over a desert
     // a close-up replaces the view while the smuggler or a companion talks
-    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come ?? companions().includes(V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
+    // 36ee at a place's entrance (room 1, view 0): the people standing there who are not with Paul (someone told STAY HERE outside); 30a1 gives each
+    // a row of the command list like in any room, and 3a21 draws them at room 1's markers
+    const entry = at && V.view === 0 && s.k !== 0 && (held(s) || s.area < 0x20) && areaOf(s)?.rooms[0] ? peopleHere(s, areaOf(s).rooms[0], 1).filter(w => w.id < 16 && !w.troopO && !(g.st[0xfd8 + 16 * w.id + 15] & 0x40)) : [];
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come ?? companions().includes(V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : entry.find(w => w.id === V.conv.n) ?? null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
     if (at && !battle && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
-    const zoomed = cuW && cuW.id === 13;   // 3af9: only the smuggler stands at a marker (the village's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
+    const zoomed = cuW && (cuW.id === 13 || entry.some(w => w.id === cuW.id) && !V.conv?.come);   // 3af9: only a speaker standing at a marker is zoomed on (the smuggler at the village's, someone left at the entrance at room 1's); a companion has no position, so the view is not zoomed and keeps its ornithopters and harvester
     if (zoomed) zoomBack(sc, cuW);
     // 4d06 -> 4d57 -> 4c92: by the last sietch ([F6], core.harvesterInView) its harvester (MOIS, resource 0x31) at x 5 + 4 * [7], y 0x29: sequence 1's first
     // list once (4d34, 4bdf), then - when no more steps out than its troops mining with a harvester (job 0, +19 bit 0x80: 4e04) - sound SN5 and
@@ -2062,14 +2065,15 @@ async function render() {
         const t = setInterval(() => { if (!mc.isConnected) { if (!document.querySelector('#scene canvas.mois')) moisSound(false); return clearInterval(t); } drawList(L[i]); i = (i + 1) % L.length; }, 80); }
     } else moisSound(false);
     if (at && !zoomed && !battle) {
+      // 39ec -> 3a13 / 3a20: at a place's entrance (Paul at room 1: view 0) the landscape is drawn, then room 1's own picture by draw_SAL (3a21: a sietch's
+      // SIET sheet, layout 0 - markers only; a fort's HARK picture) with the people standing there at its markers (3d12), and only then the parked
+      // ornithopters (3a6d): someone told STAY HERE outside a sietch or a fort stays in view
+      if (entry.length) placePeople(sc, salOf(s), areaOf(s).rooms[0].layout, entry);
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
       const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
       V.orniCanvas = orn; sc.append(orn);
-      // 39ec -> 3a13 / 3a20: at a sietch's entrance (Paul at room 1: view 0) the landscape is drawn, then room 1's own picture (number 1: the place's
-      // sheet, layout 0 - markers only) with the people standing there at its markers (3d12): someone told STAY HERE outside stays in view
-      if (V.view === 0 && !held(s) && s.area < 0x20 && s.k !== 0) { const rec1 = areaOf(s)?.rooms[0]; if (rec1) placePeople(sc, siet, rec1.layout, peopleHere(s, rec1, 1).filter(w => w.id < 16 && !w.troopO)); }
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere
       // else in the picture a click goes in (ui_click_room_up), outside only and not at a village (9263), lighting nothing
@@ -2093,6 +2097,7 @@ async function render() {
     if (cuW) closeUpWords(sc, V.msg, cuW);
     if (desert) cmds = [['See Dune map', openMap], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     else cmds = [['See Dune map', openMap], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
+    if (!desert) for (const w of entry) cmds.push([`Talk to ${w.name}`, () => talk(w)]);   // 30a1: a row for each person standing at the entrance
     if (village(s) && !desert) {   // the village's smuggler: click him to talk (the real menu: See Dune map / Take an ornithopter / Mixer Panel / Smuggler / Others...)
       const SMUG = { id: 13, name: 'Smuggler' };
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));

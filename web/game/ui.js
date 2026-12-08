@@ -1110,7 +1110,7 @@ function troopLeaders(s, recIdx) {
   if (!hark && V.harkSetup?.startsWith(d + ':' + recIdx)) V.harkSetup = null;
   if (un) out.push({ id: 14, slot: 14, name: COMMAND1[0x85], troopO: un, leader: 'un', ...look(un) });
   ra.forEach((o, j) => { if (o) out.push({ id: 15, slot: 15 + j, name: j + 1 === pros && st[0x2a] >= 5 ? COMMAND1[0x8e] : COMMAND1[0x86 + j], troopO: o, leader: 'ra', ...look(o) }); });
-  if (st[6] === 0x80 && g.w(0x114e) === d) g.place(d);   // 3157-316a: the people of Paul's place built, its summary taken (331e: [11CE] = the place, [4E] its name bytes) - the call that keeps [4E] on the place Paul is in, every time a room there is drawn
+  if (st[6] === 0x80 && g.w(0x114e) === d && !(V.conv && V.talkTo?.leader === 'hark')) g.place(d);   // (not while the captain talks: the room is not drawn again, so his fort summary 9332-9367 stands until the talk ends)   // 3157-316a: the people of Paul's place built, its summary taken (331e: [11CE] = the place, [4E] its name bytes) - the call that keeps [4E] on the place Paul is in, every time a room there is drawn
   return out;
 }
 // 95c1 (before WORK FOR ME / RALLY ME is answered): with the Harkonnens at 1000 men or more ([AC]) and (100 - charisma) / 4 above the troop's [36]

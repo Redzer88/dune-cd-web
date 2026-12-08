@@ -491,6 +491,9 @@ function cardNumber(w) {
   return null;
 }
 // the card rises and lowers with the sequences of the sheet: SMUG 6+2h / 7+2h (h = head), IDAH 5 / 6 for the purple card and 8 / 9 for the ledger
+// DS:27FA: each head's mouth box (x0, y0, x1, y1 from the head's origin [1BF0]), by head number (9123); the lip-sync draws inside it (9de3 -> 9d2d)
+const LIPRECT = [[66, 55, 99, 86], [47, 84, 105, 114], [63, 89, 140, 136], [68, 13, 101, 69], [40, 80, 104, 112], [56, 71, 114, 118], [38, 82, 109, 152], [72, 75, 114, 101],
+  [48, 72, 101, 106], [68, 9, 113, 36], [82, 91, 126, 134], [66, 61, 120, 102], [56, 13, 84, 43], [44, 51, 86, 83], [68, 97, 119, 143], [91, 59, 137, 96]];
 const CARDSEQ = (sheet, seq, purple) => sheet === 'EMPR' ? [5, 5] : sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
 async function headCanvas(w, still = false) {   // still: no lip sync (a vision's speaker: his mouth stays at rest)
   const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
@@ -532,9 +535,9 @@ async function headCanvas(w, still = false) {   // still: no lip sync (a vision'
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
-    // 9c79 / 9ca6: while the card is held up ([47E1] = 0x80) the lip-sync's redraw is cut off at row 0x4C ([D83A]), so the smuggler's mouth shapes (some
-    // carry his whole body, sprite 57 at 0,50) never cover the card in his hand
-    if (lipIds.length) { const held = n != null && !anim; sx.save(); if (held) { sx.beginPath(); sx.rect(0, 0, 320, 0x4c); sx.clip(); }
+    // a72e -> a73c / 9de3 -> 9d2d: a mouth shape from the voice's lip data is drawn clipped to the head's mouth box ([DC28] = DS:27FA + 8 x head: x0, y0,
+    // x1, y1), so the smuggler's shapes that carry his whole body (sprite 57 at 0,50) only ever repaint his mouth, never the card in his hand
+    if (lipIds.length) { const [x0, y0, x1, y1] = LIPRECT[13]; sx.save(); sx.beginPath(); sx.rect(x0, y0, x1 - x0, y1 - y0); sx.clip();
       for (const id of lipIds) for (const [s, x, y] of H.frames[id - 2] || []) put(sheet + (s - 1), x, y);
       sx.restore(); }
     if ((purple && cardOn && ids.includes(37)) || (sheet === 'EMPR' && cardOn && ids.includes(45))) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;

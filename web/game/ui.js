@@ -3222,6 +3222,18 @@ async function renderMap(sc, flight = false) {
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
       if (s.area >= 0x20 && !(g.st[s.o + 10] & 8)) return; if (o.picked.length >= 3) o.picked = []; o.picked.push(s.k); V.tip = s.name; render(); if (o.picked.length >= 3) setTimeout(() => { if (V.order === o) doneOrder(); }, 250); return; }
     if (!o.picked.includes(s.k)) o.picked.push(s.k); if (o.picked.length >= o.max) return doneOrder(); V.tip = s.name; return render(); } mp.mode = flight ? 'siet' : (mp.mode === 'contact' ? 'contact' : 'siet'); mp.sk = s.k; mp.intro = false; if (!flight) V.flipFromMain = true; render(); };
+  // 5dd6 -> 633b -> 634d -> 636a / 639a -> 63c7: the plants. At the start of the places' drawing, for each of the window's 36 map rows (from the view's row - 18; y = 76 + 4 x (row - view row), inside
+  // (4,4)-(316,148)), the cells from the one at the view's x word to the right (+4 pixels a cell, up to x 316) and to the left (up to x 4), the row wrapping round: a cell whose flags (bits 4-5)
+  // are 0x10 is a plant, drawn as ONMAP 0x78 (120), or 0x79 (121) when the next cell is a plant too, at the cell's place + (map index & 3) down and ((row length + index) >> 2 & 3) across
+  // (63d6-63e6), the sprite centred as c343 does. They come under the places' icons and the troops.
+  if (MAPTEX.d && MAPTEX.t) { const M = MAPTEX.d, cellFlag = i => (g.mapFlag(i) ?? (M[i] & 0x30)) & 0x30;
+    for (let r = mp.view.row - 18; r < mp.view.row + 18; r++) { const py = 76 + (r - mp.view.row) * 4; if (py < 4 || py >= 148 || Math.abs(r) > 98) continue;
+      const [i0, n] = mapIndex(mp.view.xw & 0xffff, r), base = mapIndex(0, r)[0], col0 = i0 - base; if (!(n > 0) || col0 < 0 || col0 >= n) continue;
+      const plant = async (px, col) => { const i = base + col; if (cellFlag(i) !== 0x10) return; const next = cellFlag(base + (col + 1) % n) === 0x10;   // (the word at the cell: the next byte in memory)
+        await sprite(next ? 121 : 120, px + (((n + i) >> 2) & 3), py + (i & 3)); };
+      for (let k = 0, px = 160; px < 316; k++, px += 4) await plant(px, (col0 + k) % n);          // 636a: to the right
+      for (let k = 0, px = 160; px >= 4; k++, px -= 4) await plant(px, ((col0 - k) % n + n) % n);  // 639a: to the left (the first cell again)
+    } }
   for (const s of S) { if (!s.discovered && !flight) continue;
     const [px, py] = SP(g.w(s.o + 2), s.y); if (px < -20 || px > 340 || py < -20 || py > 172) continue; const trs = T.filter(t => t.atreides && t.rallied && !t.moving && t.at?.k === s.k), hk = T.filter(t => t.harkonnen && t.at?.k === s.k);
     // the game's icons (seen in your captures): the Carthag palace is the big pink fortress, Arrakeen's palace the big blue one, a village the small pink figure, a sietch the Harkonnens

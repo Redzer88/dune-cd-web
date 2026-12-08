@@ -19,3 +19,11 @@ Each entry gives the routine, what the original does, and a possible fix.
 - **The flaw:** with 0 troops, `dec` wraps to 0xFF and the cap turns it into take E, so the voice says "five" under a subtitle that says "0". The number also counts the room's own place, which for a captain taken in a fortress is usually 0.
 - **Seen in play (day 44):** the captain held at Bledan-Tabr says "There are 0 troops there." and the voice says five.
 - **Possible fix:** count the fortress the line is about (the nearest one, [E4]/[E2]), and don't say the line, or say a "none" take, when the count is 0.
+
+## 3. A companion Gurney still counts as the troops' instructor
+
+- **Routine:** `seg000:6c6f` (sets `[473C]`, Gurney's sietch, from his record's place `[101A]`) and `seg000:7203` (military training).
+- **What the original does:** at each training cycle, a troop whose place equals `[473C]` gets +10 bit 0x800 ("trained by Gurney") and trains as if taught by a skill-160 instructor. Only the place is tested. There is no test that Gurney is free to teach: the only companion test nearby (`6c46`, `[10]` bit 0x10) belongs to the phase 0x30 trigger. The flag lives until a contact with the troop ends (`7b6a` clears it). Leader line 122/577 ("... a very qualified instructor") says so while it is set.
+- **The flaw:** Gurney walking with Paul is still "stationed" wherever Paul stands, so every training troop at that sietch is taught by him and says so.
+- **Seen in play (day 42):** Paul and Gurney, his companion, at Tsympo-Clam; the seven troops training there all carry the flag.
+- **Possible fix:** don't count Gurney as an instructor while he is Paul's companion, or only once Paul has left him there.

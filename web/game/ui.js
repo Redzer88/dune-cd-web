@@ -3405,6 +3405,27 @@ async function renderMap(sc, flight = false) {
     hot.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); hot.querySelectorAll('div').forEach(e => { e.style.cursor = gameCursor(dens ? 'arrow' : 'hand'); });
     if (dens) { const lab = [...hot.children].find(e => /^See (troop|spice)/i.test(e.title)); if (lab) lab.style.cursor = gameCursor('hand'); }
     const edge = (dir, css, dx, dy) => hot.append(h('div', { title: '', style: 'position:absolute;z-index:6;' + css, onclick: ev => { ev.stopPropagation(); mapScroll(dx, dy); } })), sty = (e) => e;
+    // 5c46 -> 5692: the place under the pointer in the density window (5e6d: |dx| + |dy| under 9) is named in the window's bar: 5605 clears the strip
+    // (x +6 .. right -6, y +0x62, colour 0xF5), its type and name (colours F5/FE); at a sietch (not the first two places, not a village: 56b0-56ba)
+    // 6639 -> 5728 counts the Atreides troops there (rallied, at it or bound for it; job 2 left out) by job: 0/1/3, 4-7, 8 up, each shown from x +0x71
+    // as ONMAP 0x82 / 0x83 / 0x84 and ':' with the number, 0x12 apart (56ed); with none, 'no troops' (phrase 0x66) in colour 0xFB after the name.
+    // Off a place, 563e puts the label and the legend back
+    const near = (gx, gy) => { let best = null, bd = 9; for (const d of densIcons) { const e = Math.abs(d.px - gx) + Math.abs(d.py - gy); if (e < bd) { bd = e; best = d.s; } } return best; };
+    const densStrip = () => {
+      const lab = h('canvas', { width: 158, height: 8, style: `position:absolute;z-index:6;pointer-events:none;display:none;image-rendering:pixelated;left:${(81 + ODX) / 3.2}%;top:${(113 + ODY) / 1.52}%;width:${158 / 3.2}%;height:${8 / 1.52}%` });
+      const lx = lab.getContext('2d'), oc = k => { const c = PANELDATA.sheets.ONMAP?.[k - 239]; return c ? `rgb(${c})` : null; }; let shown;
+      const show = async q => { if (q === shown) return; shown = q; if (!q) { lab.style.display = 'none'; return; }
+        lx.fillStyle = oc(0xf5) ?? 'rgb(85,109,165)'; lx.fillRect(0, 0, 158, 8);
+        const pal = q.k < 2, vill = !pal && q.area === 0x21, fort = !pal && q.area > 0x21, name = `${COMMAND1[pal ? 68 : vill ? 69 : fort ? 70 : 67].trim()} ${q.name}`;
+        smallText(lx, name, 0, 0, oc(0xfe) ?? 'rgb(232,243,253)');
+        if (!pal && !vill) { const n = [0, 0, 0];
+          for (let i = 0; i < 68; i++) { const o = 0x8aa + 27 * i, b = g.st[o + 3]; if (!(b & 0x40) || b >= 0x80) continue; const at = (b & 3) === 3 ? g.w(o + 12) : g.w(o + 4); if (at !== q.o) continue;
+            const j = b & 15; if (j === 2) continue; n[j >> 2 === 0 ? 0 : j >> 2 === 1 ? 1 : 2]++; }
+          if (n[0] + n[1] + n[2] === 0) { const pr = document.createElement('canvas'); pr.width = 158; pr.height = 8; smallText(pr.getContext('2d'), name, 0, 0, '#fff'); const pd = pr.getContext('2d').getImageData(0, 0, 158, 8).data; let tw = 0; for (let i = 3; i < pd.length; i += 4) if (pd[i]) tw = Math.max(tw, ((i - 3) / 4) % 158 + 1);
+            smallText(lx, COMMAND1[0x65], tw + 4, 0, oc(0xfb) ?? 'rgb(190,205,245)'); }
+          else { let x0 = 0x71 - 6; for (let k = 0; k < 3; k++) { if (!n[k]) continue; const ic = await onmap(0x82 + k); if (shown !== q) return; if (ic) lx.drawImage(ic, x0, 0); smallText(lx, ':' + Math.min(9, n[k]), x0 + 6, 0, oc(0xfe) ?? 'rgb(232,243,253)'); x0 += 0x12; } } }
+        lab.style.display = 'block'; };
+      return { lab, show }; };
     const mk = (dir, css, dx, dy) => { edge(dir, css, dx, dy); hot.lastChild.style.cursor = gameCursor(dir); };
     if (flight) {   // the cockpit: the arrows sit along the map window's edges (81,45)-(241,134)
       const ck = (dir, l, tp, w, hh, dx, dy) => { hot.append(h('div', { title: '', style: `position:absolute;z-index:6;left:${l / 3.2}%;top:${tp / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%;cursor:${gameCursor(dir)}`, onclick: ev => { ev.stopPropagation(); ckScroll(dx, dy); } })); };
@@ -3412,13 +3433,7 @@ async function renderMap(sc, flight = false) {
     } else if (!dens && mp.mode === 'move' && mp.dens) {   // the prospectors' destinations: no arrows on the map (the compass scrolls the window, 8831)
       // 81ec: a click in the window picks the place nearest the pointer (5e6d: |dx| + |dy| under 9) and adds it (8256); pointing at one names it in the
       // window's bar (5692: its type and name at +6, the troops there with ONMAP 0x82 and their number at +0x71); a click outside the window ends it (8246)
-      const near = (gx, gy) => { let best = null, bd = 9; for (const d of densIcons) { const e = Math.abs(d.px - gx) + Math.abs(d.py - gy); if (e < bd) { bd = e; best = d.s; } } return best; };
-      const lab = h('canvas', { width: 160, height: 8, style: `position:absolute;z-index:6;pointer-events:none;display:none;image-rendering:pixelated;left:${(81 + ODX) / 3.2}%;top:${(113 + ODY) / 1.52}%;width:${160 / 3.2}%;height:${8 / 1.52}%` });
-      const lx = lab.getContext('2d'), barBg = x.getImageData(81 + ODX, 113 + ODY, 160, 8); let shown = null;
-      const showLab = async q => { if (q === shown) return; shown = q; if (!q) { lab.style.display = 'none'; return; } lx.putImageData(barBg, 0, 0);
-        const pal = q.k < 2, vill = !pal && q.area === 0x21, fort = !pal && q.area > 0x21; smallText(lx, `${COMMAND1[pal ? 68 : vill ? 69 : fort ? 70 : 67].trim()} ${q.name}`, 0, 0, 'rgb(232,243,253)');
-        const n = g.troops.filter(t2 => t2.atreides && t2.rallied && t2.at?.k === q.k).length; if (n) { const ic = await onmap(0x82); if (ic && shown === q) { lx.drawImage(ic, 0x71 - 6, 0); smallText(lx, ':' + n, 0x71 - 6 + ic.width + 1, 0, 'rgb(232,243,253)'); } }
-        lab.style.display = 'block'; };
+      const { lab, show: showLab } = densStrip();
       const wz = h('div', { title: '', style: `position:absolute;z-index:5;left:${(80 + ODX) / 3.2}%;top:${(22 + ODY) / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
         onmousemove: ev => { const r = wz.getBoundingClientRect(); showLab(near(80 + (ev.clientX - r.left) / r.width * 160, 22 + (ev.clientY - r.top) / r.height * 89)); }, onmouseleave: () => showLab(null),
         onclick: ev => { ev.stopPropagation(); const r = wz.getBoundingClientRect(), q = near(80 + (ev.clientX - r.left) / r.width * 160, 22 + (ev.clientY - r.top) / r.height * 89); if (q) choose(q); } });
@@ -3433,11 +3448,12 @@ async function renderMap(sc, flight = false) {
       const pos = k => { hlStep.style.left = `${(170 + 4 * k - 1 + ODX) / 3.2}%`; hlStep.style.top = `${(113 + ODY) / 1.52}%`; hlStep.style.width = `${5 / 3.2}%`; hlStep.style.height = `${7 / 1.52}%`; };
       const zone = h('div', { title: '', style: `position:absolute;z-index:5;left:${(80 + ODX) / 3.2}%;top:${(22 + ODY) / 1.52}%;width:${160 / 3.2}%;height:${89 / 1.52}%;cursor:${gameCursor('hand')}`,
         onmousemove: ev => { const r = zone.getBoundingClientRect(), wx = Math.floor((ev.clientX - r.left) / r.width * 160), wy = Math.floor((ev.clientY - r.top) / r.height * 89), id = densGid?.[wy * 160 + wx], q = id && !mp.occ ? S.find(t => g.st[t.o + 16] === id && t.discovered && t.prospected) : null;
-          if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; },
+          const place = near(80 + wx, 22 + wy); strip.show(place); if (place) { hlStep.style.display = 'none'; return; }   // 5c46: over a place the bar names it (5692) instead of the legend
+          if (q) { pos(Math.min(15, q.density >> 4)); hlStep.style.display = 'block'; } else hlStep.style.display = 'none'; }, onmouseleave: () => { hlStep.style.display = 'none'; strip.show(null); },
         onclick: ev => { ev.stopPropagation(); const r = zone.getBoundingClientRect(), gx = 80 + (ev.clientX - r.left) / r.width * 160, gy = 22 + (ev.clientY - r.top) / r.height * 89;   // a sietch or palace picked in the window: the Dune Map goes there and the window closes
           let best = null, bd = 49; for (const d of densIcons) { const e = (d.px - gx) ** 2 + (d.py - gy) ** 2; if (e < bd) { bd = e; best = d.s; } }
           if (best) { mp.view = { xw: g.w(best.o + 2), row: best.y }; V.overlay = false; mp.dens = null; render(); } } });
-      hot.append(zone, hlStep);
+      const strip = densStrip(); hot.append(zone, hlStep, strip.lab);
       hot.append(h('div', { title: 'Close', style: `position:absolute;z-index:8;left:${(75 + ODX) / 3.2}%;top:${(15 + ODY) / 1.52}%;width:${11 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('hand')}`, onclick: ev => { ev.stopPropagation(); V.overlay = false; mp.dens = null; render(); } }));   // the X at the window's top left closes it
       { // 5978-59fb: pressing on the title bar (right of the X) drags the window: an outline (170 x 108) follows the pointer, kept within x 5-145, y 5-29; let go, it is drawn there
         const bar = h('div', { title: '', style: `position:absolute;z-index:8;left:${(86 + ODX) / 3.2}%;top:${(15 + ODY) / 1.52}%;width:${159 / 3.2}%;height:${8 / 1.52}%;cursor:${gameCursor('arrow')}` });

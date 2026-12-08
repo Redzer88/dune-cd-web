@@ -1118,7 +1118,7 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
 function talk(w, topic) {
-  const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = (V.conv?.slot ?? V.conv?.n) !== key;
+  const st = g.st, ev = [], dlg = g.dlg, key = w.slot ?? w.id, fresh = V.conv?.script === true || (V.conv?.slot ?? V.conv?.n) !== key;   // (a scene's speaker, 9761, is no talk: a talk with him starts at his own lists, 93df)
   if (!fresh && V.conv?.answerEnd) { stopVoice(); talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); return render(); }   // after 'Ah! The answer has just come' the talk is over (a1e8): a click goes back to the room, lit by the message
   if (fresh) { V.conv = newTalk(w.id); V.conv.come = w.id < 16 && !w.troopO ? !!(st[0xfd8 + 16 * w.id + 15] & 0x40) : undefined; V.conv.slot = key; V.conv.headSheet = w.headSheet; V.conv.face = w.face; st[0x19] = 0; st[0x1b] = 0; }   // 947a: [1B] (the times asked to come / stay in this talk) back to 0
   if (w.leader === 'ra') { V.chiefIdx = w.slot - 15; if (fresh) g.chiefCheck(w.troopO); }   // 9394: [476C] = the chief talked to; 93a2: 1ebe (phase 0x64)
@@ -1991,7 +1991,7 @@ async function render() {
   V.drawnAt = Date.now(); V.figPos = [];
   g.contact = (V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null ? g.st[0x8aa + 27 * V.mp.troop] : 0;   // [1954]: the troop whose contact box is up on the Dune Map; the hour's walk skips it (6cef), the map closing clears it (5adf)
   if (g.extra.script && !V.script) {   // 1771 only sets the script up: the line that started it stays until the click that runs it (171a)
-    if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (V.kind === 'map') {} else if (!(V.kind === 'cave' && V.conv)) return scriptStep(); else V.conv.script = true; } }   // on the map the line that started it stays too, with Continue...
+    if (!SCRIPTS) g.extra.script = null; else { V.script = true; if (V.kind === 'map') {} else if (!((V.kind === 'cave' || V.kind === 'outside') && V.conv)) return scriptStep(); } }   // on the map, and in a room or outside after a talk, the line that started it stays too, with Continue... (1771 only sets the script up; 171a runs it on the click)   // (the talk's own record is left as it is: its script word is the list it walks)
   bookOverlay?.remove(); bookOverlay = null;
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover' && !V.comm) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
@@ -2126,6 +2126,9 @@ async function render() {
     }
     if (!desert && g.st[0x2b] && g.w(0x114e) === s.o && !V.conv && !V.notice) { sc.replaceChildren(await battleCanvas(), h('div', { class: 'tag' }, `${s.name} · under attack`)); cmds = battleCmds(); }   // 2dd3: [2B] != 0 - the night attack instead of the view
     if (partner && partner.id !== 13) cmds = convCmds(partner);   // talking to a companion outside
+    // 1392 / 1399: while an event script runs the menu is CONTINUE (DS:1FBA), or with " WHAT ? " (DS:1FAE) - outside too: 1313 (Paul and Chani) has no
+    // room op and plays wherever Paul is, the desert included; its speaker is not a companion to talk to
+    if (V.script) cmds = [[COMMAND1[0xa1], scriptStep], ...(V.scriptWhat ? [[COMMAND1[0x94], scriptReplay]] : [])];
     info = infoSietch(s);
   } else if (V.kind === 'cave') {
     const area = areaOf(s), rec = area?.rooms[V.rec - 1];

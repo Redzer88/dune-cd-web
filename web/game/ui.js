@@ -1264,7 +1264,7 @@ async function mosaicEffect(sizes) {
   const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d', cs);
   // the screen as it is: every picture at its own place and size in the 320x152 view (figures, the head, zoomed backdrops), not stretched to it
   const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height; sx.imageSmoothingEnabled = false;   // the inside of the scene (its border left out)
-  for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
+  for (const n of stackOrder(sc)) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue; const flip = /scaleX\(-1\)/.test(n.style.transform || '');
     try { sx.save(); if (flip) { sx.translate((r.right - R.left) * kx, 0); sx.scale(-1, 1); sx.drawImage(n, 0, (r.top - R.top) * ky, r.width * kx, r.height * ky); } else sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); sx.restore(); } catch {} }
   const px = sx.getImageData(0, 0, 320, 152), cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;image-rendering:pixelated;pointer-events:none' }), cx = cv.getContext('2d', cs), out = cx.createImageData(320, 152);
@@ -1520,7 +1520,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   playSfx(1, [18 * 0.06]); for (const e of SHIP) { await commLive({ ...commState(), space: 0, ship: e }); await commWait(60); if (V.comm !== c) return; }   // 2636-265c: SN 01, its loop ended at the 19th picture (161E)
   await commLive({ ...commState(), space: 0 });   // 2661: 26ac with no carrier
   for (let k = 1; k <= 25 && V.comm === c; k++) { await space(k); await commWait(60); }   // 2666-2675: 25 steps of 12 ticks, the step going up (the loop ends when cx = 0x19)
-  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
+  if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; c.unseen = null; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
   if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
@@ -1540,7 +1540,7 @@ function commRoom() {   // entering the communications room with Duncan and a lo
   const load = g.w(0xc0) & g.w(0x1158);   // 35cf-35d6: [C0] and [1158]
   if (!load || !companions().includes(3)) return;
   leave(3); g.deliver(load);   // 2566: Duncan leaves Paul's company first (9556-9568, before the stock is touched at 2524), so he stands in the comms room through the scene (traced from the user's save); the answer comes later with his line 'The answer has just come' (a183 -> 24b0)
-  V.msg = ''; V.comm = { stage: 'send', portrait: null }; persist(); commSend();   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
+  V.msg = ''; V.comm = { stage: 'send', portrait: null, unseen: 3 }; persist(); commSend();   // (unseen: the room was drawn (2dd3 -> 37b2) with Duncan still a companion, so he is not in it until 2677 draws it again)   // 25dd: the scene (no words of ours: the game's is the picture and the voice)
 }
 
 const here = () => g.sietch(V.k);
@@ -2146,7 +2146,7 @@ async function render() {
     const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
     const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id));   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
-    if ((!cuW || cuCompanion) && V.comm?.stage !== 'show') { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, cuCompanion ? who.filter(w => w !== cuW) : who, cuW); }   // (a companion told STAY HERE takes no spot until the talk ends and the room is drawn again)   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)   // (the caller's close-up, 96f1 -> 3af9: the room is drawn again with [47A4] | 0x80, no one at the markers, then zoomed at the portrait (28d6))
+    if ((!cuW || cuCompanion) && V.comm?.stage !== 'show') { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, (cuCompanion ? who.filter(w => w !== cuW) : who).filter(w => w.troopO || w.id !== V.comm?.unseen), cuW); }   // (a companion told STAY HERE takes no spot until the talk ends and the room is drawn again)   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)   // (the caller's close-up, 96f1 -> 3af9: the room is drawn again with [47A4] | 0x80, no one at the markers, then zoomed at the portrait (28d6))
     if (cuW && prevSpot && !V.roomSpots?.[cuKey]) (V.roomSpots ??= [])[cuKey] = prevSpot;
     if (cuW) { if (!cuCompanion) zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }   // 3af9: no position for one who was a companion when the talk opened, so no zoom (also after STAY HERE: the room is not drawn again until 97cf)
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
@@ -2597,6 +2597,10 @@ async function tvCollapse(change) {
 // DNVGA transition 8 (CS:2A15, table CS:25A9 entry al/2): the new picture is copied onto the old one pixel by pixel in the order of a 15-bit shift register
 // (cx >>= 1, a carry xors 0x4400; period 32767), 150 states per timer tick of 5 ms (about 1.1 s), each state copying the offset cx and cx + 0x7FFF (the second
 // only inside the picture, 320 x 152). Where the pictures are the same nothing seems to change: the caller on the comms screen materialises and goes the same way.
+// the scene's pictures in the order the screen stacks them (z-index, then page order): a copy painted in page order put the room's figures over the
+// comm screen (z 5) or a head (z 2) - Duncan's whole figure over the shipment's space scene for the length of each transition
+function stackOrder(sc) { const z = n => { for (let e = n; e && e !== sc; e = e.parentElement) { const v = parseInt(getComputedStyle(e).zIndex, 10); if (!isNaN(v)) return v; } return 0; };
+  return [...sc.querySelectorAll('img, canvas')].map((n, i) => [z(n), i, n]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(e => e[2]); }
 const SHOT_CS = P3_OK ? { colorSpace: 'display-p3' } : undefined;   // the transitions' copies of the screen
 function sceneShot() {
   const sc = document.getElementById('scene'); if (!sc) return null;
@@ -2605,7 +2609,7 @@ function sceneShot() {
   const filt = sc.classList.contains('crt') && !sc.classList.contains('p3');
   const src = h('canvas', { width: 320, height: 152 }), sx = src.getContext('2d', SHOT_CS); sx.imageSmoothingEnabled = false; if (filt) sx.filter = 'url(#crt)';
   const B = sc.getBoundingClientRect(), R = { left: B.left + sc.clientLeft, top: B.top + sc.clientTop, width: sc.clientWidth, height: sc.clientHeight }, kx = 320 / R.width, ky = 152 / R.height;
-  for (const n of sc.querySelectorAll('img, canvas')) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
+  for (const n of stackOrder(sc)) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
     sx.filter = filt && (n.tagName === 'IMG' || n.classList.contains('pic')) ? 'url(#crt)' : 'none';   // (the look is on the pictures, as the CSS has it)
     try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }

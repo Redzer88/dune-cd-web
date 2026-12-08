@@ -502,22 +502,24 @@ async function headCanvas(w, still = false) {   // still: no lip sync (a vision'
   // so a troop leader only ever uses his own four mouths
   const faceMouths = w.face != null && sheet !== 'SMUG' ? H.seqs[H.seqs.length - 1].slice(4 * seq, 4 * seq + 4) : null, faceMouthIds = faceMouths?.flat();
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
+  let dropN = null; if (V.cardDrop) { V.cardDrop = false; dropN = last.n; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // 9b49: the card held over from the last line goes down first (talk)
   const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
   const paint = () => {
     const vo = still ? null : voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
     const talking = still ? false : vo ? playing && !vo.lip.length : Date.now() < (V.talkUntil || 0), n = cardNumber(w), purple = sheet === 'IDAH' && (n != null ? V.conv?.menu !== 'bill' : last.purple);
     if (n != null) last = V.cardLast = { n, purple };
-    if (n != null && !up) { up = true; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
+    if (n != null && !up && !anim) { up = true; dropN = null; V.cardUp = true; const [r] = CARDSEQ(sheet, seq, purple); anim = { lists: H.seqs[r], i: 0 }; }       // the card rises (frames from the sheet)
     else if (n == null && up) { up = false; V.cardUp = false; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // and lowers (the Emperor's canister: MODEL, the same frames backwards)
-    const shownN = n ?? last.n, cardOn = n != null || anim;
+    const shownN = dropN ?? n ?? last.n, cardOn = n != null || anim;
     let ids;
     if (anim) { ids = [...anim.lists[anim.i]]; if (++anim.i >= anim.lists.length) anim = null; }
     else if (n != null) ids = sheet === 'EMPR' ? [...list, 45] : purple ? [2, 3, 5, 37] : sheet === 'IDAH' ? [2, 3, 5, 55] : [...list, 56];   // risen: the purple card in Duncan's raised hand, the ledger, the smuggler's card
     else ids = [...list];
+    let lipIds = [];
     if (lipV != null) {   // the voice's own lip data: shape v is entry v (+5 per head for the smuggler) of the sheet's last sequence
       const L = H.seqs[H.seqs.length - 1], mg = mouthGroup(sheet, H);
-      if (sheet === 'SMUG') ids.push(...(L[lipV + 5 * seq] || []));
+      if (sheet === 'SMUG') lipIds = L[lipV + 5 * seq] || [];   // (drawn last, below)
       else if (faceMouths) { ids = ids.filter(id => !faceMouthIds.includes(id)); ids.push(...(L[lipV + 4 * seq] || [])); }
       else { ids = ids.filter(id => !mg.includes(id)); ids.push(...(L[lipV] || [])); }
     } else if (sheet === 'SMUG') { const set = MOUTHS.SMUG[seq], f = talking ? set[Math.floor(Math.random() * set.length)] : seq === 5 ? 33 : null; if (f != null) ids.push(f + 2); }
@@ -530,6 +532,11 @@ async function headCanvas(w, still = false) {   // still: no lip sync (a vision'
       if (sheet === 'SMUG' && seq === 5 && s === 17 && id === 38) continue;   // the goggled head has no beard of its own: its lower face comes from the mouth frames
       put(sheet + (s - 1), x, y);
     }
+    // 9c79 / 9ca6: while the card is held up ([47E1] = 0x80) the lip-sync's redraw is cut off at row 0x4C ([D83A]), so the smuggler's mouth shapes (some
+    // carry his whole body, sprite 57 at 0,50) never cover the card in his hand
+    if (lipIds.length) { const held = n != null && !anim; sx.save(); if (held) { sx.beginPath(); sx.rect(0, 0, 320, 0x4c); sx.clip(); }
+      for (const id of lipIds) for (const [s, x, y] of H.frames[id - 2] || []) put(sheet + (s - 1), x, y);
+      sx.restore(); }
     if ((purple && cardOn && ids.includes(37)) || (sheet === 'EMPR' && cardOn && ids.includes(45))) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
       c.text.split('\n').forEach((t, k) => smallText(sx, t, c.x, c.y + 7 * k, col(cw & 255), col(cw >> 8))); } }   // 9afb: the card's text at (x, y) in the small font (d075), colours from the record's 4th word (DS:1984 table: 0x462C for 0x30-0x36, 0x3338 for 0x37): low byte the glyph, high byte the cell (DNVGA 1bf5); a new line goes back to x and 7 rows down (d1d1)
     dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
@@ -1132,7 +1139,12 @@ function talk(w, topic) {
     else if (topic === 5 && g.answeredYes) { companionOn(w.id); ev.push(w.name + ' comes with you'); }   // 9608-9616 (the box when the talk ends: talkEnd)   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
-    V.conv.pageNo = 0; startVoice(w, r);
+    V.conv.pageNo = 0;
+    // 949f -> 9b49: before the next line of a talk (TALK TO ME, and the replies after ACCEPT / ARGUE / REFUSE: 2496 -> 24a0 -> 9472) a card held up
+    // ([47E1] = 0x80) is lowered first, and the line waits for that (9b6e); the line's own action raises it again (a25b). MODEL: the subtitle shows at once
+    if (topic == null && V.cardUp && HEADS) { const H = HEADS[w.headSheet ?? HEADSHEET[w.id]]; const sheet = w.headSheet ?? HEADSHEET[w.id], [, l] = CARDSEQ(sheet, headSeq(w), !!V.cardLast?.purple), ms = 80 * (H?.seqs[l]?.length ?? 0);
+      V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === r) { startVoice(w, r); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
+    else startVoice(w, r);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
       (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')

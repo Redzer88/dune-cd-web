@@ -1106,7 +1106,7 @@ function figureAt(mx, my) {
   return null;
 }
 document.addEventListener('mousemove', e => {
-  const sc = document.getElementById('scene'); if (!sc || !V.panelSelName || V.conv || V.script || (V.kind !== 'cave' && V.kind !== 'outside')) return;
+  const sc = document.getElementById('scene'); if (!sc || !V.panelSelName || V.conv || V.script || V.notice || V.picture || V.comm || (V.kind !== 'cave' && V.kind !== 'outside')) return;
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
   V.panelSelName(id != null && id < 23 ? COMMAND1[119 + id] : null);
@@ -1115,7 +1115,7 @@ document.addEventListener('mousemove', e => {
 // d84b: the input loop draws [0000] anew on each pass before a press is acted on (capture: before any handler of the page)
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { try { g?.inputSeed(); } catch {} }, true);
 document.addEventListener('click', e => {
-  const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;
+  const sc = document.getElementById('scene'); if (!sc || !V.panelRunName || V.conv || V.script || V.notice || V.picture || V.comm || V.blocked || (V.kind !== 'cave' && V.kind !== 'outside')) return;   // (a notice, a scene's picture or the comm screen own the picture: d50f is not the handler then)
   const r = sc.getBoundingClientRect(); if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
   const id = figureAt(Math.floor((e.clientX - r.left) / r.width * 320), Math.floor((e.clientY - r.top) / r.height * 152));
   if (id != null && id < 23) V.panelRunName(COMMAND1[119 + id]);
@@ -3187,7 +3187,15 @@ async function renderMap(sc, flight = false) {
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
     figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
-  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' }); const hs = (px, py, w, hh, title, fn) => flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
+  const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' });
+  // 5c76: a click on the map goes first to the window it falls in - the front one ([DBE0]: the density window 4710, a troop's box 18E9, a place's
+  // box 1668), then the second ([DBE2]) - and only that window acts; nothing under it on the map is reached. Outside them: MODIFY EQUIPMENT ends
+  // (46F5 -> d2e2), else a troop's figure (6946 -> 872c), else the place within 0x14 (5fb0), else every box and window closes (5cca). Ours: the boxes
+  // drawn this time (BOXES) are the windows; a click inside one reaches only the window's own controls
+  const myWins = BOXES, inWindow = (gx, gy) => myWins.some(([x, y, w, hh]) => gx >= x && gx < x + w && gy >= y && gy < y + hh);
+  hot.addEventListener('click', ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+    ev.inWindow = inWindow(gx, gy); if (ev.inWindow && (ev.target === hot || ev.target.dataset?.layer === 'map')) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
+  const hs = (px, py, w, hh, title, fn) => flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY) || hot.append(h('div', { 'data-layer': 'map', 'data-gx': px, 'data-gy': py, title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
       if (s.area >= 0x20 && !(g.st[s.o + 10] & 8)) return; if (o.picked.length >= 3) o.picked = []; o.picked.push(s.k); V.tip = s.name; render(); if (o.picked.length >= 3) setTimeout(() => { if (V.order === o) doneOrder(); }, 250); return; }
@@ -3527,10 +3535,11 @@ async function renderMap(sc, flight = false) {
   // goes on to the places (5cb7: the nearest, 5e6d)
   if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {
     const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
-    if (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY) return;   // (the troop's box covers the map there)
+    if (ev.inWindow || (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY)) return;   // (5c7c-5ca2: a window takes the click first; the troop's box covers the map there)
     for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (!(f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height)) continue;
       if (f.troop && g.st[f.troop.o + 3] < 0x80) { ev.stopPropagation(); ev.preventDefault(); figureClick(f.troop); }
       return; } }, true);
+  for (const e of hot.querySelectorAll('[data-layer="map"]')) if (inWindow(+e.dataset.gx, +e.dataset.gy)) e.remove();   // (a place under a window is not there for the pointer: the window is in front)
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);
   if (mapDoneGen > gen) return;   // a newer drawing has already been shown (e.g. SEE SPICE DENSITY chosen while the map was still loading): this older one is dropped

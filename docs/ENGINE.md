@@ -261,3 +261,35 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
 - **The trace** (the user's save): Duncan's box is filled at 96AB when Paul walks off after COME WITH ME, and emptied again in 2566 (9669).
 - **Ours:** `talkEnd()` runs wherever a talk ends (STOP TALKING, the lines running out, the answer's cut, an arrow, a room move); `join()` is no longer called at COME WITH ME.
 - **The panel bust (1803):** every line slides it down if it is up (`[E8]`), and the talk's end brings it back up. Ours lowers it while a close-up is shown, which comes to the same thing.
+
+## 5. Input on the Dune Map: windows first (seg000:5c03-5ce3, d6fe, 6946)
+
+The map has two window slots: **[DBE0]** (the front window) and **[DBE2]** (a second one). Each holds a pointer to a rectangle
+(x0, y0, x1, y1) that `d6fe` tests the pointer against.
+
+| window | rectangle | set by | handler |
+|---|---|---|---|
+| the spice density / troop occupation window | DS:4710 | 5416 / 79ee (moved under or over a troop's box: 7a15) | 5923 |
+| a troop's box | DS:18E9 (194A while its timer runs) | 7a1e / 5bb3 | 7e97 |
+| a place's box | DS:1668 | 5f5f | (5fb0's menu) |
+| MODIFY EQUIPMENT's second box | DS:1940 | 7de2 (in [DBE2]) | 7eb8 |
+
+**A click (5c76)**, in this order; the first that applies is the only one acted on:
+
+1. **The front window** ([DBE0]) contains the pointer: the density window → 5923; any other → 7e97. Nothing under it on the map is reached.
+2. **The second window** ([DBE2]) contains the pointer → 7eb8.
+3. **MODIFY EQUIPMENT** is on ([46F5], set by 7cbb, cleared by 7d68): any other click ends it (d2e2).
+4. **A troop's figure** under the pointer (6946: the figure list 3CBE, 0x11 bytes a figure, x0 y0 x1 y1 as the figure stands now, from the
+   last drawn back, strictly inside, figures with +0C bit 0x40 left out): one of ours (+3 under 0x80) → 872c; anything else goes on.
+5. **A place** within 0x14 of the pointer (5e6d), not the one already shown ([46F8]) → its box (5fb0).
+6. **Anything else**: every box and window closes (5cca: 5f79 the place's box, 79de the troop's, 58fa the density window) and, with a
+   troop contacted ([1954]), the menu goes back (d316, 8763, d280).
+
+**Pointing (5c03)**: a troop's box timer ([DBE0] = 194A) is handled first; then, when the density window is in either slot and holds the
+pointer, the place within 9 of it is named in the window's bar (5c46 -> 5692); otherwise 5746.
+
+**Ours (web/game/ui.js, the Dune Map):** the boxes drawn this time (`BOXES`) are the windows. The first listener on the map layer
+(capture) marks a click that falls inside one; inside a window only the window's own controls act - its background and anything of the
+map under it (the place zones, marked `data-layer="map"`, and the troop-figure test) are not reached, and place zones under a window are
+removed once the map is drawn. Outside the windows the order is the game's: the figure (6946), the place, the open map (5cca).
+Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a scene's picture or the comm screen is up.

@@ -41,7 +41,7 @@ span = {s: (S[i + 1] if i + 1 < len(S) else CODE) for i, s in enumerate(S)}
 files = []
 for d, pat in (('web/game', r'\.js$'), ('tools', r'\.(py|mjs|sh)$'), ('docs', r'\.md$')):
     for f in sorted(os.listdir(d)):
-        if re.search(pat, f) and f not in ('BASELINE.md', 'coverage.py'): files.append(os.path.join(d, f))   # not its own output
+        if re.search(pat, f) and not f.startswith('BASELINE') and f != 'coverage.py': files.append(os.path.join(d, f))   # not its own output, nor the audit's own lists (BASELINE*.md): a routine listed there as a gap is not thereby mentioned
 txt = {f: open(f, errors='replace').read() for f in files}
 strong, weak = {}, {}
 for f, t in txt.items():

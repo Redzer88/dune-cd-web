@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, mapIndex } from './core.js';
+import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -2974,7 +2974,7 @@ const sietchIcon = s => s.area < 0x20 ? (placeDist(s) > g.w(0x1176) ? 63 : 58) :
 let MAP2TEX = null, densGid = null, introTimer = 0, mapAnimTimer = 0, densIcons = [];
 fetch(fresh('assets/map/TABLAT.bin')).then(r => r.arrayBuffer()).then(b => { const v = new DataView(b); setRowWidths(Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i + 2)), Array.from({ length: 99 }, (_, i) => v.getUint16(8 * i))); }).catch(() => {});   // the troops' step sizes (seg000:00e7) and the rows' places in MAP (b58b)
 fetch(fresh('assets/map/MAP.bin')).then(r => r.arrayBuffer()).then(b => setMapBytes(new Uint8Array(b))).catch(() => {});   // the land's heights, for where plants grow (6515)
-async function map2Tex() { if (!MAP2TEX) MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); return MAP2TEX; }
+async function map2Tex() { if (!MAP2TEX) { MAP2TEX = new Uint8Array(await (await fetch(fresh('assets/map/MAP2.bin'))).arrayBuffer()); setFieldBytes(MAP2TEX); } return MAP2TEX; }
 async function groundCanvas() {
   if (MAPTEX) return null;
   const [a, b] = await Promise.all(['assets/map/MAP.bin', 'assets/map/TABLAT.bin'].map(u => fetch(fresh(u)).then(r => r.arrayBuffer()))); MAPTEX = { d: new Uint8Array(a), t: new DataView(b) };
@@ -3188,6 +3188,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 }
 async function renderMap(sc, flight = false) {
   const gen = renderGen; BOXES = [];
+  if (!flight) { await map2Tex(); g.regionLand(); }   // 5584: opening the Dune Map hands the land of a region whose forts have all fallen to the Atreides (55c0)
   // the density window's place ([11C1] / [11C3], 75 / 15 at first; the player drags it by its title bar: 5978-59fb, x 5-145, y 5-29)
   let ODX = (g.w(0x11c1) || 75) - 75, ODY = (g.w(0x11c3) || 15) - 15;
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)

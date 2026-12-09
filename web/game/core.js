@@ -28,6 +28,8 @@ export function setRowWidths(widths, offsets = null) { XSTEP = widths.map(w => M
 // TABLAT (DS:4948): each row's start in MAP (word 0) and half its length (word 1); MAP.HSQ: the planet's bytes (low nibble the height), with row 0 at byte 25340 (DS:DCFE = start + 0x62FC)
 let ROWW = null, ROWOFF = null, MAPH = null;
 export function setMapBytes(m) { MAPH = m; }
+let FIELDS = null;
+export function setFieldBytes(m) { FIELDS = m; }   // MAP2: the spice field id of each land cell, at the same indexes as MAP
 /** seg000:b58b map_func: the MAP byte at map x (a word: the fraction of the way round) on row y; also the row's length. Sietch +6 holds this for its own place. */
 export function mapIndex(x, y) { const a = Math.min(98, Math.abs(y)), bp = 2 * ROWW[a], p = bp * x, col = Math.floor(p / 65536) + (p >> 15 & 1); return [25340 + (y < 0 ? -ROWOFF[a] : ROWOFF[a]) + col, bp]; }
 
@@ -677,6 +679,16 @@ export class Game {
       if (cx < dx) { st[o + 3] = 0xac; st[o + 0x10] |= 0x10; st[o + 0x1a] = 0; this.setw(o + 0xc, 0); st[o + 0x19] = 0; } else this.disband(o); cx++; }); } while (cx > dx);
     if (this.harkonnenForts() <= 1) { st[0xc2] = 1; st[0xff7] &= 0xfd; st[0x1007] &= 0xfd;
       let s = 0; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; s += st[e + 0x19]; if (st[e + 28] === 0xff) break; } s = (s & 255) - 10; if (s >= 0) st[d + 0x19] = st[d + 0x19] + s & 255; }
+  }
+  /** seg000:5584 (when the Dune Map opens) -> 55c0 / 55dd: [115A] holds a bit for each region (first name 1-12 = bit + 1) in which a fort fell (7443); it is cleared. For each such region
+   *  whose places are ALL taken forts (5d36: +8 >= 0x28 and +0A bit 8), every land cell of the MAP2 fields of its places (+10) flagged 0x30 (Harkonnen) loses bit 0x10: it becomes 0x20 (Atreides);
+   *  region 7 also takes the field 0x42 (55d5). Needs the saved land plane and MAP2 (setFieldBytes). */
+  regionLand() {
+    const st = this.st; let ax = this.w(0x115a); this.setw(0x115a, 0); if (!ax || !this.plane || !FIELDS) return;
+    for (let k = 0; k < 12; k++) { if (!(ax >> k & 1)) continue; const bl = k + 1, ids = []; let all = true;
+      for (let d = 0x100; d < 0x100 + 28 * 70 && st[d] !== 0xff; d += 28) if (st[d] === bl) { if (!(st[d + 8] >= 0x28 && (st[d + 10] & 8))) { all = false; break; } ids.push(st[d + 0x10]); }
+      if (!all) continue; if (bl === 7) ids.push(0x42);
+      for (const id of ids) if (id) for (let i = 0; i < 0xc5f9 && i < FIELDS.length; i++) if (FIELDS[i] === id && this.mapFlag(i) === 0x30) this.setFlag(i, 0x20); }
   }
   /** seg000:1cda: the forts still held by the Harkonnens (5d36: +8 >= 0x28 and not taken, +0A bit 8); [00A8] their spice: the forts' density / 8, plus a random part. */
   harkonnenForts() {

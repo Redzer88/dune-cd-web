@@ -1536,9 +1536,10 @@ function commView(which) {   // 283a (new) / 283e (already seen)
   const list = which === 'new' ? g.mail.inbox : g.mail.seen; if (!list.length) return;
   V.comm = { stage: 'call', which, portrait: null, roomMenu: true };   // 283a -> 2806: no menu is set while the call plays, so the room's own menu (its Mixer Panel row too) stays until 289e sets the list (d323: the one flip)
   g.st[0xdb] = which === 'new' ? 0 : 0xff; V.msg = '';
+  const c = V.comm; playNoticeVoice(which === 'new' ? 'PZ02AI' : 'PZ02BI');   // 2848: the voice 0x2A / 0x2B (system speaker 'Z') starts first (0ab45), before the room is drawn (2806): the page's own drawing does not delay it
   render().then(async () => {
-    const c = V.comm; playNoticeVoice(which === 'new' ? 'PZ02AI' : 'PZ02BI');   // 2848: the voice 0x2A / 0x2B (system speaker 'Z')
-    for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806 -> 281c
+    const t0 = Date.now();
+    for (let n = 0; n < 20 && V.comm === c; n++) { await commLive({ glow: 2, tick: n, flick: true }); await commWait(Math.max(0, t0 + (n + 1) * 45 - Date.now())); }   // 2806 -> 281c: 20 pictures, 9 ticks (45 ms) each - counted from the start, so the page's painting does not add to it
     if (V.comm !== c) return; await commVoiceDone(5000); await commLive(commState()); c.stage = 'list'; c.roomMenu = false; render(); });
 }
 async function commPick(m) {   // 290b: the message picked; 2956-296f: its caller announced, the glow fades in, the picture comes with SN 0A, the caller speaks (96f1)
@@ -2654,7 +2655,10 @@ function sceneShot() {
   for (const n of stackOrder(sc)) { if (n.style.zIndex === '7' || getComputedStyle(n).visibility === 'hidden' || getComputedStyle(n).display === 'none') continue;
     const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
     sx.filter = filt && (n.tagName === 'IMG' || n.classList.contains('pic')) ? 'url(#crt)' : 'none';   // (the look is on the pictures, as the CSS has it)
-    try { sx.drawImage(n, (r.left - R.left) * kx, (r.top - R.top) * ky, r.width * kx, r.height * ky); } catch {} }
+    // a figure at a mirrored marker (flag 0x20, drawSlots) is turned by CSS: drawImage knows nothing of it, so the copy has to turn it too, or a mirrored person
+    // shows the other way round for the length of every transition (Thufir as the shipment's scene starts and ends)
+    const x = (r.left - R.left) * kx, y = (r.top - R.top) * ky, w = r.width * kx, hh = r.height * ky, mir = n.style.transform === 'scaleX(-1)';
+    try { if (mir) { sx.save(); sx.translate(x + w, y); sx.scale(-1, 1); sx.drawImage(n, 0, 0, w, hh); sx.restore(); } else sx.drawImage(n, x, y, w, hh); } catch { if (mir) sx.restore(); } }
   return sx.getImageData(0, 0, 320, 152);
 }
 async function lfsrDissolve(change, sound, spiral = false) { inputLock++; try { return await lfsrDissolve_(...arguments); } finally { inputLock--; } }

@@ -285,6 +285,9 @@ function p3Swap(el) {
 }
 
 // ---------- scene pictures ----------
+// 1ad1 (get_ingame_day_in_ax): the day the game shows is ([2] + 3) >> 4, plus one (the globe's text, bdfa: 'N-th day') - so it turns over at hour 13, three hours before the clock does; the panel's number (1a62) is that
+// day modulo 365 (0x16D). The game's other day counts (the job start day, 1ac5: [2] >> 4; the story's) stay g.day.
+const shownDay = () => ((g.time + 3) >> 4) + 1, panelDay = () => (((g.time + 3) >> 4) % 365) + 1;
 const skyPhase = () => SKY.table[g.hour] - 8 + 4 * ((g.day - 1) & 7);
 async function skyCanvas(name) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
@@ -2504,7 +2507,7 @@ async function drawResults(x) {
   const [e, r] = await Promise.all([fresk(3), fresk(4)]); x.drawImage(e, 11, 124); x.drawImage(r, 11, 136);   // the legend (DS:2506): the eagle and the ram
   const F = resultsFigures(), [a4, a2, a8, a6, ac, aa] = F.vals; resultsBars = F.bars;
   // the tall font (DS:2482): the day and the charisma
-  tallText(x, ordinal(put3(COMMAND1[193], g.day), g.day), 16, 6, fpal(253)); tallText(x, put3(COMMAND1[194], g.charisma >> 1), 216, 6, fpal(253));
+  tallText(x, ordinal(put3(COMMAND1[193], shownDay()), shownDay()), 16, 6, fpal(253)); tallText(x, put3(COMMAND1[194], g.charisma >> 1), 216, 6, fpal(253));
   // the compact font (DS:2494): figure, x, y, colour (0x3f the Harkonnen blue, 0x25 the Atreides red, 0xfb the captions)
   [[put3(COMMAND1[195], a4), 20, 69, 63], [put3(COMMAND1[196], a2), 48, 69, 37], [COMMAND1[197], 8, 80, 251],
    [put5(COMMAND1[198], a8), 240, 60, 63], [put5(COMMAND1[199], a6), 272, 60, 37], [COMMAND1[200], 236, 71, 251],
@@ -2767,7 +2770,7 @@ function origPanel(cmds0) {
   if (V.script) blinkT0 ??= Date.now(); else blinkT0 = null;
   const blinkRow = () => Math.floor((Date.now() - blinkT0) / 500) % 2 ? null : 0;
   if (V.script) { let was = blinkRow(); const t = setInterval(() => { if (!cv.isConnected || !V.script) return clearInterval(t); const b = blinkRow(); if (b !== was) { was = b; paint(); } }, 50); }
-  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: hover() ? [] : shown.map(c => !!c[2]), sel: hover() ? 0 : V.script ? blinkRow() : sel, day: g.day, night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book' || here()?.o !== 0x100,   // 3039-3056: the red dot (DS:1BDC) only in the palace's rooms ([114E] = 0x100)
+  const paint = () => { if (cv._flipping) return; rects = drawPanel(cv, { pal, rows: liveRows(), off: hover() ? [] : shown.map(c => !!c[2]), sel: hover() ? 0 : V.script ? blinkRow() : sel, day: panelDay(), night: isNight(), hour: g.hour, icons: pics, bust: V.bust ?? 10, scale: 3, crt, curl: V.kind === 'book' ? V.curl : 0, mark: V.kind === 'mixer' ? (V.mix?.menu === 'cd' ? (V.mix.shuffle ? 0 : 1) : V.mix?.menu === 'exit' ? null : V.mix?.music) : null, dot: (V.kind === 'mixer' ? V.back : V.kind) === 'cave' || V.kind === 'book', noRed: V.kind === 'book' || here()?.o !== 0x100,   // 3039-3056: the red dot (DS:1BDC) only in the palace's rooms ([114E] = 0x100)
     open: V.desert || (V.kind === 'outside' && here()?.area === 0x21), left: V.kind === 'book' ? 9 : V.kind === 'map' || V.kind === 'globe' ? 6 : 0, orniCompass: V.kind === 'flight', fly: V.kind === 'flying' ? (V.fly?.dir ? 'steer' : 'none') : null, globe: V.kind === 'globe', exits: V.kind === 'mixer' ? {} : Object.fromEntries(Object.keys(dirs).map(d => [d, true])) }); };
   // when the options change the new list appears at once, as in the game (no row-by-row redraw)
   const paint0 = paint;

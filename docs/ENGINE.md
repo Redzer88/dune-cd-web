@@ -356,3 +356,8 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 - 1e01 (si = a person record) is the test of the hourly release (1d9f): phase 0x5D, +0E = 7 (Chani), +2 = 0x80 (at a sietch), then [si] = 2 and the place d = 0xE4 + 28 x +3; carry if a troop listed there is held (+12 bit 0x400). Core `chaniHolds`.
 - 9533 is the reply to STAY HERE (topic 6; 9533 is the routine's start, dw at 910e). With the answer given it runs 1e01 on the person ([47A2]); with carry, `[00F9] += 0x10` (9551), then 9556-9568 takes the person off Paul's company. The release counter [F9] otherwise grows by 8 an hour and wraps at 0x100, so each Stay here with Chani at a place with held troops shortens it by two hours. Core `chaniStays`, called by the page where the reply is applied.
 - 11cb (when 1f0d finds no held sietch left) is `chaniFree`, already ported.
+
+## The equipment tail (7d81 -> 7dbd)
+
+- 7d81 is the shared end of two routines: the MODIFY EQUIPMENT screen (menu callback 7d68, its only exit) and a successful GO & SEARCH FOR EQUIPMENT (77d7 -> 778f). It redraws (8461), turns the kit before ([3D]) and after (+19) into [3D] = gained, [3E] = lost, [3F] = 0x40 if the pistol-class bit is gained at Paul's place ([1150]), runs the work check for an ecology troop (7db1-7dba: 6c15), then says the troop's remark with code 0x0C (7dbd -> 7bb9).
+- Port: `troopRemark(t, 0x0c, was)` after the work check, on Done, on any other leave of the equipment mode, and after a search that took a kit.

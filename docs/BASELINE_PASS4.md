@@ -18,7 +18,7 @@ Every `NOT PORTED:` (22), `MODEL` (about 25), `APPROXIMATION` (5) and `OPEN:` co
 | core `raidHour` | 5d50 (map marker) | DISPLAY |
 | core `trendFigures` (bf26) | the strings | DISPLAY: the Globe's results text |
 | ui `eqIcons` strip (3352) | the strip's own layout for MODIFY EQUIPMENT | STALE and **fixed**: 7dd9 gives the strip as (130, 48)-(232, 72); ours drew (130, 46) 99 x 22. Now 130, 48, 102 x 24, the kit from x 133 |
-| ui 3359 / 3413 | the troop's remark (7dbd) after MODIFY EQUIPMENT ends other than by Done | GAP, small: the leader says what the troop got only after Done. The state change (the work check) is ported |
+| ui 3359 / 3413 | the troop's remark (7dbd) after MODIFY EQUIPMENT ends other than by Done | **FIXED in pass 5.** 7dbd is the tail (7d81) shared by the equipment screen's only exit (the 7d68 callback) and GO & SEARCH FOR EQUIPMENT (778f): work check (7db1-7dba), then the remark 0x0c. Ours now says it on every leave of the equipment mode and after a search that took a kit (with the work check first) |
 | ui 403 | d763 (the panel) | DISPLAY |
 | ui 1298 | the two driver transitions (0x28 at 50-150 ticks, 0x26 at 250-350) | DISPLAY |
 

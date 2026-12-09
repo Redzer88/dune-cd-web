@@ -3437,7 +3437,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     // seg000:600e: the box gives the place's type and name; its size and contents come from 6252 (heights DS:11D0: 88, 60, 30): a battle there (627e:
     // +0A bit 2) 1; a fort the Harkonnens hold (5d36 without carry) 2; a place not visited yet (+0A bit 0x10) 2; otherwise by its kind (6231): a sietch
     // or a taken fort 0, a village 1, the palaces 2. Placed by 5f25: 15 right of the place (130 back past x 210), centred on it, within rows 4..148, 106 wide
-    const st = g.st, o = s.o, hfort = s.area >= 0x28 && !(st[o + 10] & 8), battle = !!(st[o + 10] & 2), ltype = s.area < 0x20 ? 0 : s.area === 0x20 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1;
+    const st = g.st, o = s.o, hfort = s.area >= 0x28 && !(st[o + 10] & 8), battle = !!(st[o + 10] & 2) || (hfort && g.fighters(o)[1] > 0) /* 627e: a battle flagged (+0A bit 2), or a Harkonnen fort with Atreides attackers fighting there (5d36 without carry, 5098) */, ltype = s.area < 0x20 ? 0 : s.area === 0x20 ? 1 : s.area < 0x28 ? 2 : s.area < 0x30 ? 3 : 1;
     const kind = battle ? 1 : hfort || !(st[o + 10] & 0x10) ? 2 : ltype === 0 || ltype === 3 ? 0 : ltype === 2 ? 1 : 2, hgt = [88, 60, 30][kind];
     const [sx0, sy0] = SP(g.w(s.o + 2), s.y), px0 = Math.round(sx0) + 15, bx = px0 >= 0xd2 ? px0 - 0x82 : px0, by = Math.max(4, Math.min(0x94 - hgt, Math.round(sy0) - (hgt >> 1)));
     boxAt(x, bx, by, 106, hgt, 'rgb(65,105,170)', 'rgb(105,138,178)');   // 7b1b with DS:1668: fill colour 16 (not in ONMAP's palette: the shade of your capture), outline 248 (ONMAP: 105,138,178)
@@ -3450,7 +3450,8 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
           if (im && cnt) { let step = im.width + 2; const room = 106 - 4; if (Math.floor(room / cnt) < step) { const di = room - step; step = Math.floor(di / cnt); if (step < 2) { step = 2; cnt = di >> 1; } }
             for (let k = 0; k < cnt; k++) x.drawImage(im, bx + 4 + k * step, y); } } }
       y += 12;
-      if (battle) tallText(x, COMMAND1[0x4b], bx + 4, y, 'rgb(234,198,0)');   // 60d6: "Battle:" (its gauge, sprite 0x8E + the odds, not drawn yet)
+      if (battle) { tallText(x, COMMAND1[0x4b], bx + 4, y, 'rgb(234,198,0)');   // 60d6: "Battle:", then the arm wrestle: ONMAP sprite 0x8E + ((tide + 15) >> 5) (60f8: the tide, 0x80 = even, 9 pictures) at 0x2F right of the text's start and 6 below it
+        const arm = await onmap(0x8e + ((g.tideAt(o) + 0x0f) >> 5)); if (arm) x.drawImage(arm, bx + 4 + 0x2f, y + 6); }
       else { tallText(x, COMMAND1[0x6d], bx + 4, y, 'rgb(234,198,0)'); y += 10;   // 60c3: "Equipment:", then 7e3d: the place's stock (+14..+1A)
         const kit = [0, 1, 2, 3, 4, 5, 6].map(b => st[o + 0x14 + b]);
         if (kit.every(n => !n)) tallText(x, COMMAND1[0x68], bx + 4 + 12, y + 5, 'rgb(190,190,190)');   // 7e58: none

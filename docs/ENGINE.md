@@ -346,7 +346,7 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 
 ## The battle's end screen: [46D9] = 6 (7500, 1c01, 0d841 -> 0d8e)
 
-- 6144 -> 60f8 is only the tide gauge `[FD]` (core `battleTide`, ported). It is not a screen.
+- 6144 -> 60f8 is the tide `[FD]` (core `battleTide` / `tideAt`). `[FD]` itself is never read by the program; the Dune Map's place window (60ac -> 60d6) calls 60f8 again and draws it as the arm wrestle (see the end of this file).
 - `[46D9]` is the game's death event. The main loop checks it after every frame (d831: no hourly work while set; d841-d848: `call 0d8e` when non-zero). 0d8e (when `[47A9]` = 0 and the byte is below 0x80) plays the death: flashes, WORMSUIT music, DEAD.HNM, the words COMMAND1 0xBA + event said by the person at DS:225D[event] (2: 12, 4: 10, 6: 9, 7: 11), then the RESTART / LOAD / EXIT menu.
 - Event 6 is set by 7500 (74b6: the attack on the place Paul is at fails, `di == [114E]`, no fort made, 5d44 not run) and by 1bfa-1c01 (a pending event 4 at the hourly battle check becomes 6). Event 4 is 503c: Harkonnens at the place, no attacker left.
 - Port: `battleScreen` (core `extra`) is consumed by the UI's main-loop check next to `gameOverEv` and played by `gameOver(6)`. The battle-end notice (`battleOver`, 1b90) is skipped while it is set.
@@ -376,3 +376,8 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 ## render()'s counter (found 2026-12-09)
 
 - Commit 3a0e169 (2026-12-07) left `renderGen++; orniCheck();` inside the trailing comment of render()'s first line, so for two days no drawing was ever numbered and the ornithopter ledger never ran. A map drawing could then be overtaken without dropping out, and its old animation timer (which cleared the shared handle, not its own) stopped the current drawing's animations. Restored, and each timer now clears only itself.
+
+## The arm wrestle in the place window (seg000:60ac -> 60d6 -> 60f8)
+
+- A place picked on the Dune Map gets its window from 600e. 60ac asks 627e whether the place is in a battle: +0A bit 2, or a Harkonnen-held fort (5d36 without carry) with Atreides attackers fighting (5098, dx != 0). With a battle the equipment list is replaced by the text COMMAND1[0x4B] 'Battle:' (the draw call's ax is the table index + 1) and, at `x + 0x2F`, `y + 6` from the text's start (box x + 4, box y + 25), the ONMAP sprite `0x8E + ((tide + 0x0F) >> 5)`, where tide is 60f8's byte (0x80 = even). ONMAP 142-150 are nine 35 x 24 pictures of two arms wrestling (blue / red), 146 upright.
+- Port: `tideAt(d)` (core) and the `battle` branch of the siet box (ui `renderMap`). Checked in a fresh tab on BATTLE_D18 (tide 210: frame 149).

@@ -634,13 +634,15 @@ export class Game {
   }
   /** seg000:6144 -> 60f8 (callback 6155 over the place's list): [FD] = the tide of the battle at d, 0x80 + (F - H) x 128 / max(F, H), | 1. F = the Fremen attackers' survivors
    *  share: men / (men + the blows they took, +0E); H = the Harkonnens' men / (men + the blows the attackers dealt, +0C). 0x80 = even; the gauge the battle screen would draw. */
-  battleTide(d) {
+  battleTide(d) { this.st[0xfd] = this.tideAt(d) | 1; }   // 6144: 60f8, then or al, 1
+  /** seg000:60f8 (also called by the place window, 60e4): the tide at d as the byte before 6144's `or al, 1`. */
+  tideAt(d) {
     const st = this.st; let men = 0, dealt = 0, taken = 0, hk = 0;
     for (const o of this.listed(d)) { const n = st[o + 0x1a];
       if (st[o + 0x10] & 0x80) hk += n; else if (st[o + 3] === 6) { men += n; dealt += this.w(o + 0xc); taken += this.w(o + 0xe); } }
     const f = (taken + men) & 0xffff ? Math.floor(men * 256 / ((taken + men) & 0xffff)) & 0xffff : 0, h = (dealt + hk) & 0xffff ? Math.floor(hk * 256 / ((dealt + hk) & 0xffff)) & 0xffff : 0;
     const m = Math.max(f, h); let ax = f - h; if (m) ax = Math.trunc(ax * 256 / m); ax >>= 1;
-    st[0xfd] = ((ax + 0x80) & 255) | 1;
+    return (ax + 0x80) & 255;
   }
   /** seg000:1bec (end of every hour, 1b8d after a MASSIVE ATTACK): with a battle on ([2B]), 503c looks again; once it is over [473B] bit 0 is set (the notice that it ended, b21) - extra.battleOver. */
   battleCheck() {

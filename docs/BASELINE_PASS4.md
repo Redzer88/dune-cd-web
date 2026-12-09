@@ -42,7 +42,7 @@ Every `NOT PORTED:` (22), `MODEL` (about 25), `APPROXIMATION` (5) and `OPEN:` co
 | ui 798, 860, 919, 1207, 1294, 1493, 1722, 2625 | KEEP: timings and transitions taken from the user's recordings or from a tick of 5 ms |
 | ui 1861 veil / palette | KEEP |
 | ui 2202 / 2203 the comm portrait's zoom | KEEP |
-| ui `FLIPMENU` 'book' | GAP, small: the book's menu routine is not traced (it flips as before) |
+| ui `FLIPMENU` 'book' | **FIXED in pass 5**: af26 opens the book's menu with d33a (no flip); aeaf closes it with d2e2 (flip). Ours flipped both ways; now only on leaving |
 | ui 3043 the edge the driver draws round a picture ([3919]) | KEEP |
 | ui 3640 APPROXIMATION the side bands of the map's window | KEEP: a browser pointer cannot reach the screen's edge |
 

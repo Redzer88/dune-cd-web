@@ -91,7 +91,7 @@ Addresses are seg000 code; `[xxxx]` is a DS variable.
     - comms: one flip each at the list, the caller's menu and Viewed;
     - the Mixer Panel: in and out each flip.
   - **Approximations:**
-    - the book (its routine is not traced; it flips as before);
+    - the book's opening (af26 sets its menu with d33a, af40: no flip); closing it is a flip (aeaf -> d2e2);
     - CONTACT FREMEN TROOPS taken as 212E (via 430e);
     - the ship choice's ARGUE: the code flips twice, back to 1F7E (249d) and then to 1FFE again (a258). Ours shows one change, or none when both happen before a redraw.
 - **Come with me / Stay here (95e2/9533)** neither rebuild the talk menu nor flip. Only a troop leader's rally does (9652).
@@ -361,3 +361,9 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 
 - 7d81 is the shared end of two routines: the MODIFY EQUIPMENT screen (menu callback 7d68, its only exit) and a successful GO & SEARCH FOR EQUIPMENT (77d7 -> 778f). It redraws (8461), turns the kit before ([3D]) and after (+19) into [3D] = gained, [3E] = lost, [3F] = 0x40 if the pistol-class bit is gained at Paul's place ([1150]), runs the work check for an ecology troop (7db1-7dba: 6c15), then says the troop's remark with code 0x0C (7dbd -> 7bb9).
 - Port: `troopRemark(t, 0x0c, was)` after the work check, on Done, on any other leave of the equipment mode, and after a search that took a kit.
+
+## The book's menu (af26 / aeaf)
+
+- Opening (af26): the frieze and the book's sides are drawn, then `d33a` sets the book's menu (bp = 2032, exit handler d917 = ret) with no d316 / d280: no flip, whatever menu was under it. The page turns are the screen transition 0x0E (b02c -> b036), not the menu flip.
+- Closing (aeaf, `[2943] |= 0x10`, then `call d2e2`): d316 arms the flip and d280 plays it, back to the menu under the book.
+- Port: `FLIPMENU` keeps 'book' (a flip when it is left), and `armed` in the panel never flips for a change *to* the book.

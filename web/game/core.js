@@ -154,7 +154,7 @@ export class Game {
     if (!(st[o + 0x10] & 0x10)) this.walk(i, 7);
   }
   /** seg000:407e get_map_position: at a place ([6] low byte 0x80) the place's x and y ([114E] +2, +4), else Paul's own x [4] and y [6] (low byte, signed). */
-  mapPos() { const st = this.st; if (st[6] === 0x80) { const d = this.w(0x114e); return [this.w(d + 2), (this.w(d + 4) << 16) >> 16]; } return [this.w(4), st[6] << 24 >> 24]; }
+  mapPos() { const st = this.st; if (st[6] === 0x80) { const d = this.w(0x114e); return [this.w(d + 2), (this.w(d + 4) << 16) >> 16]; } return [this.w(4), st[6] << 24 >> 24]; }   // seg000:4082 get_map_position (407e)
   /** seg000:7c63: the distance from Paul's map position to troop o's own position (+6, +8): x apart / XSTEP of Paul's row (the table at DS:4880), y apart in rows, the larger;
    * 780a compares it with the reach [1176] (1 at the start: only a troop where Paul stands; Jessica's advice widens it, reachUp). */
   reachDist(o) {
@@ -339,10 +339,10 @@ export class Game {
     }
   }
   /** seg000:644e / 6447: the ring of land round sietch d (radius +0B, or 5) becomes f (0x20 Atreides, 0x30 Harkonnen), except where plants grow (0x10). */
-  holdRing(d, f, r = this.st[d + 0xb]) { this.mapDisc(this.w(d + 2), this.w(d + 4) << 16 >> 16, r, 0x5d, i => { if (this.mapFlag(i) !== 0x10) this.setFlag(i, f); }); }
+  holdRing(d, f, r = this.st[d + 0xb]) { this.mapDisc(this.w(d + 2), this.w(d + 4) << 16 >> 16, r, 0x5d, i => { if (this.mapFlag(i) !== 0x10) this.setFlag(i, f); }); }   // seg000:64ef (the ring walker calling the 6515 / 6447 callback twice)
   /** seg000:6515: the planted land round d's centre (+0C, +0E, radius +0B), rows to +-86: Atreides land (0x20), and on low ground (height & 0x0E < 8) two bytes in eight
    * (the pattern 0x44 rotated) grow plants (0x10). A place inside loses its spice (+12 = 0); a Harkonnen fort inside is taken (7443). */
-  plantRing(d) {
+  plantRing(d) {   // seg000:64ef (the same ring walker)
     const st = this.st; let pat = 0x44;
     const at = {}; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; at[this.w(e + 6)] = e; }   // 01a1 marks each place's byte (+6) with 0x40; 409a finds it
     this.mapDisc(this.w(d + 0xc), st[d + 0xe] << 24 >> 24, st[d + 0xb], 0x56, i => {
@@ -429,7 +429,7 @@ export class Game {
   /** seg000:7f90 + 8018: the place to fetch kind b from: the nearest (the larger of |dx| / 256 and |dy|, under 50; villages (+8 >= 0x21) count
    *  a quarter as far) known place (+0A bit 0x80 clear), not a fort (+8 < 0x28), not the troop's own, with b free once the troops already walking
    *  there for b (+3 bits 0x40 and 3, +0E low byte b) are counted out; at Paul's place ([1150]) before phase 0x50 one ornithopter stays. Starts at record 0x138. */
-  kitSource(o, b) {
+  kitSource(o, b) {   // seg000:7fd5 (the nearest place with free kit, a quarter of the distance from 0x21 up) and 8004 (the kit trips already under way)
     const st = this.st, home = this.w(o + 4), hx = this.w(home + 2), hy = this.w(home + 4); let best = 0xffff, at = null;
     for (let d = 0x138; this.w(d) !== 0xffff; d += 28) {   // 7fa5: the place table ends with 0xFFFF (cmp word ptr [di], 0ffh: the byte is sign-extended)
       if ((st[d + 10] & 0x80) || st[d + 8] >= 0x28 || d === home) continue;
@@ -504,7 +504,7 @@ export class Game {
   eachListed(d, fn) { const st = this.st; let a = st[d + 9], n = 0; while (a && a <= 68 && n++ < 68) { const o = 0x8aa + 27 * (a - 1); fn(o); a = st[o + 1]; } }
   stationed(d) { return this.listed(d); }
   /** seg000:851f: adds the troop to the end of d's list in the first free slot (Harkonnen from slot 9). Returns the slot. */
-  listAdd(o, d) {
+  listAdd(o, d) {   // seg000:852d (tail of 851f: the first free slot of the place's list of 30, Harkonnen from 9)
     const st = this.st, harko = st[o + 0x10] & 0x80; st[o + 1] = 0;
     const L = this.listed(d).filter(q => q !== o); if (!L.length) { st[d + 9] = st[o]; return st[o + 2] = harko ? 9 : 1; }
     const used = new Set(L.map(q => st[q + 2])); st[L[L.length - 1] + 1] = st[o];
@@ -535,7 +535,7 @@ export class Game {
   }
   /** seg000:33be: the strengths at sietch d: [94] Harkonnen, [96] Fremen (troops out of the fight, +3 0x20, left out), [5C]/[5E] the Fremen troops' flags; [9C] the balance:
    * 128 x the stronger / the weaker (at most 252), negative when the Harkonnens are stronger (a random byte below it unsigned means a Fremen blow). */
-  forces(d) {
+  forces(d) {   // seg000:33d9 (the balance [9C], 128 x stronger / weaker, at most 252) and 3407 (the per-troop callback of 33be)
     const st = this.st; let h = 0, f = 0, f10 = 0, f12 = 0;
     for (const o of this.listed(d)) { if (st[o + 3] & 0x20) continue; const s = this.strength(o); if (st[o + 0x10] & 0x80) h += s; else { f += s; f10 |= this.w(o + 0x10); f12 |= this.w(o + 0x12); } }
     h &= 0xffff; f &= 0xffff; this.setw(0x94, h); this.setw(0x96, f); this.setw(0x5c, f10); this.setw(0x5e, f12);
@@ -876,7 +876,7 @@ export class Game {
     if (ph <= 0x6c) this.chapter(ph, news);
   }
   /** seg000:425b: place record di becomes known (+0A bit 7 cleared, +0B = 0); a sietch (+8 < 0x20) counts in [27], and the one whose first word is 0x603 starts phase 0x10 (4273). */
-  reveal(di, news = m => this.say(m)) {
+  reveal(di, news = m => this.say(m)) {   // seg000:105b (a chapter's list of places to reveal)
     const st = this.st; if (!(st[di + 10] & 0x80)) return;
     st[di + 10] &= 0x7f; st[di + 11] = 0; if (st[di + 8] >= 0x20) return;
     st[0x27] = st[0x27] + 1 & 255; news('A new sietch is known: ' + (this.sietchByPtr(di)?.name ?? di.toString(16)));
@@ -1065,7 +1065,7 @@ export class Game {
   /** seg000:331e: the summary of sietch d the game keeps for the screens ([11CE] = d): [4D] area, [4E] its two name bytes, [50] its worm risk (DS:1141 by the second name),
    * [51] flags, [52] density, [54] water, [55-5B] equipment; the strengths (33be) and troop counts (34a5); [53] the equipment not carried by its troops (7f27);
    * [F7] which of Gurney, person 0x1028 and Chani are there (3385); the nearest places (5274). */
-  place(d) {
+  place(d) {   // seg000:33ad (which of Gurney / 1028 / Chani are at the place -> [F7]); 3365 is its middle
     const st = this.st; this.setw(0x11ce, d);
     st[0x4e] = st[d + 1]; st[0x4f] = st[d]; st[0x50] = st[0x1141 + st[d + 1]]; st[0x51] = st[d + 10]; st[0x52] = st[d + 0x12]; st[0x54] = st[d + 0x1b]; st[0x4d] = st[d + 8];
     st.copyWithin(0x55, d + 0x14, d + 0x1b);
@@ -1186,7 +1186,7 @@ export class Game {
     if (!ax) this.newDemand(); else st[0xcf] = -ax & 255;
   }
   /** seg000:1dda (the hour-8 handler): with a demand open ([BF] 0x10), [0010] bit 8 clear, Paul not in room 8 and [00C2] = 0, message 0x30B reminds Paul of it. */
-  demandReminder() {
+  demandReminder() {   // seg000:1de1 (hour 8: [10] & 8, [0B] = 8, [C2], message 0x30B)
     const st = this.st; if (!(st[0xbf] & 0x10) || (this.w(0x10) & 8) || st[0xb] === 8 || st[0xc2]) return;
     this.notice(0x30b); this.say('reminder: the Emperor\'s demand is still open');
   }

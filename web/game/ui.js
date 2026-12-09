@@ -217,7 +217,7 @@ function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V
 async function start(name) {
   stopFlight(); V.saveName = name; V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; clearInterval(globeTimer);
   const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); wire(g); V.conv = null; T.tidyVendors(g);
-  const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;
+  const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;   // seg000:80c8 (troop 3's route list [4718..471C] and [4738] cleared)
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
   if (st[4] > 1 && g.sietch(V.k).area === st[5]) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
@@ -288,7 +288,7 @@ function p3Swap(el) {
 // 1ad1 (get_ingame_day_in_ax): the day the game shows is ([2] + 3) >> 4, plus one (the globe's text, bdfa: 'N-th day') - so it turns over at hour 13, three hours before the clock does; the panel's number (1a62) is that
 // day modulo 365 (0x16D). The game's other day counts (the job start day, 1ac5: [2] >> 4; the story's) stay g.day.
 const shownDay = () => ((g.time + 3) >> 4) + 1, panelDay = () => (((g.time + 3) >> 4) % 365) + 1;
-const skyPhase = () => SKY.table[g.hour] - 8 + 4 * ((g.day - 1) & 7);
+const skyPhase = () => SKY.table[g.hour] - 8 + 4 * ((g.day - 1) & 7);   // seg000:395f (the sky palette id from the clock)
 async function skyCanvas(name) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 });
   const px = skyPix[name] ??= new Uint8Array(await (await fetch('assets/sky/' + name + '.bin', { cache: 'no-cache' })).arrayBuffer());
@@ -1157,7 +1157,7 @@ document.addEventListener('click', e => {
   if (id != null && id < 23) V.panelRunName(COMMAND1[119 + id]);
 });
 function drawSlots(sc, sheet, layout, slots, skip = null) {
-  V.roomSpots = [];   // [47F8] filled again for this room
+  V.roomSpots = [];   // [47F8] filled again for this room seg000:3ae9 (the 23 person spots [47F8] cleared before a room is drawn)
   const markers = sheet.markers[layout] ?? [], n = markers.length;
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; { const pid = w.slot ?? w.id; if (pid < 23) V.figPos[pid] = [m.x, m.y]; } (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
@@ -1292,7 +1292,7 @@ function convCmds(w) {
 const placeNames = () => here().name.split('-');
 /** The first notice waiting (core.js notice, DS:1190), as the game says it (seg000:2bd2 / 2c16 / 96d8): the line of script 0x84 picked by [EA] = its code,
  * spoken by person AH, or for 0x0F by the leader of the first troop at the place (troop 3 for 0x0E); the place fills {81}-{82}. MODEL: shown at once on the next screen, without the game's delay and call transition. */
-// seg000:2b2a, the idle loop (from phase 0x15; on the main view, no battle, cutscene or flight): with a notice waiting and 50 timer ticks (0.25 s) since
+// seg000:2b2a, the idle loop (from phase 0x15; on the main view, no battle, cutscene or flight): with a notice waiting and 50 timer ticks (0.25 s) since (1b0d: the same check when no voice plays and [2A] < 0xC8)
 // the view was drawn or the player acted ([DC5A]), a notice whose speaker is at Paul's spot ([12]: the people there and his companions, by picture;
 // a troop's leader only at its own place) is said at once (2ad8 -> 2afa); otherwise from 450 ticks (2.25 s) (2bd2): its place is brought up to date
 // (331e) and the speaker says it in close-up (96d8: script 132 by the code [EA]). NOT PORTED: the two driver transitions in between (0x28 at 50-150
@@ -1619,7 +1619,7 @@ function wormRide(s, fromMap = false, desert = null) {   // desert: a point of t
     v.addEventListener('playing', () => playSfx(8, [11 / 12 / (v.playbackRate || 1)]), { once: true }); });
 }
 const startWorm = (from, s) => startFlight(from, s, null, false, true);
-function flyTo(s, desert = null, reacted = false) {
+function flyTo(s, desert = null, reacted = false) {   // seg000:4965 (destination: [11C5] = place, [11C8] = heading mode off)
   if (V.mode === 'worm' && s && !desert) return wormRide(s);
   if (V.mode === 'worm' && desert) return wormRide(null, false, desert);   // 4944: a worm can be sent into the open desert like an ornithopter ([11C8] = 1: the heading kept)
   const from = here(), hrs = s ? g.travelHours(from, s) : 0, orni = (desert || from.k !== s.k) && V.mode !== 'worm';
@@ -1770,7 +1770,7 @@ const mapCell = (xw, row) => { const T = MAPTEX.t, e = Math.min(98, Math.abs(row
 // seg000:51cb + 5206: re-aim at the destination, then one step: one pixel across at full east/west, the rows in 256ths kept in [11CC] (at most one row a
 // step, the x part cut to match); past row +-0x60 over the pole
 function flyStep(p, t) { return flyStepH(p, flyHeading(p.xw, p.row, t.xw, t.row) ?? p.h); }
-function flyStepH(p, h) {
+function flyStepH(p, h) {   // seg000:5216 (tail of 5198: the heading as parts)
   const bp = flyUnit(p.row), [cx, cr] = flyParts(h);
   let xs = Math.trunc(bp * cx / 32); const rs = Math.trunc(cr * bp / 32); let a = Math.abs(rs) + p.frac;
   if ((a >> 8) > 1) { xs = Math.trunc(xs * 256 / a); a = 0x100; }
@@ -2139,7 +2139,7 @@ async function render() {
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
       V.orniCanvas = orn; sc.append(orn);
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
-      // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere
+      // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere (42d9: TAKE AN ORNITHOPTER is 4057 with dl = 1, then 186b)
       // else in the picture a click goes in (ui_click_room_up), outside only and not at a village (9263), lighting nothing
       if (!V.conv) { const [ox, oy] = s.area >= 0x20 ? [0xca, 0x49] : [0x95, 0x39], hasOrni = freeOrni(s) > 0;
         const onOrni = (gx, gy) => hasOrni && gx >= ox + 13 && gx <= ox + 90 && gy >= oy + 8 && gy < oy + 68;
@@ -3189,7 +3189,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
     c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, COMMAND1[67] + s.name, 85, TY, 'rgb(255,255,255)'); await voice; try { await pick(s); } catch (e) { busy = false; throw e; } });
   sc.append(tc);
 }
-async function renderMap(sc, flight = false) {
+async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)
   const gen = renderGen; BOXES = [];
   if (!flight) { await map2Tex(); g.regionLand(); }   // 5584: opening the Dune Map hands the land of a region whose forts have all fallen to the Atreides (55c0)
   // the density window's place ([11C1] / [11C3], 75 / 15 at first; the player drags it by its title bar: 5978-59fb, x 5-145, y 5-29)
@@ -3415,7 +3415,7 @@ async function renderMap(sc, flight = false) {
     // (unused eqp.)", or "none"); a click on the place's kit gives the troop one if it has none of that kind (7eb8), on the troop's gives it back
     // (7e97). Only the troop's bits change (7f11): the place's stock counts what its troops carry too. Leaving (7d68): an ecology troop checks
     // whether it can work (6c15).
-    const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19]; mp.kitTroop = t.i;   // [3D] = +19 when the screen opens (7cf7)
+    const s = t.at, free = g.freeKit(s.o).map((n, b) => [b, n]).filter(([, n]) => n); mp.kitWas ??= g.st[t.o + 0x19]; mp.kitTroop = t.i;   // [3D] = +19 when the screen opens (7cf7) seg000:7efb (the troop's kit bits <-> [4705..470B]); 7be0 (the contact ends when its troop is the one left)
     await troopTop([`${t.men} men. Motivation ${t.motivation}%.`, `${skillName(t.abil[t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0])} in ${['spice', 'army', 'other'][t.nib === 4 ? 1 : t.nib === 8 ? 2 : 0]}`], 'edit');
     // 7dd9: the place's window is the troop box's width less 0x30 from the left ([18E9] + 0x30 .. its right edge), 0x28 high, just under the troop box (+1; above it, -0x6d, when that is
     // 0x70 or more: the troop box high); 7d0c: its words at x + 8, the kit from (x + 0x50, y + 4) down to its bottom edge ([1946]); 7e58: 'none' at the kit's place + (0x0C, 5)
@@ -3469,7 +3469,7 @@ async function renderMap(sc, flight = false) {
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
-    // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors)
+    // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
   // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then
   // (5b34) a contact only when it can be reached - Paul has the long reach ([1176] >= 2), or it is at Paul's place ([114E]) and not on the move -

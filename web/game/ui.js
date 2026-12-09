@@ -3595,6 +3595,37 @@ async function renderMap(sc, flight = false) {
     for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (!(f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height)) continue;
       if (f.troop && g.st[f.troop.o + 3] < 0x80) { ev.stopPropagation(); ev.preventDefault(); figureClick(f.troop); }
       return; } }, true);
+  // 5ce4 (the map's pointer-move handler, with no window up) -> 6946 -> 78bc -> 78e9: the figure under the pointer, a troop of ours within the reach [1176] (7c63), gets a small window beside it (box 18DF,
+  // placed by 5f25: 15 right of the figure's left edge, 130 back from x 210, its top 50 above the figure's within rows 4..48, 106 wide and 100 high; outline 0xFB, fill 0xF0), taken away when the
+  // pointer leaves it (79de). Its words (small font, 31f6 first): 'Settled in' / 'Going to' (+0x40), the place's name, then 'Captured' / 'Freed Prisoner' for a troop out of the fight, else
+  // its job, men and motivation (COMMAND1 0x3B); the skill name ([11F7 + (job >> 1 & 6)]) unless it is on job 2; and, if it is not walking, a state line: 'Repairing' (+10 0x200), 'Inactive' (not working:
+  // +10 0x100 clear, or +12 0x30), the miners' output, the prospectors' covered area, the attackers' tally; then 'Equipment:' and its kit (7e3d).
+  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
+    const drop = () => { pop?.remove(); pop = null; popFor = null; };
+    const POP = async (f) => { const t = f.troop, o = t.o, st = g.st; g.troopSummary(o);
+      const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');
+      const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`, GOLDC = 'rgb(234,198,0)', GREYC = 'rgb(190,190,190)';
+      let x1 = f.x + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = f.y - 50; if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
+      c.fillStyle = pc(0xfb); c.fillRect(x1, y1, 0x6a, 0x64); c.fillStyle = pc(0xf0); c.fillRect(x1 + 1, y1 + 1, 0x6a - 2, 0x64 - 2);   // (as boxAt, without joining BOXES: the popup is not a window the clicks stop at)
+      const job = st[o + 3], f10 = g.w(o + 0x10), f12 = g.w(o + 0x12), d = g.w(o + 4), words = s2 => fmtText(s2, st, ['', ''], { fields: true, days: g.jobDays }), lines = (t2, X, Y, col) => words(t2).split('\n').forEach((ln, k) => smallText(c, ln, X, Y + 7 * k, col));
+      let y = y1 + 4; smallText(c, COMMAND1[(job & 0x40) ? 0x3a : 0x39], x1 + 12, y, GOLDC);
+      y += 9; smallText(c, g.sietchByPtr(d)?.name ?? '', x1 + 4, y, GREYC);
+      y += 10; const X = x1 + 4;
+      if (job & 0x20) { smallText(c, COMMAND1[job === 0x22 ? 0x41 : 0x40], X, y, GOLDC); y += 0x11; }
+      else { lines(COMMAND1[0x3b], X, y, GOLDC); y += 0xf;
+        if (job !== 2) { smallText(c, COMMAND1[g.w(0x11f7 + ((job & 15) >> 1 & 6)) - 1] ?? '', X, y, GOLDC); y += 0xa;
+          if (!(job & 0x40)) { let k = (f10 & 0x200) ? 0x3e : !(f10 & 0x100) ? 0x3f : (f12 & 0x30) ? 0x3f : job === 0 ? 0x3c : (job & 15) === 1 ? 0x42 : job === 6 ? 0x3d : null;
+            if (k != null) { lines(COMMAND1[k], X, y, GOLDC); y += 0x11; } } } }
+      y += 4; smallText(c, COMMAND1[0x6d], X, y, GREYC); y += 8;
+      let kx = X; for (let b = 0; b < 7; b++) if (st[o + 0x19] & (0x80 >> b)) { const im = await onmap(KITSPR[b]); if (im) { c.drawImage(im, kx, y); kx += im.width + 1; } }   // 7e3d: one column a kind, a sprite's width + 1 apart
+      return cv; };
+    hot.addEventListener('mousemove', async ev => { if (ev.inWindow || ev.buttons) return;
+      const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+      if (inWindow(gx, gy) || (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY)) return drop();
+      let hit = null; for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height) { hit = f; break; } }
+      if (!hit?.troop || g.st[hit.troop.o + 3] >= 0x80 || !(g.reachDist(hit.troop.o) < g.w(0x1176))) return drop();   // 78c2: within the reach
+      if (popFor === hit.troop.o) return; popFor = hit.troop.o; const cv = await POP(hit); if (popFor !== hit.troop.o) return; pop?.remove(); pop = cv; sc.append(cv); });
+    hot.addEventListener('mouseleave', drop); }
   for (const e of hot.querySelectorAll('[data-layer="map"]')) if (inWindow(+e.dataset.gx, +e.dataset.gy)) e.remove();   // (a place under a window is not there for the pointer: the window is in front)
   sc.append(hot); info = t && mp.mode !== 'idle' ? h('div', {}, ...(V.tip ? [h('div', { style: 'margin-bottom:6px' }, V.tip)] : []), infoTroop(t)) : h('div', {}, h('h4', {}, 'Dune Map'), h('div', {}, V.tip || 'Click CONTACT FREMEN TROOPS, then a troop; or a sietch for details.'), h('div', { class: 'dim' }, 'Click the planet in the left piece for the globe.'));
   if (densOver) x.putImageData(densOver, densBox[0], densBox[1]);

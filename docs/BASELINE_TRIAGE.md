@@ -38,3 +38,139 @@ not read yet.
 ## What to do with the other 182 routines
 The appendix in BASELINE.md is sorted by size. The same reading works: the callers' address blocks tell the story (0x3A00-0x3E00, 0x4000-0x4F00, 0x5B00-0x5E00 are map and flight drawing;
 0x9000-0x9F00 speech and input). The ones whose callers are *ported* routines (BASELINE.md shows them) are the ones to read first.
+
+## Pass 2 (2026-12-09): the 98 routines of docs/BASELINE_PASS1.md
+
+Each routine was read in the listing with its callers. Verdicts: **FIXED** (a gap found and fixed in this pass), **CHECK** (a possible logic gap, to be tested against the original in pass 3), **PORTED-UNCITED** (the logic is in the port under another address: add the address to the comment), **FRAGMENT** (an entry inside a routine that is already ported or displayed), **DISPLAY** (drawing or hit-testing the port does its own way), **ENGINE** (platform plumbing), **DATA** (a table).
+
+| verdict | routines |
+|---|---|
+| FIXED | 2 |
+| CHECK | 8 |
+| PORTED-UNCITED | 17 |
+| FRAGMENT | 4 |
+| DISPLAY | 51 |
+| ENGINE | 14 |
+| DATA | 2 |
+
+Most of the 98 are small pieces of drawing and lip-sync, as 7 December found for the ten biggest. The eight CHECK items and the one fix are the result of this pass; pass 3 starts from them.
+
+### FIXED (2)
+
+- `1a62` (37 bytes): the day the panel shows is ([2] + 3) >> 4 + 1, modulo 365 (1a62 via 1ad1); the globe's text (bdfa) the same without the modulo. Ours showed ([2] >> 4) + 1, three hours late at hours 13-15. Fixed in this pass.
+- `1ad1` (15 bytes): the day the panel shows is ([2] + 3) >> 4 + 1, modulo 365 (1a62 via 1ad1); the globe's text (bdfa) the same without the modulo. Ours showed ([2] >> 4) + 1, three hours late at hours 13-15. Fixed in this pass.
+
+### CHECK (8)
+
+- `78e9` (245 bytes): troop state window (box 18DF, from the map redraw 1c18): kind, place, job, skill and a state line chosen by flags [30]/[32]/[34] (strings 0x3D-0x43: cannot work / idle / ...), then the kit. Ours has the 79ee box only: does it show the state line?
+- `40fe` (132 bytes): hidden places noticed from Paul's own position while he has companions ([10] != 0): within the heading window and the story gate (+0B <= [2A]) sets [11F3]/[11F5]/[E1], [23] = 3 and the notice 425b. The flight version (4182) is ported as the spotted screen; this walking one is not cited
+- `41ee` (109 bytes): cockpit horizon: which known places show and where ([11C7] +-0x20 window, x = 32 x offset, sprite from the SAL-index table DS:196D, a [196C] countdown of 6): ours draws no places in the cockpit view
+- `4e37` (86 bytes): cockpit horizon: which known places show and where ([11C7] +-0x20 window, x = 32 x offset, sprite from the SAL-index table DS:196D, a [196C] countdown of 6): ours draws no places in the cockpit view
+- `3642` (45 bytes): inside the arrival reactions (35ad-36ee); not read in this pass
+- `55dd` (40 bytes): clears bit 0x10 of every land cell flagged 0x30 inside the MAP2 field of each place of a region ([55C0] for first name bl, 0x42 for the Harkonnen palace): the land of a region changes hands. Ours converts 0x30 -> 0x20 only at the palace (73bf) and by ring (644e)
+- `41cc` (18 bytes): cockpit horizon: which known places show and where ([11C7] +-0x20 window, x = 32 x offset, sprite from the SAL-index table DS:196D, a [196C] countdown of 6): ours draws no places in the cockpit view
+- `8004` (14 bytes): 8018: part of the equipment search (7f2a): kit already taken by troops walking there is counted off; compare with core.kitSource in pass 3
+
+### PORTED-UNCITED (17)
+
+- `7fd5` (47 bytes): 7f2a: the nearest place with free kit; a quarter of the distance from 0x21 up (core.kitSource)
+- `33d9` (46 bytes): 33be's balance [9C]: 128 x stronger / weaker, at most 252 (core.forces)
+- `3407` (38 bytes): 33be's per-troop callback: strength into [94] / [96], flags into [5C] / [5E] (core.forces)
+- `64ef` (38 bytes): 64b2's ring walker calling the 6515 / 6447 callback twice (core.holdRing / plantRing)
+- `1de1` (29 bytes): core.demandReminder (hour 8: [10] & 8, [0B] = 8, [C2], message 0x30B)
+- `4082` (24 bytes): get_map_position (core.mapPos cites 407e)
+- `105b` (22 bytes): a chapter's list of places to reveal (core reveal / chapter)
+- `1b0d` (22 bytes): the notice check when no voice plays and [2A] < 0xC8 (2b2a): ui noticeCheck
+- `7efb` (22 bytes): the troop's kit bits <-> [4705..470B] (carried / MODIFY EQUIPMENT)
+- `4965` (21 bytes): flight destination: [11C5] = place, [11C8] = heading mode off (flyTo)
+- `53f1` (21 bytes): SEE SPICE DENSITY: [4722] = 0 then the map window (ui overlay)
+- `395f` (18 bytes): the sky palette id from the clock (ui skyPhase: SKY.table[hour] - 8 + 4 x (day & 7))
+- `33ad` (17 bytes): 331e: which of Gurney / 1028 / Chani are at the place -> [F7] (core.place)
+- `80c8` (17 bytes): troop 3's route list [4718..471C] and [4738] cleared (a new order: ui V.order)
+- `3ae9` (16 bytes): the 23 person spots [47F8..] cleared before a room is drawn (ui roomSpots)
+- `42d9` (16 bytes): TAKE AN ORNITHOPTER: 4057 with dl = 1, then 186b (ui flight)
+- `7be0` (13 bytes): ends the contact when the troop in [46EF] is the one being left ([47BA] = 0): ui contact handling
+
+### FRAGMENT (4)
+
+- `852d` (95 bytes): tail of 851f (first free slot in the place's list of 30, Harkonnen from 9): core.listAdd
+- `5216` (94 bytes): tail of 5198 (the heading as parts: flyStep)
+- `5d95` (57 bytes): middle of 5d6d (the map redraw: ground, places, plants 633b, troops)
+- `3365` (32 bytes): middle of 331e (the place summary)
+
+### DISPLAY (51)
+
+- `43e3` (122 bytes): restores the screen and palette after a map or the cockpit
+- `9c54` (114 bytes): lip-sync dirty rectangles: merge
+- `3e13` (109 bytes): sky / background gradient bands
+- `9cc6` (80 bytes): lip-sync dirty rectangles: grow by a sprite
+- `4a6a` (78 bytes): cockpit: draws the horizon sprite list, clipped
+- `4da0` (77 bytes): draws a sprite list from DS:0169
+- `3e80` (76 bytes): gradient line walker
+- `589a` (74 bytes): dither masks by comparing three levels (the results / occupation map colours)
+- `5ee4` (65 bytes): the place box: redraw only when another place is picked (ported as the box code 6012)
+- `0a90` (61 bytes): intro: a sprite pair stepping in
+- `3ecc` (50 bytes): gradient line walker (tail)
+- `908c` (49 bytes): talking head: redraw rectangle
+- `19df` (48 bytes): panel: up to 5 small sprites in a row
+- `9060` (44 bytes): talking head (not read)
+- `578b` (39 bytes): density window: a legend step
+- `9d94` (38 bytes): talking head: sprite list
+- `1aa0` (37 bytes): sun and moon sprite
+- `62a6` (35 bytes): place name: first name, then '-' and the second (ported as the names)
+- `82b7` (35 bytes): redraws the troop box after a move answer
+- `9c2d` (34 bytes): lip-sync dirty rectangles
+- `5b6e` (31 bytes): pulsing rectangle outlines
+- `0802` (30 bytes): intro: sky palette and icons
+- `301a` (29 bytes): menu rows set-up
+- `62d6` (28 bytes): world to window point test
+- `0cf2` (27 bytes): intro: rotation arithmetic
+- `4d84` (27 bytes): sprite list loop
+- `5d1d` (25 bytes): window clipping test
+- `9d7b` (25 bytes): talking head: sprite list
+- `1848` (24 bytes): panel: Paul's bust steps
+- `5beb` (24 bytes): removes the contact ring animation
+- `9d16` (23 bytes): talking head: copy lip-sync data and draw
+- `49ea` (22 bytes): cockpit: clears the horizon sprite buffer
+- `58e4` (22 bytes): density window: colour table into the driver
+- `7ba3` (22 bytes): redraws the troop box for another troop
+- `8850` (21 bytes): box close then redraw
+- `9f1c` (21 bytes): talking head: set up lip sync
+- `1a87` (20 bytes): sun and moon sprite
+- `5f91` (20 bytes): place box close
+- `0086` (18 bytes): draws a head and shoulders
+- `490a` (18 bytes): cockpit (not read)
+- `1823` (17 bytes): panel: Paul's bust down
+- `4647` (17 bytes): draws spaces then the mouse
+- `9d6a` (17 bytes): talking head: sprite lists
+- `4a5a` (16 bytes): cockpit sprite list start
+- `4b2b` (16 bytes): cockpit redraw
+- `4d75` (15 bytes): sprite list (not read)
+- `5973` (15 bytes): map window (not read)
+- `5860` (14 bytes): map window colours (not read)
+- `7ee2` (14 bytes): which kit icon a click falls on in MODIFY EQUIPMENT (hit test; ours: the icons' own hotspots)
+- `49dd` (13 bytes): cockpit sprites (not read)
+- `62c9` (13 bytes): world to window point test
+
+### ENGINE (14)
+
+- `2d74` (61 bytes): opens the SAL resource for the area
+- `8865` (57 bytes): draws a formatted string
+- `1aea` (35 bytes): idle check of the voice (frame task)
+- `8dfa` (28 bytes): text drawing (not read)
+- `0a23` (27 bytes): plays an HNM frame
+- `3971` (27 bytes): opens a sky palette
+- `8a23` (24 bytes): splits a number into digits
+- `4b16` (21 bytes): copies a framebuffer
+- `8ddc` (20 bytes): text drawing (not read)
+- `38a2` (18 bytes): sky palette
+- `889e` (17 bytes): text formatting (not read)
+- `88e1` (16 bytes): text formatting
+- `88d2` (15 bytes): text formatting
+- `0a16` (13 bytes): plays an HNM frame
+
+### DATA (2)
+
+- `137e` (20 bytes): a table (cs:137E)
+- `6c34` (18 bytes): the job table tail (cs:6C34)
+

@@ -740,17 +740,25 @@ export class Game {
   }
   /** seg000:1d9f -> 1e01 / 1eda (hourly, phase 0x5D): while Chani (person 7, record DS:1048: byte 2 = 0x80, byte 3 = sietch number) stays at a sietch with held troops,
    * [00F9] grows by 8 an hour; when it wraps (32 hours) the troops there go back to work (1eb1: +12 0x400 -> 0x800) and [11DB] moves to the next held sietch.
-   * Chani says so (message 0x709). NOT PORTED: 011cb when none is left, the +16 at 9551. */
+   * Chani says so (message 0x709). 011cb when none is left is `chaniFree`; the +16 at 9551 is `chaniStays`. */
   releaseEvent() {
-    const st = this.st, c = 0x1048; if (this.w(0x12) & 0x80 || st[0x2a] !== 0x5d || st[c + 14] !== 7 || st[c + 2] !== 0x80) return;
-    const held = d => this.stationed(d).some(o => this.w(o + 0x12) & 0x400), d = 0xe4 + 28 * st[c + 3];
-    st[c] = 2; if (!held(d)) return;
+    const st = this.st, c = 0x1048; if (this.w(0x12) & 0x80) return;
+    const held = d => this.stationed(d).some(o => this.w(o + 0x12) & 0x400), d = this.chaniHolds(c); if (!d) return;
     st[0xf9] = st[0xf9] + 8 & 255; if (st[0xf9]) return;
     for (const o of this.stationed(d)) this.setw(o + 0x12, (this.w(o + 0x12) & 0xfbff) | 0x800);
     st[0xf8] = st[0xf8] - 1 & 255; this.notice(0x709, d); this.say(`Chani: the troops at ${this.sietchByPtr(d)?.name} go back to work`);
     let next = 0; for (let k = 0; k < 70; k++) { const e = 0x100 + 28 * k; if (st[e] === 0xff) break; if (held(e)) { next = e; break; } }
     this.setw(0x11db, next); if (!next) this.chaniFree();   // 1f0d: none held any more -> 11cb
   }
+  /** seg000:1e01 (si = a person record): phase 0x5D, the person is Chani (+0E = 7) and stands at a sietch (+2 = 0x80): [si] = 2, and the sietch's number (+3) gives the place d;
+   *  carry (returned: d) when some troop listed there is held (+12 bit 0x400). 0 otherwise. */
+  chaniHolds(c) {
+    const st = this.st; if (st[0x2a] !== 0x5d || st[c + 14] !== 7 || st[c + 2] !== 0x80) return 0;
+    st[c] = 2; const d = 0xe4 + 28 * st[c + 3];
+    return this.stationed(d).some(o => this.w(o + 0x12) & 0x400) ? d : 0;
+  }
+  /** seg000:9533 -> 954c -> 9551: the reply Stay here (topic 6) to person n: when it is Chani and 1e01 holds (troops held at her sietch), [00F9] += 0x10, two hours' worth of the release's count. */
+  chaniStays(n) { const c = 0xfd8 + 16 * n; if (this.chaniHolds(c)) this.st[0xf9] = this.st[0xf9] + 0x10 & 255; }
   /** seg000:11cb (also the chapter handler for 0x60): [FF] = 0, [2A] = 0x60 written directly (no set_game_phase), and Chani's record DS:1048 is put at the place
    * DS:011C (40ae, state 2). */
   chaniFree() { const st = this.st; st[0xff] = 0; st[0x2a] = 0x60; this.setw(0x1048, st[0x11c + 8] << 8 | 2); this.setw(0x104a, 0x280); }

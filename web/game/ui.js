@@ -1200,7 +1200,7 @@ function talk(w, topic) {
       const nw = troopLeaders(here(), V.kind === 'cave' ? V.rec ?? 2 : 1).find(x => x.troopO === w.troopO && x.leader === 'ra');
       if (nw) { (V.roomSpots ??= [])[nw.slot] = V.roomSpots[w.slot ?? w.id] ?? V.roomSpots[nw.slot]; /* the figure stays where he stood: the close-up's zoom (3d3c: [47F8] by person) goes on with the chief's number, the room is not drawn again in the middle of the talk */ if (V.figPos && V.figPos[w.slot ?? w.id]) V.figPos[nw.slot] = V.figPos[w.slot ?? w.id]; V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
     else if (topic === 5 && g.answeredYes) { companionOn(w.id); ev.push(w.name + ' comes with you'); }   // 9608-9616 (the box when the talk ends: talkEnd)   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
-    if (topic === 6 && g.answeredYes) { companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
+    if (topic === 6 && g.answeredYes) { g.chaniStays(w.id); companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
     const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0;
     // 949f -> 9b49: before the next line of a talk (TALK TO ME, and the replies after ACCEPT / ARGUE / REFUSE: 2496 -> 24a0 -> 9472) a card held up

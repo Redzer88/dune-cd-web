@@ -350,3 +350,9 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 - `[46D9]` is the game's death event. The main loop checks it after every frame (d831: no hourly work while set; d841-d848: `call 0d8e` when non-zero). 0d8e (when `[47A9]` = 0 and the byte is below 0x80) plays the death: flashes, WORMSUIT music, DEAD.HNM, the words COMMAND1 0xBA + event said by the person at DS:225D[event] (2: 12, 4: 10, 6: 9, 7: 11), then the RESTART / LOAD / EXIT menu.
 - Event 6 is set by 7500 (74b6: the attack on the place Paul is at fails, `di == [114E]`, no fort made, 5d44 not run) and by 1bfa-1c01 (a pending event 4 at the hourly battle check becomes 6). Event 4 is 503c: Harkonnens at the place, no attacker left.
 - Port: `battleScreen` (core `extra`) is consumed by the UI's main-loop check next to `gameOverEv` and played by `gameOver(6)`. The battle-end notice (`battleOver`, 1b90) is skipped while it is set.
+
+## Chani's release: the Stay here bonus (9533 -> 954c -> 9551)
+
+- 1e01 (si = a person record) is the test of the hourly release (1d9f): phase 0x5D, +0E = 7 (Chani), +2 = 0x80 (at a sietch), then [si] = 2 and the place d = 0xE4 + 28 x +3; carry if a troop listed there is held (+12 bit 0x400). Core `chaniHolds`.
+- 9533 is the reply to STAY HERE (topic 6; 9533 is the routine's start, dw at 910e). With the answer given it runs 1e01 on the person ([47A2]); with carry, `[00F9] += 0x10` (9551), then 9556-9568 takes the person off Paul's company. The release counter [F9] otherwise grows by 8 an hour and wraps at 0x100, so each Stay here with Chani at a place with held troops shortens it by two hours. Core `chaniStays`, called by the page where the reply is applied.
+- 11cb (when 1f0d finds no held sietch left) is `chaniFree`, already ported.

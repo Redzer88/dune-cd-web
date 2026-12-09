@@ -367,3 +367,12 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 - Opening (af26): the frieze and the book's sides are drawn, then `d33a` sets the book's menu (bp = 2032, exit handler d917 = ret) with no d316 / d280: no flip, whatever menu was under it. The page turns are the screen transition 0x0E (b02c -> b036), not the menu flip.
 - Closing (aeaf, `[2943] |= 0x10`, then `call d2e2`): d316 arms the flip and d280 plays it, back to the menu under the book.
 - Port: `FLIPMENU` keeps 'book' (a flip when it is left), and `armed` in the panel never flips for a change *to* the book.
+
+## The globe's EXIT GAME (DS:2048 -> 0e3e -> DS:20B6 -> 003a)
+
+- The globe menu's last row (EXIT GAME, handler 0e3e) sets the menu DS:20B6 with a flip (d323): YES I WANT TO EXIT GAME (handler 003a, `exit_with_error`: mouse reset, drivers uninitialised, text mode 3, back to DOS) and NO I WISH TO CONTINUE (handler d2e2: back to the globe menu, with the flip).
+- Port: the same two rows (a flip menu, `20b6`); YES saves and shows the DOS prompt (`C:\DUNE>`), since a page cannot close itself; a reload starts the game again. The death screen's EXIT keeps its restart.
+
+## render()'s counter (found 2026-12-09)
+
+- Commit 3a0e169 (2026-12-07) left `renderGen++; orniCheck();` inside the trailing comment of render()'s first line, so for two days no drawing was ever numbered and the ornithopter ledger never ran. A map drawing could then be overtaken without dropping out, and its old animation timer (which cleared the shared handle, not its own) stopped the current drawing's animations. Restored, and each timer now clears only itself.

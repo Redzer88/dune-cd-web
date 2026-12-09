@@ -1876,6 +1876,10 @@ function gameOver(ev, faded = false) {
   v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate('DEAD.mp4'); });   // 66 ticks a picture (HNM table), 3 a second: as the user's recording shows
   v.onended = () => { const c = document.createElement('canvas'); c.width = v.videoWidth || 320; c.height = v.videoHeight || 200; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); V.deadFrame = c; toScreen(); };
   host.append(v); v.play().catch(() => toScreen()); }
+// seg000:003a (YES I WANT TO EXIT GAME): the program ends at the DOS prompt (text mode 3, drivers off). A page cannot close itself, so the game is saved and the
+// screen goes to the prompt; a reload starts the game again. (The death screen's EXIT keeps its restart.)
+function exitToDos() { persist(); stopVoice(); try { musicAudio?.pause(); } catch {} V.holdRender = true; clearInterval(globeTimer);
+  document.body.replaceChildren(h('div', { style: 'position:fixed;inset:0;background:#000;color:#aaa;font:16px/1.2 monospace;padding:12px' }, 'C:\\DUNE>', h('span', { style: 'animation:blink 1s steps(1) infinite' }, '_'), h('style', {}, '@keyframes blink{50%{opacity:0}}'))); }
 // RESTART GAME after a death (0e47): DEAD2.HNM (video 0x0D) first, then the new game
 function restartAfterDeath() { const sc = document.getElementById('scene'); const go = () => { musicOverride = null; V.gameOver = null; start('DUNE37S0.SAV'); };
   if (sc) playFull('assets/video/DEAD2.mp4', sc, { onEnd: go }); else go(); }   // at its own speed: 10 ticks a picture, 20 a second
@@ -2028,7 +2032,8 @@ setInterval(() => {
 let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
 if (!document.getElementById('nocursorCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'nocursorCss', textContent: '.nocursor #scene, .nocursor #scene * { cursor: none !important; }' }));
 async function render() {
-  if (!g || V.holdRender) return; document.body.classList.toggle('nocursor', !!V.pendingLeave);   // no pointer at all while a remark on the way out is said renderGen++; orniCheck();
+  if (!g || V.holdRender) return; document.body.classList.toggle('nocursor', !!V.pendingLeave);   // no pointer at all while a remark on the way out is said
+  renderGen++; orniCheck();   // (these two had been swallowed by the comment above since 2026-12-07: no drawing was ever overtaken, and a drawing's old timers could stop the new one's)
   g.st[0xfb] = V.kind === 'map' ? 0xff : 0;   // 5a3d: the Dune map sets [FB] = FF, leaving it clears it (5a10): a troop leader's list (person 0x0F) gives the map's figures box when > 127, his spoken lines when < 128
   if ((V.kind === 'cave' || V.kind === 'outside') && !V.desert) try { peopleHere(here(), null, V.kind === 'cave' ? V.rec ?? 2 : 1); } catch {}   // 3093: [12] for the place Paul is at, inside or out
   V.drawnAt = Date.now(); V.figPos = [];
@@ -2469,10 +2474,11 @@ async function renderGlobe(sc) {
     globeZoom(gx, gy, { xw: globePick[k + 1] & 0xffff, row: globePick[k] }); });   // bc64: [197C]/[197E] = the point clicked (bd25), the zoom from there
   if (gl.results) cv.addEventListener('click', ev => { const r = cv.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (((gx - 160) / 64) ** 2 + ((gy - 79.5) / 54.5) ** 2 > 1.45 ** 2) { gl.results = false; render(); } });
-  const back = () => { V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
+  const back = () => { V.globeExit = false; V.kind = V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside'; V.msg = ''; clearInterval(globeTimer); persist(); render(); };
   // DS:2048 (b941): EXIT GLOBE (bc81: the zoom to the Dune Map on Paul), SEE RESULTS / STANDARD VISION ([DD02] set: b961), LOAD GAME, SAVE GAME, EXIT GAME
   let cmds = [[COMMAND1[182], () => { if ((V.globeBack ?? 'map') === 'map') globeZoom(0xa0, 0x4f, null); else back(); }], [COMMAND1[gl.results ? 0xb1 : 0xb0], () => { gl.results = !gl.results; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }],
-    [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.msg = 'This previewer has no DOS to go back to.'; render(); }]];
+    [COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[186], () => { V.globeExit = true; render(); }]];   // b975 / 0e3e: EXIT GAME sets the menu DS:20B6 (with the flip)
+  if (V.globeExit) cmds = [[COMMAND1[183], exitToDos], [COMMAND1[184], () => { V.globeExit = false; render(); }]];   // 20B6: YES I WANT TO EXIT GAME (003a) / NO I WISH TO CONTINUE (d2e2: back, with the flip)
   if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });   // b28c / b29e: SAVE GAME / LOAD GAME's lists
   show(sc, cmds, h('div', {}, h('h4', {}, 'Globe'), h('div', {}, V.msg || 'The arrows tilt and turn the planet; the eagle turns it back to where you are; the yellow rectangle opens the map there.')));
 }
@@ -2589,7 +2595,7 @@ function menuId(prev) {
   if (V.kind === 'gameover') return '20a2';   // 0e38
   if (V.script) return '2220';
   if (V.mirror) return '20c2';
-  if (V.kind === 'globe') return 'globe';
+  if (V.kind === 'globe') return V.globeExit ? '20b6' : 'globe';   // 0e3e: the exit question is a flip menu
   if (V.kind === 'book') return 'book';
   if (V.kind === 'mixer') return V.mix?.menu === 'cd' ? '206a' : '21f4m';   // a429 (d32f) / ac8d (206A)
   if (V.kind === 'zonewarn') return '1f9e';   // 3669
@@ -3589,7 +3595,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
     const myBoxes = BOXES;   // this drawing's boxes (BOXES is emptied when the next drawing starts, while this layer may still be painting)
     const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
-    let run = 0; mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mapAnimTimer); run = run + 1 & 255;
+    let run = 0; const mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mine); run = run + 1 & 255;
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0
   // x1 y1), from the last drawn back, strictly inside; the first one found decides: a troop of ours (+3 under 0x80) is taken (872c), anything else

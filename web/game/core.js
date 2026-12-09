@@ -235,6 +235,15 @@ export class Game {
     this.jobStart(o);
     if (st[o + 3] !== 2) this.setw(o + 0x12, this.w(o + 0x12) | (0x2000 << (n >> 2)) & 0xffff);
   }
+  /** Repair for saves made by older versions of this port: a rallied troop at job 4, 5 or 6 (training, spying, attacking) always has +10 bit 0x100 ("can work"): the job's check (6c15, table
+   *  6bf5) is a plain ret for them, so 6ad4 sets it (6afb) and nothing in the game clears it but the next job set (6af1). Some saves hold such troops without it (found 2026-12-09: six
+   *  former spies at one place, now trainers), so their leaders said "asked to do military training but can't start it right now" (line 122/33, condition 521). Set once. */
+  repairCanWork() {
+    const st = this.st; if (this.extra.fix100) return 0; this.extra.fix100 = true; let n = 0;
+    for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i, nib = st[o + 3] & 15;
+      if (st[o + 3] < 0x80 && !(st[o + 3] & 0x40) && (nib === 4 || nib === 5 || nib === 6) && !(this.w(o + 0x10) & 0x100)) { this.setw(o + 0x10, this.w(o + 0x10) | 0x100); n++; } }
+    if (n) this.say(`${n} troops' work flag repaired (an older save)`); return n;
+  }
   /** seg000:6c6f: every hour each troop, in order: held ones only walk; under 20 men it joins another troop (6d19); walking ones step; the others do their job, then 6d7b. */
   troopHour() {
     const st = this.st, g = this.w(0x101a); this.ecoWorked = false;   // [4737]

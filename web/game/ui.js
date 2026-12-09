@@ -242,6 +242,7 @@ function restore() {
     // equipment trips from 2026-12-07 never recorded their home (+0C, 6a33: a line swallowed by a comment), so on reaching the source (841f) they set out
     // for place 0 and walked for ever, gone from every room and the map: each is sent to the nearest known place that is not a fort (APPROXIMATION: its
     // real home was never saved), where it arrives home and settles as 841f does
+    g.repairCanWork();   // older saves: troops at training / spying / attacking without 'can work' (+10 bit 0x100)
     if (!g.extra.fixKit0) { const st = g.st;
       for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (!(st[o + 3] & 0x40) || (st[o + 3] & 3) !== 3 || g.w(o + 4)) continue;
         const x = g.w(o + 6), y = g.w(o + 8); let best = 0xffff, at = 0;

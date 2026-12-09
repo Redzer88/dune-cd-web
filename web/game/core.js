@@ -1,12 +1,12 @@
 // Dune remaster prototype: game state on top of the real save format (see docs/STATE.md), plus a simulation of the strategy layer.
 // Everything here works on the decoded 0x1261-byte state area; nothing is invented that the saves do not already carry,
-// except the ROUGH MODELS marked "MODEL" (daily update rules not yet decoded from seg000:6c6f).
+// except the few places marked "MODEL" (see docs/BASELINE_PASS4.md).
 
 export const FIRST = ['', 'Arrakeen', 'Carthag', 'Tuono', 'Habbanya', 'Oxtyn', 'Tsympo', 'Bledan', 'Ergsun', 'Haga', 'Cielago', 'Sihaya', 'Celimyn'];
 export const LAST = ['', 'Atreides', 'Harkonnen', 'Tabr', 'Timin', 'Tuek', 'Harg', 'Clam', 'Tsymyn', 'Siet', 'Pyons', 'Pyort'];
 export const JOBS = { 0: 'Spice Mining', 1: 'Spice Prospecting', 2: 'Search for Equipment', 4: 'Military Training', 5: 'Espionage', 6: 'Attacks', 8: 'Irrigation & Tree Care', 9: 'Bulb growing' };
 export const KIT = ['harvester', 'ornithopter', 'krys knives', 'laser guns', 'weirding module', 'atomics', 'bulbs'];   // +19 bits 0x80 .. 0x02, sietch stock +14 .. +1A
-export const SKILL = ['On trial', 'Novice', 'Average', 'Efficient', 'Skilled', 'Expert'];   // names from COMMAND1[208..213]; thresholds are a MODEL (ability >> 4)
+export const SKILL = ['On trial', 'Novice', 'Average', 'Efficient', 'Skilled', 'Expert'];   // names from COMMAND1[208..213]; ability >> 4, as 3310 does (0xD1 + skill / 16)
 export const skillName = a => SKILL[Math.min(5, a >> 4)];
 export const HOURNAME = hr => hr < 2 ? 'dawn' : hr < 11 ? 'day' : hr < 13 ? 'dusk' : 'night';
 
@@ -142,7 +142,8 @@ export class Game {
     }
     const p = 0x100 + 28 * d.k;
     if (st[o + 3] & 0x40) { st[o + 4] = p & 255; st[o + 5] = p >> 8; if ((st[o + 3] & 3) === 3) st[o + 3] &= 0xfc; return; }
-    // NOT PORTED: 6ebf (the job figures of troops there), 8461 (redraw)
+    // 84ca -> 6ebf -> 6ecb: a troop that sets off (not one already walking) gives the troops at the place it leaves with +12 bit 0x10 (stopped for low spirits, 6ea8) a new start: their job starts again (6ad4). NOT PORTED: 8461 (redraw)
+    for (const q of this.listed(this.w(o + 4))) if (this.w(q + 0x12) & 0x10) this.setJobCode(q, st[q + 3] & 15, true);
     this.listRemove(o); const from = this.w(o + 4);
     if (st[o + 3] === 6) {
       if (st[from + 10] & 2) { const [h, f] = this.fighters(from); if (h && f - 1 <= 0) this.attackLost(from); }   // 84dc: the last attacker leaving a battle loses it
@@ -184,7 +185,7 @@ export class Game {
       this.setw(o + 6, this.w(o + 6) + s[0] & 0xffff); this.setw(o + 8, this.w(o + 8) + s[1] & 0xffff);
     }
   }
-  /** seg000:6b25: a job starts now (+0A the hour, +0C / +0E cleared: a prospector works out its hours again). Also used on arrival and on a new job (MODEL until 7f5f is decoded). */
+  /** seg000:6b25: a job starts now (+0A the hour, +0C / +0E cleared: a prospector works out its hours again). Also used on arrival and on a new job (6ad4 / 6b25). */
   jobStart(o) { this.setw(o + 0xa, this.time); this.setw(o + 0xc, 0); this.setw(o + 0xe, 0); }
   /** seg000:8357: the troop stands on its sietch. At a Harkonnen-held fort or a place under attack (8387) it joins the troops there:
    * spies uncover a hidden place (at a known one they attack too); alone there it has won (7429); otherwise every free troop there turns to attacking (8403).
@@ -578,7 +579,7 @@ export class Game {
     this.setw(o + 0xc, Math.floor(base / cx)); this.addSkill(o, 1, 1);
   }
   /** seg000:739e: one hour of attacking at d (each attacking troop in turn): a random byte below the balance [9C] means this troop strikes (73ef), otherwise the Harkonnens strike it (751d).
-   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1. 7317 is massiveAttack below (the battle where Paul is). NOT PORTED: the map ring (644e / 6447). */
+   * At the Harkonnen palace (record 011C) the war is won: [00C2] + 1 and the land flagged 0x30 becomes 0x20 (73bf). 7317 is massiveAttack below (the battle where Paul is). */
   attackHour(o, d, mode) {   // mode: true = this troop strikes (7419 -> 73ef), false = it is struck (7516 -> 751d), undefined = by the random byte against [9C] (739e)
     const st = this.st; st[0x11bc] |= 1;
     if (d === 0x11c) {
@@ -699,7 +700,7 @@ export class Game {
   /** seg000:7317 (MASSIVE ATTACK, DS:2218): at Paul's place [114E]: [98] / [9A] = the Harkonnen / Atreides strength ([94] / [96], 33be); a random byte against [9C]
    * picks the side that strikes for the whole fight (bp = 7419: ours, 7516: theirs); up to 16 rounds, each recomputing the strengths (33be) and giving every
    * attacking troop (job 6) its turn, until one side has none; then [98] / [9A] = what each side lost (Gurney's and Chani's lines read them).
-   * Returns the numbers for the page's animation. NOT PORTED: the 20 pictures and sounds that follow (7373-7391) beyond the page's own. */
+   * Returns the numbers for the page's animation (ui massiveUi plays the 20 steps of 7370-738f). */
   massiveAttack() {
     const st = this.st, d = this.w(0x114e); if (!d) return null;
     this.forces(d); const h0 = this.w(0x94), a0 = this.w(0x96); this.setw(0x98, h0); this.setw(0x9a, a0);
@@ -837,7 +838,7 @@ export class Game {
   advanceHours(n) { for (let k = 0; k < n; k++) this.tick(); }
   /** seg000:0fd9 + 1b23: one hour. [1174] keeps the last hour seen; when its day nibble changes the daily update 1c46 runs ([46DE]).
    * While [00C2] < 7: 1d9f (Chani's release), the troops (6c6f), the handler for this hour of the day (1db3: 3 the Emperor, 4 Harkonnen raids, 8 the demand reminder, 15 Harkonnen growth),
-   * then 331e for the place last looked at ([11CE]). NOT PORTED: 38e1, map_func_qq, 1c18 and the date panel 1a0f (screen work). */
+   * then 331e for the place last looked at ([11CE]). map_func_qq (63f0, the wind-traps' water and the plants' decay) is mapDay below. NOT PORTED: 38e1, 1c18 and the date panel 1a0f (screen work). */
   tick() {
     const st = this.st; this.setw(2, this.time + 1);
     { let a = (st[0xf4] - 1) & 255; if ((a << 24 >> 24) < 0x10) { a = 0; st[0xf5] = 0; } st[0xf4] = a; }   // 1b23-1b3d (every clock step, ef9b -> [46DD]): the steps in the open [F4] wear off by 1; below 0x11 they go to 0 and [F5] (Jessica's remark on Paul's tired face) with them
@@ -919,7 +920,7 @@ export class Game {
   }
   paulArrives(si, news = m => this.say(m)) {
     const st = this.st; this.extra.exposure = 0; this.setw(0x114e, si); this.setw(0x1150, si); this.setw(0x9a, 0); this.setw(0x98, 0); this.reveal(si, news);   // 401f: [4735] = 0
-    this.place(si);   // MODEL: [11CE] / [4E] = the place Paul is at (the listing's call site is not found; 12 of 13 saves of the original have [11CE] = [1150] and [4E] its name bytes, and the lines that read [4E] - Gurney's hints, Chani's "the place where we met", Harah's "bringing me here" - speak of where Paul is)
+    this.place(si);   // MODEL: [11CE] / [4E] = the place Paul is at (the game takes it at 316a when the room's people are built, which ui troopLeaders does on every draw; here also on arriving. Earlier note: the call site was not found; 12 of 13 saves of the original have [11CE] = [1150] and [4E] its name bytes, and the lines that read [4E] - Gurney's hints, Chani's "the place where we met", Harah's "bringing me here" - speak of where Paul is)
     const dh = st[si + 8], bh = (si - 0x100) / 28 + 1, dx = dh << 8 | 1, bx = bh << 8 | 0x80;
     st[8] = dh; st[9] = bh; if (dh >= 0x20) st[si + 10] |= 0x10;
     this.peopleMove();

@@ -1400,7 +1400,7 @@ setInterval(() => {
 let noticeLast = null;
 // Line action 13 (seg000:a28e): when the line is about a place other than Paul's, a window on the Dune Map: PALPLAN sprite 7 at (168, 23) (DS:22E4), the zoomed map
 // (DNVGA entry 29, zmap.js) centred on the place ([197C] / [197E] = its x and row, 5b55) in the rectangle (176, 32)-(288, 88) (DS:22F4), and the place's
-// marker (62fe). MODEL: the driver's placing of the map inside that smaller window is not decoded; ours shows the map's middle there, the place at its centre.
+// marker (62fe). The map inside the window is the driver's own flat blit (b714 -> 23EB, zmap.js flatMap, docs/ENGINE.md section 7).
 async function mapInset(place, palette = null) {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d');
   const s = g.sietchByPtr(place); await groundCanvas();
@@ -1596,8 +1596,6 @@ function commRoom() {   // entering the communications room with Duncan and a lo
 const here = () => g.sietch(V.k);
 const troopsAt = (k, pred = () => true) => g.troops.filter(t => t.atreides && !t.moving && t.at?.k === k && pred(t));   // a troop on the way to another sietch is not in either one
 const chiefTroop = k => troopsAt(k)[0];
-const reach = () => g.charisma * 1.1;                               // MODEL: how far Paul can contact troops
-const inReach = s => g.dist(here(), s) <= reach();
 const troopInReach = t => g.reachDist(t.o) <= g.w(0x1176);   // 780a / 7c63: the troop's own place on the map against the reach [1176] (not a made-up charisma radius)
 const fmt = n => n.toLocaleString('en');
 
@@ -3349,9 +3347,9 @@ async function renderMap(sc, flight = false) {
   // box + (0x49, 3) (7a32-7a3d: [2244] / [2246]), rows 10 apart - "Equipment:" and its dashes are the line's own text; the kit at box + (0x80, 0x2D) (7e24-7e30)
   const troopTop = async (lines, withEq) => { x.save(); x.translate(0, TBY); boxAt(x, 5, 5, 227, 67, BLUEBOX, BLUEEDGE); await face(10, 9, 59, 59); lines.forEach((ln, i) => tallText(x, ln, 5 + 0x49, 8 + i * 10, 'rgb(8,8,40)'));
     if (withEq) { tallText(x, COMMAND1[109], 5 + 0x49, 8 + 4 * 10, 'rgb(8,8,40)'); tallText(x, '------------', 5 + 0x49, 8 + 5 * 10, 'rgb(8,8,40)');
-      if (withEq === 'edit') boxAt(x, 130, 46, 99, 22, BLUEBOX, BLUEEDGE);   /* 7c4f -> 7e1e draws the kit straight into the box; a framed strip (1936 / 1940, 7b1b) belongs to MODIFY EQUIPMENT (7d0c) - NOT PORTED: its own layout */
+      if (withEq === 'edit') boxAt(x, 130, 48, 102, 24, BLUEBOX, BLUEEDGE);   /* 7c4f -> 7e1e draws the kit straight into the box; MODIFY EQUIPMENT (7d0c) frames a strip: 7dd9 gives [1936] = (the window's x + 0x30 + 0x4D = 130, its y + 0x2B = 48) to (its right edge 232, its bottom 72) */
       if (!carried(t.o).length && withEq !== 'edit') tallText(x, COMMAND1[0x68], 5 + 0x80 + 0x0c, 5 + 0x2d + 5, 'rgb(8,8,40)');   /* 7e54-7e64: no kit at all: 'none' at the kit's place + (0x0C, 5) */
-      await eqIcons(carried(t.o), withEq === 'edit' ? 134 : 5 + 0x80, withEq === 'edit' ? 50 : 5 + 0x2d, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
+      await eqIcons(carried(t.o), withEq === 'edit' ? 133 : 5 + 0x80, withEq === 'edit' ? 50 : 5 + 0x2d, withEq === 'edit' ? b => { g.st[t.o + 0x19] &= ~(0x80 >> b); persist(); render(); } : null); } x.restore(); };
   const cmds = []; let info;
   const inRange = q => troopInReach(q);
   const densBox = (V.overlay && !flight) || mp.mode === 'move' ? BOXES.find(b => b[0] === 75 + ODX && b[1] === 15 + ODY) : null, densOver = densBox ? x.getImageData(...densBox) : null;   // 5ac8 -> 5406: the density window is drawn after the boxes, over them

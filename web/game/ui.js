@@ -3596,7 +3596,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
     const myBoxes = BOXES;   // this drawing's boxes (BOXES is emptied when the next drawing starts, while this layer may still be painting)
     const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
-    let run = 0; const mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) return clearInterval(mine); run = run + 1 & 255;
+    let run = 0, seen = false; const born = Date.now(), mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) { if (seen || Date.now() - born > 10000) clearInterval(mine); return; } seen = true; run = run + 1 & 255;   // (the drawing is attached only once its pictures have loaded, up to 300 ms later: a first tick before that must not end the timer)
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0
   // x1 y1), from the last drawn back, strictly inside; the first one found decides: a troop of ours (+3 under 0x80) is taken (872c), anything else

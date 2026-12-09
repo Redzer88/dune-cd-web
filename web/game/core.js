@@ -613,7 +613,7 @@ export class Game {
     this.outOfFight(o); this.say(`troop ${st[o]} is beaten back at ${this.sietchByPtr(d)?.name}`);
     if (!this.fighters(d)[1]) this.attackLost(d);
   }
-  /** seg000:503c: is there a battle where Paul is ([2B], d = [114E])? [FD] and [2B] = 0; the place under attack (+0A bit 2) raises it (6144, the screen for it, is not ported); a fort the Atreides
+  /** seg000:503c: is there a battle where Paul is ([2B], d = [114E])? [FD] and [2B] = 0; the place under attack (+0A bit 2) raises it (6144 is the tide, ported as battleTide); a fort the Atreides
    *  took (5d36: +8 >= 0x28 and +0A bit 8) leaves it 0; Atreides attackers still fighting there (5098: job 6, not out of the fight) raise it; Harkonnens there with no attacker left set the
    *  screen [46D9] = 4 (Paul is shot, the user's recording; here extra.battleScreen = 4). */
   battleAt(d) {
@@ -638,7 +638,7 @@ export class Game {
     const st = this.st; if (!st[0x2b]) return;
     this.battleAt(this.w(0x114e));
     if (this.extra.battleScreen) this.extra.battleScreen = 6;   // 1bfa-1c01: a pending [46D9] (503c's 4 too) becomes 6
-    if (!st[0x2b]) this.extra.battleOver = true;
+    if (!st[0x2b] && !this.extra.battleScreen) this.extra.battleOver = true;   // 1b90: with [46D9] set the notice of the battle's end is skipped
   }
   /** seg000:0fc5 FIGHT FOR A WHOLE DAY (command 0x9B, with a battle at Paul's place): up to 16 hours, one at a time (0fd9: [46DA] = 1, the clock + 1, the hour's work 1b23 = tick),
    *  each ending with the battle check (1bec); the loop (loopne) stops as soon as [2B] is 0. The first hour is always taken. */
@@ -717,7 +717,7 @@ export class Game {
     return { rounds, steps, harkonnenLost: this.w(0x98), atreidesLost: this.w(0x9a), over: !st[0x2b] };
   }
   /** seg000:74b6: the attack on d fails (no Fremen attacker left): a sietch falls to the Harkonnens and becomes a fort ([27] - 1); the Fremen there are out of the fight, Harkonnen troops stand down.
-   * NOT PORTED: 5d44; at the place Paul is ([114E]) it only sets [46D9] = 6 (the battle screen). */
+   * NOT PORTED: 5d44 (a redraw). At the place Paul is ([114E]) 7500 only sets [46D9] = 6: the main loop (d841 -> 0d8e) plays it as the death 'captured in battle' (ui.js gameOver(6)). */
   attackLost(d) {
     const st = this.st; st[d + 10] &= 0xfd;
     if (d === this.w(0x114e)) { this.extra.battleScreen = 6; return; }   // [46D9] = 6 (outside the saved block)

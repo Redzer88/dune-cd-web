@@ -1852,8 +1852,9 @@ function zoneStep(f) {
 // the game ends (seg000:0d8e): [46D9] the event, its words COMMAND1 0xBA + event (2 shot down over Harkonnen land, 3 the Water of Life, 4 shot
 // on arriving where the Harkonnens are, 6 captured in battle, 7 the Sardaukar), said by the person at DS:225D (2: 12, 4: 10, 6: 9, 7: 11);
 // then RESTART GAME / LOAD GAME / EXIT GAME (DS:20A2), EXIT asking YES I WANT TO EXIT GAME / NO I WISH TO CONTINUE (DS:20B6).
-// 0d8e (the main loop): a death event set by the game's rules ([46D9], here extra.gameOverEv: 7 the shipments failed) is played as soon as it is seen
-setInterval(() => { if (!g || V.gameOver || V.fading || V.kind === 'gameover') return; const ev = g.extra.gameOverEv; if (ev) { g.extra.gameOverEv = 0; gameOver(ev); } }, 250);
+// 0d8e (the main loop, d841-d848: [46D9] != 0 after each frame): a death event set by the game's rules ([46D9], here extra.gameOverEv: 7 the shipments failed, extra.battleScreen: 6
+// captured in battle, set by 7500 / 1c01) is played as soon as it is seen
+setInterval(() => { if (!g || V.gameOver || V.fading || V.kind === 'gameover') return; const ev = g.extra.gameOverEv || g.extra.battleScreen; if (ev) { g.extra.gameOverEv = 0; g.extra.battleScreen = 0; gameOver(ev); } }, 250);
 function gameOver(ev, faded = false) {
   // 0d45: three flashes of sky palette entry 0x28 (near white), each falling back toward the normal colours, first; the flight footage flashes by its
   // palette as the game's does, any other picture under a white veil (our rooms are not drawn from palettes: an approximation)

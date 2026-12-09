@@ -343,3 +343,10 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 - The driver's zoomed blit (DNVGA 2025: `adc al,al` and three shifts) keeps only a map byte's low nibble, so the plants flag (bits 4-5 = 0x10, set by the ring routine 6515) never reaches it.
 - The plants are sprites: `5dce` starts with `633b` whenever the map screen is redrawn ([46EB] bit 7). For each of the 36 rows from `[197E]` - 0x12 (y 4 .. 144), `634d` takes the cell at the view's x word (`[197C]`), then `636a` walks right and `639a` left, 4 pixels a cell, the row wrapping round. A cell whose `byte & 0x30` is 0x10 gets `63c7`: ONMAP 0x78 (120), or 0x79 (121) when the next cell is a plant too, at the cell + (index & 3) down and ((row length + index) >> 2 & 3) across, centred by `c343`.
 - They are drawn before the places' icons and troops. Ours: ui.js, just above the places' loop of the Dune Map.
+
+## The battle's end screen: [46D9] = 6 (7500, 1c01, 0d841 -> 0d8e)
+
+- 6144 -> 60f8 is only the tide gauge `[FD]` (core `battleTide`, ported). It is not a screen.
+- `[46D9]` is the game's death event. The main loop checks it after every frame (d831: no hourly work while set; d841-d848: `call 0d8e` when non-zero). 0d8e (when `[47A9]` = 0 and the byte is below 0x80) plays the death: flashes, WORMSUIT music, DEAD.HNM, the words COMMAND1 0xBA + event said by the person at DS:225D[event] (2: 12, 4: 10, 6: 9, 7: 11), then the RESTART / LOAD / EXIT menu.
+- Event 6 is set by 7500 (74b6: the attack on the place Paul is at fails, `di == [114E]`, no fort made, 5d44 not run) and by 1bfa-1c01 (a pending event 4 at the hourly battle check becomes 6). Event 4 is 503c: Harkonnens at the place, no attacker left.
+- Port: `battleScreen` (core `extra`) is consumed by the UI's main-loop check next to `gameOverEv` and played by `gameOver(6)`. The battle-end notice (`battleOver`, 1b90) is skipped while it is set.

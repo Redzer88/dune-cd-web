@@ -1,0 +1,46 @@
+name: Bug report
+description: Something behaves differently from the original game, or does not work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The aim of this project is to match the original (Cryo's Dune, CD version) as closely as possible, so the most useful reports describe a difference from the original.
+        Please do not attach any of the original game's files (DUNE.DAT, DNCDPRG.EXE, graphics, sound). Save files (`.SAV`) are fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw in this version.
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: What the original does
+      description: What the original game does at the same point, if you know. A screenshot or recording of the original helps a lot.
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the game
+      description: Day, place (palace room, sietch, map, flight...), who you were talking to, and what you did just before.
+      placeholder: "Day 29, Arrakeen-Tabr, chamber 1, talking to Stilgar after landing"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: If you can make it happen again, how.
+  - type: textarea
+    id: files
+    attributes:
+      label: Save file and screenshots
+      description: Drag a save here (use "Save to file..." in the game's Save menu) and any screenshots or recordings.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: "Chrome 140 on macOS"
+    validations:
+      required: true

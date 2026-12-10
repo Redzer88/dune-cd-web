@@ -6,29 +6,33 @@ A browser port of the game engine of **Cryo's *Dune* (1992, CD version)**, writt
 
 ## Why this exists
 
-I was fascinated by Cryo's *Dune* as a child, and it was my first introduction to Frank Herbert's universe. I've come back to it again and again since I was 12 or 13, and now at 38 it still hasn't lost its hold on me. The 256-colour VGA art will never compare to modern graphics, but to me it was a work of art then and still is now. Its palette, atmosphere and voice acting are all excellent. Over the years I slowly learned its dynamics and economy, and I only finished it for the first time in my mid-twenties, with some help from the online forums of the day. Something about it keeps bringing me back.
+I was fascinated by Cryo's *Dune* as a kid. It was my first introduction to Frank Herbert's universe, and I've been coming back to it ever since. I first played it at 12 or 13, I'm 38 now, and somehow it still hasn't got old.
+
+It will never compete with modern graphics, and it doesn't need to. To me the art was a work of art back then and it still is: the colour palette, the atmosphere, the music and the voice acting all hold up. This game will always have a place in my heart.
+
+It also took me a long time to actually understand it. I spent years slowly learning how the economy, the troops and the rest of it fit together, and I only finished it for the first time in my mid-twenties, after a replay and, I'll admit, a fair bit of help from the online forums of the day. Something about it keeps pulling me back.
 
 ### Why I rebuilt it in JavaScript
 
-Mostly because I could. I wanted to see how the game was designed, and as someone who enjoys getting under the hood, working out how its logic was built was reason enough.
+Mostly, because I could. I've always liked getting under the hood of things, and seeing how the game's logic was actually built was reason enough on its own.
 
-There was another reason. As much as I love the game, parts of it can be laborious and repetitive. The pacing drags, especially from the middle to the end. Ecology, as many fans have felt, is an underwhelming strategy, and the interface can be clunky.
+But there's another reason. As much as I love this game, parts of it can be a slog. It gets repetitive, the pacing drifts off, especially from the middle to the end game, and ecology has always felt underwhelming as a strategy (I'm far from the only fan who thinks so). The interface can be clunky too, with a lot of clicking through the same menus.
 
-This release is the **baseline**: as faithful a recreation of the original as I could make. Later I plan my own changes, aimed at pacing, the interface, and the depth of ecology, economy and the military campaign. I don't intend to expand or rewrite the story. The VGA art, voice acting and story are what make the game what it is, and they stay.
+So this release is the **baseline**: the original, recreated as faithfully as I could manage. After that I'll make my own changes to the things I think could be better: the pacing, the interface, and how much ecology, the economy and the military campaign really matter. I'm not planning to expand or rewrite the story. The VGA art, the voices and the story are what make this game what it is, and they stay.
 
-I'm sharing the code so other fans can explore and tinker with it the same way. It runs in a modern web browser, with no DOSBox or other emulator needed to play.
+I'm putting the code here so other fans can poke around and tinker with it the same way I did. It runs in a modern web browser, so you no longer need DOSBox or any other emulator to play.
 
 ### How it was made
 
-I built this with the help of Claude Code (Anthropic's AI coding assistant). The rules, timings and text were taken from the original game's own code and data, and routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work.
+I built this with the help of Claude Code (Anthropic's AI coding assistant). Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work, warts and all.
 
 ### Copyright, credits and contributing
 
-This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those belong to several parties, some of which no longer exist. To play, you need your own copy of the game (see *Running it*). My own code here is released under the MIT licence. That licence does not cover the original game.
+This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those are spread across several owners, some of whom no longer exist, but the game is still under copyright, so you'll need your own copy to play (see *Running it*). My own code here is released under the MIT licence, which doesn't cover the original game.
 
-This would not have been possible, or would have been far more laborious, without the [OpenRakis](https://github.com/OpenRakis) project's disassembly of the game's program, which helped enormously with mapping its routines.
+A big thank you to the [OpenRakis](https://github.com/OpenRakis) project. Their disassembly of the game's program made mapping its routines possible; without it, this would have been a far longer (and far more painful) job.
 
-I've worked to match the original as closely as I can, but there will be bugs I missed in testing. Please report them, ideally with a screenshot or save from the original showing the difference, and I'll work through them. You're also welcome to build on this, or to make your own modifications.
+I've tried hard to match the original, but there will be bugs I missed in my own playthroughs. If you find one, please report it, ideally with a screenshot or a save from the original showing the difference, and I'll work through it. And if you want to build on this or make your own version of the game, go for it.
 
 ## You need your own copy of the game
 

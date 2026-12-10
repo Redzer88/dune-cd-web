@@ -10,3 +10,7 @@ tools/mouse/dmove
 # the game programs (copyrighted): were uploaded to the repo root while working in the cloud
 /DNCDPRG.EXE
 /DUNE.EXE
+
+# local Claude Code instructions and skills (not part of the project)
+CLAUDE.md
+.claude/

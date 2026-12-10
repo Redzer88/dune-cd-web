@@ -24,7 +24,7 @@ I'm putting the code here so other fans can poke around and tinker with it the s
 
 ### How it was made
 
-I built this with the help of Claude Code. Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows every step, mistakes included.
+I built this with the help of Claude Code. The rules, timings and text come from the original game's own code and data, and many of its routines were checked by running the original program in an emulator side by side with this one. Where the code gives no answer, the port follows recordings of the original, and those places are marked as approximations in the code. The commit history shows every step, mistakes included.
 
 ### Copyright, credits and contributing
 
@@ -36,7 +36,7 @@ I've tried hard to match the original, but there will be bugs I missed in my own
 
 ## You need your own copy of the game
 
-This repository contains **no part of the original game**: no programs, graphics, sound, music, text or saves. You must own the game (CD version 3.7) and supply `DUNE.DAT` yourself. The tools here read your copy and build the files the browser engine needs. Everything they produce goes in `source_assets/` and `web/assets/`, which are git-ignored and must never be committed or shared.
+This repository contains **no part of the original game**: no programs, graphics, sound, music, text or saves. You must own the game (CD version 3.7) and supply `DUNE.DAT` and `DNCDPRG.EXE` yourself. The tools here read your copy and build the files the browser engine needs. Everything they produce goes in `source_assets/` and `web/assets/`, which are git-ignored and must never be committed or shared.
 
 ## What is here
 
@@ -46,7 +46,7 @@ This repository contains **no part of the original game**: no programs, graphics
 
 ## Aim: a faithful baseline
 
-The first goal is a port that behaves like the original, not an improved one. The rules, timings, positions and text are taken from the game's own code and data, and routines are checked by running the original program in an emulator next to ours (`tools/emu_check.py`, `tools/emu_js.mjs`, `tools/emu_*.sh`). Improvements come later. `docs/REMASTER_FIXES.md` lists original-game bugs that are kept for now.
+The first goal is a port that behaves like the original, not an improved one. The rules, timings, positions and text are taken from the game's own code and data (with marked approximations where the code gives no answer), and routines are checked by running the original program in an emulator next to ours (`tools/emu_check.py`, `tools/emu_js.mjs`, `tools/emu_*.sh`). Improvements come later. `docs/REMASTER_FIXES.md` lists original-game bugs that are kept for now.
 
 ## Status
 
@@ -54,7 +54,9 @@ Playable in a browser from a new game through the strategy layer, the story, tra
 
 ## Running it
 
-Double-click **`Play Dune.command`** (Mac) or **`Play Dune.bat`** (Windows) in the project's folder. (The first time on a Mac, macOS may refuse to open it: right-click it, choose Open, then Open again.)
+First get this project onto your computer: the green **Code** button at the top of this page → **Download ZIP**, then unzip it (or `git clone` it).
+
+Then double-click **`Play Dune.command`** (Mac) or **`Play Dune.bat`** (Windows) in the project's folder. (The first time, your system may warn about a downloaded file. On a Mac: right-click it, choose Open, then Open again. On Windows: More info → Run anyway.)
 
 Or, in a terminal from the project's folder:
 
@@ -65,7 +67,7 @@ The first time, it:
 
 1. asks where your `DUNE.DAT` is, in a normal file window (Dune CD, version 3.7). Keep `DNCDPRG.EXE` in the same folder, as it is on the CD: the new game and the cutscenes are made from it;
 2. downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it);
-3. builds the files the browser needs (a few minutes);
+3. builds the files the browser needs (about 5 to 10 minutes, mostly the videos and music);
 4. starts a small local server and opens the game in your browser.
 
 After that, the same command goes straight to step 4. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
@@ -80,11 +82,11 @@ Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it
 
 **What you need:**
 
-- **Python 3.** That's all you need to build and play.
+- **Python 3.** That's all you need to build and play. (If its file window isn't available, as with Homebrew's Python on a Mac, the launcher asks you to type or paste the path instead.)
 - **ffmpeg** and **adplay** (optional): without ffmpeg the game has no videos; without both, no music. The launcher says what it skipped.
   - **Mac:** `brew install python ffmpeg adplay`
   - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
-  - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay has no ready-made Windows build, so music needs it built from [AdPlug](https://github.com/adplug/adplay-unix) or the build run in WSL.
+  - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay is hard to find for Windows, so for the music either build it from [AdPlug](https://github.com/adplug/adplay-unix)'s source or run the launcher inside WSL.
 
 **A new game** is made the way the original makes it when it starts: from `DNCDPRG.EXE`'s own data and the start-up routines, rebuilt here. You don't need DOSBox or any save. (Only if `DNCDPRG.EXE` is missing does it fall back to `DUNE37S0.SAV`, the new-game save the original writes every time it starts.) "Load from file..." in the game's menu loads any save from the original.
 
@@ -101,11 +103,11 @@ The launcher has been tested on macOS. Linux and Windows use the same steps but 
 
 ## Saves
 
-The game's own Save and Load menus keep saves in the browser's storage. "Save to file..." in the Save menu downloads a save (the current game, Log 1, Log 2, the last entering a place, the last entering a new sietch) as a real `DUNE37S?.SAV` in the original's format, and "Load from file..." in the Load menu reads one, including files made by the original under DOSBox. A file written here has the pieces of the original's file that the port does not model (the code-segment bytes) from the save the game was loaded from. `node tools/save_roundtrip.mjs` checks that decoding and writing again gives back your own original saves byte for byte.
+The game's own Save and Load menus keep saves in the browser's storage. "Save to file..." in the Save menu downloads a save (the current game, Log 1, Log 2, the last entering a place, the last entering a new sietch) as a file in the original's format (`DUNE37S1.SAV` to `DUNE37S4.SAV`, and `DUNENOW.SAV` for the current game), and "Load from file..." in the Load menu reads one, including files made by the original under DOSBox. Loading a file written here into the original under DOSBox has had little testing. `node tools/save_roundtrip.mjs` checks that decoding and writing again gives back your own original saves byte for byte.
 
 ## Credits
 
-- The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project: the [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`), by Kevin Ferrare, Maximilien Noal and contributors, licensed under the Apache License 2.0. It is not included here. Download it from them if you want to run the tools that read it (for example `tools/roomtable.py`). Their .NET reimplementation, Cryogenic, runs the original program on an emulator and is a good alternative if you prefer the desktop.
+- The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project: the [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`), by Kevin Ferrare, Maximilien Noal and contributors, licensed under the Apache License 2.0. It is not included here: the launcher downloads it from them when it builds. Their .NET reimplementation, Cryogenic, runs the original program on an emulator and is a good alternative if you prefer the desktop.
 - The game was made by Cryo Interactive.
 
 ## Licence

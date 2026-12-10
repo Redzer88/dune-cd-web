@@ -10,6 +10,8 @@ Method: not the markers (passes 1-5) but the numbers. The player's own `DNCDPRG.
 | staged cases (`tools/emu_cases.sh`: raid, spies, attack, plants, wind-trap, merge, prospect; saves S1-S4, 24 hours) | about 2,200 | 0 |
 | smuggler: 2388 next offer (5 current items x 32 stock sets x 3 `[9F]`), 2318 visit | 640 | 0 after the fix below |
 | Duncan: 2239 with 22b1 (his four loads) | 16 | 0 |
+| Emperor's shipment 2566 up to 25dd (`tools/emu_ship.sh`: 3 demands x 8 loads x 3 `[BF]` x 4 `[C3]`) | 288 | 0 (Duncan leaving Paul's company, 40e6 -> 9556, is in ui.js `leave(3)` before `deliver`) |
+| equipment trips (`emu_cases.sh` case kit, re-staged: every sietch holds 3 of each kit, the troops' homes none; saves S1-S3, 24 hours) | 243 | 0 (the case had never staged before: 'no trip' on every save) |
 | accept 23e6 | 237 | only `[1A]` and `[9F]`, which are 2426's tail (ours joins them in `trade.accept`): not a difference |
 
 ## Found and fixed

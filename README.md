@@ -54,51 +54,39 @@ Playable in a browser from a new game through the strategy layer, the story, tra
 
 ## Running it
 
-There are two steps: **build the game once** from your own copy, then **play** it in your browser as often as you like.
+Double-click **`Play Dune.command`** (Mac) or **`Play Dune.bat`** (Windows) in the project's folder. (The first time on a Mac, macOS may refuse to open it: right-click it, choose Open, then Open again.)
 
-### 1. Build (once)
+Or, in a terminal from the project's folder:
 
-This turns your `DUNE.DAT` into the files the browser needs. You only do it once (or again after updating this project).
+- **Mac or Linux:** `python3 -I tools/launch.py`
+- **Windows** (in PowerShell): `py -I tools\launch.py`
 
-You need:
+The first time, it:
 
-- **Python 3**, to run the build tools.
-- **ffmpeg**, to convert the game's videos and music. Without it, the game builds without videos or music.
-- **adplay**, to render the original AdLib music. Without it, the game builds without music.
-- **node** (optional), only for a syntax check during the build.
+1. asks where your `DUNE.DAT` is, in a normal file window (Dune CD, version 3.7; keep `DNCDPRG.EXE` in the same folder, the cutscenes are read from it);
+2. looks for `DUNE37S0.SAV` next to it, and asks for the folder if it isn't there (see below);
+3. downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it);
+4. builds the files the browser needs (a few minutes);
+5. starts a small local server and opens the game in your browser.
 
-- **On a Mac:** `brew install python ffmpeg adplay node`
-- **On Linux (Debian or Ubuntu):** `sudo apt install python3 ffmpeg adplay nodejs`
-- **On Windows:** the build is a shell script, so run it inside **WSL** (Windows Subsystem for Linux). In PowerShell, run `wsl --install` once and restart; then open the Ubuntu app it adds and run the Linux line above. Your Windows drives are under `/mnt/c/...` there, so a game in `C:\Games\Dune` is `/mnt/c/Games/Dune`.
+After that, the same command goes straight to step 5. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
 
-Then, from the repository root (in a terminal, or in the Ubuntu window on Windows):
+**What you need:**
 
-```sh
-DUNE_DIR=/path/to/your/dune SAVES_DIR=/path/to/your/saves DUNE_LST=/path/to/DNCDPRG.lst tools/build_all.sh
-```
+- **Python 3.** That's all you need to build and play.
+- **ffmpeg** and **adplay** (optional): without ffmpeg the game has no videos; without both, no music. The launcher says what it skipped.
+  - **Mac:** `brew install python ffmpeg adplay`
+  - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
+  - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay has no ready-made Windows build, so music needs it built from [AdPlug](https://github.com/adplug/adplay-unix) or the build run in WSL.
 
-- `DUNE_DIR` is the folder holding your `DUNE.DAT` and `DNCDPRG.EXE` (Dune CD, version 3.7).
-- `SAVES_DIR` is a folder with your saves, including **`DUNE37S0.SAV`, which a new game starts from**. Make it once in the original under DOSBox: start a new game, save straight away, and rename that save `DUNE37S0.SAV`. (Building the start of a new game without the original is not done yet.)
-- `DUNE_LST` is OpenRakis's `DNCDPRG.lst`, downloaded from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`). The room layouts are read from it.
+**`DUNE37S0.SAV`, which a new game starts from.** Make it once in the original under DOSBox: start a new game, save straight away, and rename that save `DUNE37S0.SAV`. Without it the game still runs, and "Load from file..." loads any save from the original. (Building the start of a new game without the original is not done yet.)
 
-The build runs in stages (`extract unpack images text rooms video music web`). You can name stages to run only those.
-
-### 2. Play
-
-You only need a web browser, plus Python to serve the files: browsers won't run the game from a double-clicked file.
-
-```sh
-python3 -I tools/serve_web.py
-```
-
-Then open http://localhost:8801/game.html. None of the build tools are needed to play.
-
-On Windows, run that line in the same Ubuntu (WSL) window and open the address in your normal Windows browser. If you have Python installed on Windows itself, `py -I tools\serve_web.py` in PowerShell works too.
-
-The build has been tested on macOS. Linux and Windows (WSL) use the same tools and should work the same way, but they have not been tried yet: please open an issue if something goes wrong.
+The launcher has been tested on macOS. Linux and Windows use the same steps but have not been tried yet: please open an issue if something goes wrong.
 
 ### For developers
 
+- `tools/build_all.sh` builds without the server (`DUNE_DIR`, `SAVES_DIR`, `DUNE_LST` as environment variables), and you can name stages to run only those: `extract unpack images text rooms video music web`. `python3 -I tools/serve_web.py` serves an existing build.
+- **node** (optional) gives a syntax check during the build.
 - Some files under `web/assets` are only for the comparison tools and are not made by the build: `cmp*`, `real_*.png`, `globe/tex.bin`, and `text/phase_*.json` and `state_*.json`. The game plays without them.
 - The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
 - Add `?debug` to the game's address for the development page, with its toolbar and logs.

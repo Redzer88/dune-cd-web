@@ -14,3 +14,4 @@ tools/mouse/dmove
 # local Claude Code instructions and skills (not part of the project)
 CLAUDE.md
 .claude/
+launcher.json

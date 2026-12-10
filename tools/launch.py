@@ -10,7 +10,7 @@ web/assets/ are git-ignored, and so is launcher.json, where your choices are kep
 
 Options:
     --dat PATH        use this DUNE.DAT (skips the file window)
-    --saves DIR       a folder with your saves from the original, including DUNE37S0.SAV (a new game starts from it)
+    --saves DIR       a folder with your saves from the original, to copy in (optional)
     --rebuild         build again even if a build is there
     --build-only      build and stop (no server); names after it pick stages:
                       extract unpack images text rooms video music web
@@ -118,17 +118,22 @@ def choose_dat(cfg, given):
 
 
 def find_new_game_save(cfg, given, dune_dir):
-    """DUNE37S0.SAV: a new game starts from it (a save made in the original straight after starting a new game)."""
+    """The saves from the original to copy (optional). A new game is made from DNCDPRG.EXE as the original makes it at boot (core.js newGame);
+    only without the EXE does it need DUNE37S0.SAV, the save the original writes at every start."""
     saved = os.path.join(SRC, "dosbox", "c", "DUNECD")
     for d in [given, cfg.get("saves"), dune_dir, saved]:
         if find_ci(d, "DUNE37S0.SAV"):
             if d != saved:
                 cfg["saves"] = os.path.abspath(d)
             return cfg.get("saves")
-    say("DUNE37S0.SAV was not found.")
-    print("   A new game starts from it. Make it once in the original under DOSBox: start a new game, save straight\n"
-          "   away, and rename that save DUNE37S0.SAV. Without it you can still load saves from the original with\n"
-          "   \"Load from file...\" in the game's menu.")
+    if given and os.path.isdir(given):
+        cfg["saves"] = os.path.abspath(given)
+    if find_ci(dune_dir, "DNCDPRG.EXE"):
+        return cfg.get("saves")
+    say("DNCDPRG.EXE is not next to DUNE.DAT, and DUNE37S0.SAV was not found.")
+    print("   A new game is made from DNCDPRG.EXE (it is on the CD, next to DUNE.DAT); put it there and run again with --rebuild.")
+    print("   Or give DUNE37S0.SAV, the save the original writes when it starts:")
+    print("   run the original once under DOSBox; it writes DUNE37S0.SAV in its folder as it starts.")
     d = ask_file("Choose the folder with your DUNE37S0.SAV (Cancel to go on without it)", "dir")
     if d and find_ci(d, "DUNE37S0.SAV"):
         cfg["saves"] = os.path.abspath(d)
@@ -212,11 +217,11 @@ def build(dat, saves, lst, stages):
             for f in os.listdir(saves):
                 if f.upper().endswith(".SAV"):
                     shutil.copy2(os.path.join(saves, f), os.path.join(dest, f.upper()))
-        if not find_ci(dest, "DUNE37S0.SAV"):
-            print("   (no DUNE37S0.SAV: New game will not work until you add it; see the README)")
         exe = find_ci(dune_dir, "DNCDPRG.EXE")
         if not exe:
-            print("   (no DNCDPRG.EXE next to DUNE.DAT: the cutscene scripts are not made)")
+            print("   (no DNCDPRG.EXE next to DUNE.DAT: the cutscene scripts and the new game are not made from it)")
+            if not find_ci(dest, "DUNE37S0.SAV"):
+                print("   (and no DUNE37S0.SAV: New game will not work; see the README)")
         env = dict(os.environ, DUNE_EXE=exe or "")
         subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "build_web.py"), SRC, WEB], check=True, env=env)
     say("build done")

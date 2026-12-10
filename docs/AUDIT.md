@@ -112,7 +112,7 @@ All have a counterpart in ours. 1ebe was only run when a map contact ended (7b79
 - **`[4E]`/`[11CE]`** now follow Paul's place at every room drawn (3127 → 316a → 331e). Many lines test them, among them Harah's directions to Stilgar.
 
 **Still to check:**
-- The person-16 notice lines (1158, 1353, 1726, 2187 in ui.js) are shown without the said mark (96b5/b17a NOT PORTED). They carry no story actions.
+- The person-16 notice lines (1158, 1353, 1726, 2187 in ui.js at the time) are shown without the said mark. They carry no story actions. (b17a / 96b5 itself, the book's pages from speaker 0x10's list 7, is ported since 2026-12-10: docs/ENGINE.md, the boot and the new game.)
 
 ## Combat: decode pass (7 December 2026)
 

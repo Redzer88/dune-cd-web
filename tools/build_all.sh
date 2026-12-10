@@ -6,7 +6,7 @@
 #   DUNE_DIR=/path/to/dune tools/build_all.sh [stage ...]
 #
 # DUNE_DIR   the folder holding DUNE.DAT and DNCDPRG.EXE (Dune CD, version 3.7)  (or the launcher's saved choice)
-# SAVES_DIR  a folder with DUNE37S0.SAV (a new-game save made in DOSBox) and any other saves
+# SAVES_DIR  a folder with saves from the original to copy in (optional; DUNE37S0.SAV is only needed without DNCDPRG.EXE)
 # DUNE_LST   OpenRakis's DNCDPRG.lst; downloaded from github.com/OpenRakis/Cryogenic when not given
 # SRC / WEB  where the intermediate files and the web folder are (default source_assets and web)
 # PY         the Python 3 to use (default python3)

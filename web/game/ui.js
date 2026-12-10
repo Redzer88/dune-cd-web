@@ -1,10 +1,10 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, encodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
+import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -178,7 +178,14 @@ const PEOPLE = ['Duke Leto', 'Lady Jessica', 'Thufir Hawat', 'Duncan Idaho', 'Gu
 const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse', 98: 'pillared hall', 75: 'side balcony', 21: 'entrance hall', 93: 'corridor', 38: 'communications room', 99: 'bedchamber', 97: 'throne room', 100: 'empty room', 94: 'hidden passage' };
 
 let g = null;                       // the Game
-const wire = game => { setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); };   // the line actions in story.js reach the chapter handlers ported in core (121f)
+const bookFn = gm => bookPage(gm.st, gm.dlg, (o, w) => gm.noteSaid(o, w));   // b17a: the book's next page, and its log (a05e)
+const wire = game => { game.bookFn = bookFn; setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); setBookHook(() => game.book()); };   // the line actions in story.js reach the chapter handlers ported in core (121f) and b17a (a227)
+// seg000:0000-0029: the program makes a new game at every start and saves it as DUNE37S0.SAV; core newGame does the same from the program's own bytes and
+// data (assets/newgame, made by the build from the player's DNCDPRG.EXE). Without them, the save file made by the original is used.
+async function newGameFile() {
+  try { const get = async n => { const r = await fetch(fresh('assets/' + n)); if (!r.ok) throw new Error(n); return new Uint8Array(await r.arrayBuffer()); };
+    const [ds, cs, dtab, map, map2, tablat] = await Promise.all(['newgame/ds.bin', 'newgame/cs.bin', 'newgame/dialogue.bin', 'map/MAP.bin', 'map/MAP2.bin', 'map/TABLAT.bin'].map(get));
+    return encodeSave(makeNewGame({ ds, cs, dtab, map, map2, tablat }, bookFn)).buffer; } catch { return null; } }
 // play mode (the default): only the game's own screen, the picture and its control panel, filling the window at the DOS 4:3 aspect; none of our toolbar, status
 // lines, logs or notes. Add ?debug to the address for the old page with those (the tools and tests use it).
 const PLAY = !/[?&]debug\b/.test(location.search); document.body.classList.toggle('play', PLAY);
@@ -234,6 +241,7 @@ function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st
 function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
 async function start(name, buf = null) {
   stopFlight(); V.saveName = name; V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; clearInterval(globeTimer);
+  if (!buf && name === 'DUNE37S0.SAV') buf = await newGameFile();
   const sv = decodeSave(buf ?? await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); g.extra.savCs = hex(sv.cs); g.extra.savTail = hex(sv.dsTail); wire(g); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;   // seg000:80c8 (troop 3's route list [4718..471C] and [4738] cleared)
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
@@ -405,7 +413,7 @@ function castSlots() {
 /** 9761: person n says the first line of script 8n+7 that holds, lines said once passed over ([47C2] = 0x80); its action runs (a055). */
 function scriptSay(n) {
   const st = g.st; prep(st, n); const pick = lineFrom(st, g.dlg ? g.dlg.slice() : null, n, 7, 0, 0x80)?.line; if (!pick) return false;
-  const ev = []; if (noteOf(pick) && g.dlg && !(g.dlg[pick.off] & 0x80)) (g.extra.bookOrder ??= []).push(pick.off);
+  const ev = []; if (noteOf(pick) && g.dlg && !(g.dlg[pick.off] & 0x80)) g.noteSaid(pick.off, n);   // a05e-a08d: the book's log
   speak(st, g.dlg, pick, e => ev.push(e), a => g.lineAction(a, n)); st[0x23] = n;
   const w = { id: n, name: PEOPLE[n] ?? 'A Fremen' }; V.conv = { n, script: true, last: pick }; startVoice(w, pick);
   V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; return true;
@@ -1221,7 +1229,7 @@ function talk(w, topic) {
   if (topic === 5 || topic === 6) st[0x1b] = st[0x1b] + 1 & 255;   // 95ee / 953f: after the reply is picked, [1B] counts the request (Leto's "THAT'S ENOUGH!", Gurney's "as you insist")
   if (topic === 5) st[0x23] = 0;   // 95f2: the answer to COME WITH ME said, [23] back to 0 (for everyone: 95c1 and 95e2 both reach it)
   if (r) {
-    if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) (g.extra.bookOrder ??= []).push(r.off);   // the book collects it
+    if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) g.noteSaid(r.off, whoSays(r.off));   // the book collects it (a05e-a08d: its log)
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // a244 / a248: offers and bills alike get the list DS:1FFE (ARGUE / ACCEPT / REFUSE / WHAT ?), [476D] telling them apart   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
     if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
@@ -1575,7 +1583,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   const c = V.comm; if (!c || c.stage !== 'list') return; const st = g.st, sender = senderOf(m), isNew = c.which === 'new';
   if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951 (nothing here clears [BF] bit 0: the Emperor's answer set it at 24b9 and it stays, so Duncan's 'Paul! Wait for the Emperor's reply.' - cond 207, ([BF] & 0x11) = 0 - is not said again)
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
-  if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) (g.extra.bookOrder ??= []).push(line.off);   // the book collects it
+  if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);   // the book collects it (a05e-a08d: its log)
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
   Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
@@ -2257,7 +2265,8 @@ async function render() {
   } else if (V.kind === 'book') {   // the book: the cover, then the pages (story pages and lines heard), turned with the book or the arrows
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
-    const all = bookLines(g.dlg, g.extra.bookOrder, g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n);   // pos -1 = the cover, n = the credits after the last page
+    const log = []; if (g.extra.savCs) { const cs = g.extra.savCs, end = Math.min(g.w(0x11bd), 0x14c); for (let a = 0xaa; a + 1 < end; a += 2) { const i = 2 * (a - 0xaa), v = parseInt(cs.substr(i, 2), 16) | parseInt(cs.substr(i + 2, 2), 16) << 8; if (v) log.push((v & 0x7ff) * 4 + 2); } }   // the book's log (CS:00AA to [11BD], a083): record | speaker << 11
+    const all = bookLines(g.dlg, [...log, ...(g.extra.bookOrder ?? [])], g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n);   // pos -1 = the cover, n = the credits after the last page
     const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); c.dataset.cover = '1'; return c; };
     const pageOf = async q => { if (q < 0) return cover(); if (q >= n) { const k = h('canvas', { class: 'pic', width: 320, height: 152 }); const kx = k.getContext('2d'); kx.fillStyle = '#000'; kx.fillRect(0, 0, 320, 152); return k; } const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
       return drawBookPage(body, clipOf(l), all.indexOf(l) + 1, crt, all.indexOf(l) ? COMMAND1[258 + l.topic].trim() : ''); };

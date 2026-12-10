@@ -281,6 +281,21 @@ def build_text(src, out):
     return langs
 
 
+def build_newgame(exe, src, out):
+    """What a new game is made from (core.js newGame, the boot at seg000:0000-0029): the program's data segment as loaded (DS:0000, 0x1261 bytes;
+    seg001 = paragraph 0xF4B in the load image, after the 512-byte MZ header) and its bytes at CS:00AA (0xA2, the start-up code the game reuses for the
+    book's log), from the player's DNCDPRG.EXE (version 3.7: its first instruction is seg000:0000 mov ax, 0DD1Dh); and DIALOGUE.HSQ unpacked."""
+    d = open(exe, "rb").read()
+    if d[:2] != b"MZ" or d[512:515] != bytes((0xB8, 0x1D, 0xDD)):
+        print("   (DNCDPRG.EXE is not the CD version 3.7 program: a new game starts from saves/DUNE37S0.SAV)")
+        return
+    o = os.path.join(out, "newgame")
+    os.makedirs(o, exist_ok=True)
+    open(os.path.join(o, "ds.bin"), "wb").write(d[512 + 0xF4B0:512 + 0xF4B0 + 0x1261])
+    open(os.path.join(o, "cs.bin"), "wb").write(d[512 + 0xAA:512 + 0xAA + 0xA2])
+    shutil.copyfile(os.path.join(src, "unpacked", "DIALOGUE.unp"), os.path.join(o, "dialogue.bin"))
+
+
 def node_check(web):
     """Fail early if the viewer's script has a syntax error (a stray apostrophe once broke the page)."""
     import re
@@ -323,6 +338,9 @@ def main(src=None, web=None):
     exe = os.environ.get("DUNE_EXE", "DNCDPRG.EXE")
     if os.path.exists(exe):
         eventscripts.main(exe, os.path.join(out, "text", "event_scripts.json"))
+        build_newgame(exe, src, out)
+    else:
+        print("   (no DNCDPRG.EXE: a new game starts from saves/DUNE37S0.SAV)")
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))
     print(f"sheets={len(m['images'])} sprites={sum(len(s['sprites']) for s in m['images'])} "

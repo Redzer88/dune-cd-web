@@ -63,13 +63,12 @@ Or, in a terminal from the project's folder:
 
 The first time, it:
 
-1. asks where your `DUNE.DAT` is, in a normal file window (Dune CD, version 3.7; keep `DNCDPRG.EXE` in the same folder, the cutscenes are read from it);
-2. looks for `DUNE37S0.SAV` next to it, and asks for the folder if it isn't there (see below);
-3. downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it);
-4. builds the files the browser needs (a few minutes);
-5. starts a small local server and opens the game in your browser.
+1. asks where your `DUNE.DAT` is, in a normal file window (Dune CD, version 3.7). Keep `DNCDPRG.EXE` in the same folder, as it is on the CD: the new game and the cutscenes are made from it;
+2. downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it);
+3. builds the files the browser needs (a few minutes);
+4. starts a small local server and opens the game in your browser.
 
-After that, the same command goes straight to step 5. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
+After that, the same command goes straight to step 4. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
 
 **What you need:**
 
@@ -79,7 +78,7 @@ After that, the same command goes straight to step 5. Keep the window open while
   - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
   - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay has no ready-made Windows build, so music needs it built from [AdPlug](https://github.com/adplug/adplay-unix) or the build run in WSL.
 
-**`DUNE37S0.SAV`, which a new game starts from.** Make it once in the original under DOSBox: start a new game, save straight away, and rename that save `DUNE37S0.SAV`. Without it the game still runs, and "Load from file..." loads any save from the original. (Building the start of a new game without the original is not done yet.)
+**A new game** is made the way the original makes it when it starts: from `DNCDPRG.EXE`'s own data and the start-up routines, rebuilt here. You don't need DOSBox or any save. (Only if `DNCDPRG.EXE` is missing does it fall back to `DUNE37S0.SAV`, the new-game save the original writes every time it starts.) "Load from file..." in the game's menu loads any save from the original.
 
 The launcher has been tested on macOS. Linux and Windows use the same steps but have not been tried yet: please open an issue if something goes wrong.
 
@@ -89,6 +88,7 @@ The launcher has been tested on macOS. Linux and Windows use the same steps but 
 - **node** (optional) gives a syntax check during the build.
 - Some files under `web/assets` are only for the comparison tools and are not made by the build: `cmp*`, `real_*.png`, `globe/tex.bin`, and `text/phase_*.json` and `state_*.json`. The game plays without them.
 - The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
+- `node tools/newgame_check.mjs DUNE37S0.SAV...` compares the new game made here with new-game saves written by the original: they match byte for byte, apart from the random number.
 - Add `?debug` to the game's address for the development page, with its toolbar and logs.
 
 ## Saves

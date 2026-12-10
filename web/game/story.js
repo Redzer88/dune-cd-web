@@ -58,6 +58,24 @@ let phaseHook = null, eventHook = null;
 export const setPhaseHook = f => { phaseHook = f; };
 /** Line action 3 (a1f7) starts an event script through the hook (core's eventScript, seg000:1771). */
 export const setEventHook = f => { eventHook = f; };
+/** Line action 11 (a227) calls b17a, the book's next page, through the hook (core's Game.book). */
+let bookHook = null;
+export const setBookHook = f => { bookHook = f; };
+
+/** seg000:b17a -> 96b5 -> 9f9e: the book's next page. With [C6] bit 7 set for the walk (b17a-b187), speaker 0x10's list ([AB84], script 135 = 8 x 16 + 7)
+ *  is walked with [47C2] = 0x80 (96bd-96c3; 94f3 sets nothing for a speaker of 0x10 or more): pages already said are passed over (9fb2-9fbe), and the
+ *  first whose condition holds is said: its action (a049-a05a), the book's log of noted lines (a05e-a08d, onNote(off, 0x10) when it has a topic and was
+ *  not said before), [19] = 0xFF and the said mark (a092-a097). One page per call; null when none holds. */
+export function bookPage(st, dlg, onNote, news = () => {}) {
+  const c6 = st[0xc6]; st[0xc6] = c6 | 0x80;
+  let hit = null;
+  for (const r of dialogue[135] ?? []) { const f = flagsOf(dlg, r) ?? 0; if ((f & 0x80) && !(f & 0x40)) continue; if (r.cond in conds && evalCond(conds[r.cond], st)) { hit = r; break; } }
+  if (hit) { const f = flagsOf(dlg, hit) ?? 0; say(st, { ...hit, flags_a: f }, news); if (hit.note && !(f & 0x80)) onNote?.(hit.off, 0x10); if (dlg) dlg[hit.off] |= 0x80; st[0x19] = 0xff; }
+  st[0xc6] = c6; return hit;
+}
+/** The speaker whose script holds dialogue record `off` (for the book's log, a073-a07d: [47C4]). */
+const WHO = new Map(); dialogue.forEach((recs, sc) => recs.forEach(r => { if (!WHO.has(r.off)) WHO.set(r.off, sc >> 3); }));
+export const whoSays = off => WHO.get(off) ?? 0;
 export function setPhase(st, ph, news) {
   if (phaseHook) return phaseHook(ph, news);
   if (ph > st[0x2a]) { st[0x2a] = ph; st[0xff] = 0; }
@@ -115,7 +133,7 @@ export function speak(st, dlg, r, news, hook) {
 /** Apply a spoken line's story action. */
 export function say(st, r, news) {
   const a = r.flags_a & 15, off = r.flags_a & 0x80;
-  if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; if (st[0x2a] === 1) { st[0x100b] = 1; news('Duncan Idaho arrives in the palace'); } }
+  if (a === 11 && !off) { st[0x2a]++; st[0xff] = 0; bookHook?.(); if (st[0x2a] === 1) { st[0x100b] = 1; news('Duncan Idaho arrives in the palace'); } }   // a219-a231: the next chapter, the book's next page (a227 -> b17a), then 100b at chapter 1
   if (a === 12 && !off) setPhase(st, (st[0x2a] & 0xfc) + 4, news);
   if (a === 14 && !off) st[0xc2]++;
   if (a === 3) { const b = st[0x2a];   // (a1f7 has no 'said' test, unlike a219 / a235 / a1ed: the scene runs every time the line is said)
@@ -125,9 +143,11 @@ export function say(st, r, news) {
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.
  *  Returns the lines said so far as {off, who, topic, text}, in the order of `order` (the offsets collected in play) and then the rest. */
 export function bookLines(dlg, order = [], st = null) {
-  const all = []; dialogue.forEach((recs, sc) => recs.forEach(r => {
+  const all = []; const legacy = !dlg || !(dialogue[135] ?? []).some(r => dlg[r.off] & 0x80);   // the original always has 2 (b17a twice at boot)
+  dialogue.forEach((recs, sc) => recs.forEach(r => {
     if (!r.note || !r.text) return;
-    if (sc === 135) {   // the book's own pages (script 135) come with the story: page n appears when the story phase (byte 2A) reaches its value
+    if (sc === 135 && !legacy) { if (dlg[r.off] & 0x80) all.push({ off: r.off, who: 16, topic: r.note, text: r.text, need: 0 }); }   // the book's own pages: the ones b17a has said
+    else if (sc === 135) {   // KEEP: our own saves from before b17a was ported have none of its marks; there a page appears when the story phase (byte 2A) reaches its condition's value
       const raw = conds[r.cond], need = raw && raw[0] === 1 && raw[1] === 0x2a ? (raw.length === 3 ? 1 : raw[4]) : 0;
       if (st && st[0x2a] >= need) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text, need });
     } else if (dlg && dlg[r.off] & 0x80) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text });

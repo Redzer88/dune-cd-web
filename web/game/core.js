@@ -38,6 +38,54 @@ export function encodeSave(game) {
   const f = new Uint8Array(2 + out.length); f[0] = game.st[2]; f[1] = game.st[3]; f.set(out, 2); return f;
 }
 
+/** A new game, made as the original makes it at boot (seg000:0000-0029), which ends by saving it as DUNE37S0.SAV (create_save_cl 0xFF):
+ *  ds = the program's data segment as loaded (DS:0000, 0x1261 bytes of DNCDPRG.EXE), cs = its bytes at CS:00AA (0xA2), dtab = DIALOGUE.HSQ unpacked (the
+ *  table at DS:AA76), map / map2 / tablat = MAP, MAP2 and TABLAT as in the files; bookFn = story.js bookPage for b17a. In the order the program runs:
+ *    00b0 -> 00d1: TABLAT at DS:4948 with its words byte-swapped (00d6-00e5); MAP at offset 0 of its segment ([DCFE] = 0x62FC, 0106-0114); DIALOGUE at
+ *          DS:AA76 with its first [0] / 2 words made absolute (011a -> 0098: + AA76);
+ *    00b3 -> 0169 map2_resource_func: DS:4C60 = 256 words of 7, + 1 per MAP2 byte (0xC5F9 bytes); each place (28-byte records from DS:0100 to 0xFF):
+ *          b5c5 -> map_func its x snapped to its MAP column ([si+2] = col x 65536 / row length), [si+6] = the MAP offset, the MAP byte |= 0x40, [si+10] = the
+ *          MAP2 byte there (its spice field), [si+11] = that field's count >> 4; then each troop in each place's list (6603, callback 01e0): +4 = the
+ *          place, +6 / +8 = its x / y, +12 = (+12 & 0x70) | (the place's first name & 0x0F), bit 7 flipped for first names over 3, over 5 and over 9;
+ *    00b9, 00bc: b17a twice, the book's first two pages;
+ *    0013 play_intro2 -> 0292-02be: [C5] = 0, [115] + 1, then 08f0 with dx 0x200A, bx 0x180: [4] = dx, [6] = bx, [8] = dh, [114E] = 0x1C x bh + 0xE4;
+ *    001e: [2] = 2 (hour 2 of day 1);
+ *    [0]: the last rand() of the boot's waits (d84b, dda0; rand e3cc, seeded with the BIOS clock at 00c3): one step of the game's generator from the clock.
+ *  OPEN: [11CA] is 0 or 1 in the original's new-game saves (two seen); it stays as the program has it (0). The plane's last byte reads 3 bytes past MAP
+ *  (b439: 0xC5FC bytes); APPROXIMATION: those bytes as seen in the original's saves (0, 0x20, 0). The port never reads either. */
+export function newGame({ ds, cs, dtab, map, map2, tablat }, bookFn = null, clock = Date.now()) {
+  const st = new Uint8Array(0x1261); st.set(ds.subarray(0, 0x1261));
+  const w = o => st[o] | st[o + 1] << 8, setw = (o, v) => { st[o] = v & 255; st[o + 1] = v >> 8 & 255; };
+  const row = e => [tablat[8 * e] << 8 | tablat[8 * e + 1], tablat[8 * e + 2] << 8 | tablat[8 * e + 3]];   // 00e1: the words byte-swapped
+  const mapb = Uint8Array.from(map), dlg = Uint8Array.from(dtab.subarray(0, 4496));
+  for (let k = 0, n = (dlg[0] | dlg[1] << 8) >> 1; k < n; k++) { const v = (dlg[2 * k] | dlg[2 * k + 1] << 8) + 0xaa76 & 0xffff; dlg[2 * k] = v & 255; dlg[2 * k + 1] = v >> 8; }   // 0098
+  // 0169 map2_resource_func
+  const count = new Array(256).fill(7); for (let i = 0; i < 0xc5f9; i++) count[map2[i] ?? 0] = count[map2[i] ?? 0] + 1 & 0xffff;
+  for (let si = 0x100; st[si] !== 0xff; si += 0x1c) {
+    const dx = w(si + 2), y = w(si + 4) << 16 >> 16, [start, half] = row(Math.abs(y)), bp = 2 * half & 0xffff;
+    const p = bp * dx, col = Math.floor(p / 65536) + (Math.floor(p / 32768) & 1), di = 0x62fc + (y < 0 ? -start : start) + col & 0xffff;   // b58b-b59d
+    setw(si + 2, Math.floor(col * 65536 / bp) & 0xffff); setw(si + 6, di); mapb[di] |= 0x40;   // b5c8-b5cc, 019e, 01a1
+    st[si + 0x10] = map2[di]; st[si + 0x11] = count[map2[di]] >> 4 & 255;   // 01a5-01bd
+  }
+  for (let di = 0x100; st[di] !== 0xff; di += 0x1c) {
+    const dx = w(di + 2), bx = w(di + 4);
+    for (let t = st[di + 9], guard = 0; t && guard < 68; guard++) { const s = 0x8aa + 27 * (t - 1);   // 6603 / 6906
+      setw(s + 4, di); setw(s + 6, dx); setw(s + 8, bx);   // 01e0-01e6
+      const al = st[di] & 0x0f; let ah = st[s + 0x12] & 0x70; for (const lim of [3, 5, 9]) { if (al <= lim) break; ah ^= 0x80; } st[s + 0x12] = al | ah;   // 01e9-0208
+      t = st[s + 1]; }
+  }
+  // the save's map plane: bits 4-5 of each MAP byte, four to a byte (b42d-b450)
+  const m = new Uint8Array(0xc5fc); m.set(mapb.subarray(0, 0xc5f9)); m[0xc5fa] = 0x20;   // APPROXIMATION: past MAP's end, as in the original's saves
+  const plane = new Uint8Array(0x317f); for (let k = 0; k < 0x317f; k++) plane[k] = (m[4 * k] >> 4 & 3) << 6 | (m[4 * k + 1] >> 4 & 3) << 4 | (m[4 * k + 2] >> 4 & 3) << 2 | (m[4 * k + 3] >> 4 & 3);
+  const g = new Game(st, dlg, plane); g.st = st; g.dlg = dlg; g.extra.savCs = Array.from(cs.subarray(0, 0xa2), x => x.toString(16).padStart(2, '0')).join(''); g.bookFn = bookFn;
+  g.book(); g.book();   // 00b9, 00bc
+  st[0xc5] = 0; st[0x115] = st[0x115] + 1 & 255;   // 02a2, 02b4
+  setw(4, 0x200a); setw(6, 0x180); st[8] = 0x20; setw(0x114e, 0x1c * 1 + 0xe4);   // 02b8-02be -> 08f0-090b
+  setw(2, 2);   // 001e
+  const seed = Math.floor(clock / 54.925) & 0xffff, x = seed * 0xcbd1; setw(0, ((x & 0xffff) + 1 >> 8 & 255) | (Math.floor(x / 65536) & 255) << 8);   // e3cd-e3db
+  return g;
+}
+
 // seg000:00e7: how far a troop steps across per step at each row |y|: 65536 / (2 * the row's width in TABLAT), rounded (set from TABLAT by the page; 165 = the equator's until then)
 let XSTEP = new Array(99).fill(165);
 // DS:1141: the worm risk for harvesters, by the place's first name (index = sietch byte 0: 1 Arrakeen, 2 Carthag, 3 Tuono ... 12 Celimyn); compared with a random byte
@@ -895,18 +943,28 @@ export class Game {
     this.battleCheck();   // 1b8d -> 1bec: every hour ends with the battle check (503c when [2B] is up)
   }
   // ---- the story's chapters (set_game_phase seg000:121f and its handlers, the word table at cs:11E7 indexed by [2A] / 2) ----
-  /** seg000:121f set_game_phase: only forward; [2A] = ph, [FF] = 0, then the chapter's handler (up to phase 0x6C).
-   * NOT PORTED: b17a (96b5: the line of speaker 0x10 that 9f9e picks with mask 0x80 is marked said; the dialogue table is outside DS). */
+  /** seg000:121f set_game_phase: only forward; [2A] = ph, [FF] = 0, the book's next page (122d -> b17a, `book`), then the chapter's handler (up to phase 0x6C). */
   /** seg000:1071: chapter 0x15 written directly (from the idle loop 2b2a, see ui.js): [FB]... the records, the Emperor's demands begin (2090: [118D] = the day,
-   * then the first demand 20d2), notices on ([0A] bit 1) and notice 1. NOT PORTED: b17a. */
+   * then the first demand 20d2), notices on ([0A] bit 1) and notice 1; then the book's next page (2bc1 -> b17a). */
   chapter15(news = m => this.say(m)) {
     const st = this.st; st[0xff] = 0; st[0x2a] = 0x15; st[0xfdb] = 1; this.setw(0x1018, 0x200b); this.setw(0x101a, 0x180); st[0xfe8] = 10; st[0xd5] = 0xff;
-    this.setw(0x118d, this.time >> 4); this.newDemand(); st[0x0a] |= 1; this.notice(1);
+    this.setw(0x118d, this.time >> 4); this.newDemand(); st[0x0a] |= 1; this.notice(1); this.book();
   }
   setPhase(ph, news = m => this.say(m)) {
     const st = this.st; if (ph <= st[0x2a]) return;
-    st[0x2a] = ph; st[0xff] = 0;
+    st[0x2a] = ph; st[0xff] = 0; this.book();
     if (ph <= 0x6c) this.chapter(ph, news);
+  }
+  /** seg000:b17a: the book's next page (story.js bookPage, handed in as `bookFn` by the page, which has the dialogue); nothing without it. */
+  book() { return this.bookFn?.(this) ?? null; }
+  /** seg000:a05e-a08d: a line with a topic, said for the first time, goes on the book's log: the word (record (off - 2) / 4) | (speaker << 11) at
+   *  CS:[[11BD]], a 0 word after it, [11BD] += 2. The log lives in the code segment (CS:00AA, the start-up code's bytes reused) and is saved there
+   *  (b452); here it is extra.savCs. Writes past the 0xA2 saved bytes are not kept. extra.bookOrder keeps the same lines by offset for the page. */
+  noteSaid(off, who) {
+    (this.extra.bookOrder ??= []).push(off);
+    const p = this.w(0x11bd), cs = this.extra.savCs ? Uint8Array.from(this.extra.savCs.match(/../g), x => parseInt(x, 16)) : new Uint8Array(0xa2), v = ((off - 2) >> 2 | who << 11) & 0xffff;
+    for (const [a, b] of [[p, v], [p + 2, 0]]) { const i = a - 0xaa; if (i >= 0 && i + 1 < 0xa2) { cs[i] = b & 255; cs[i + 1] = b >> 8; } }
+    this.extra.savCs = Array.from(cs, x => x.toString(16).padStart(2, '0')).join(''); this.setw(0x11bd, p + 2 & 0xffff);
   }
   /** seg000:425b: place record di becomes known (+0A bit 7 cleared, +0B = 0); a sietch (+8 < 0x20) counts in [27], and the one whose first word is 0x603 starts phase 0x10 (4273). */
   reveal(di, news = m => this.say(m)) {   // seg000:105b (a chapter's list of places to reveal)

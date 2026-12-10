@@ -30,3 +30,9 @@ The dialogue actions (`lineAction`, a1xx table), the Emperor's shipment (2566, 2
 
 ## End-to-end check of the ending (2026-12-10)
 Fresh test tab (127.0.0.1, saves blocked), Paul staged at the Harkonnen palace entrance (area 0x30, room 1) at phase 0x7C, `roomMove(s,'up',2)` (4072 -> 16fc): phase became 0xC8, script 128F ran, the credits rolled (Thufir, Stilgar, Baron, Feyd, Chani, Kynes ...) and the game reached `over = 'THE END'` with the end scene up. Staged start, not a played route: the climb from phase 93 to 0x7C (war, shield, Gurney, worms) is covered only by the chapter-handler emulator checks, not by one continuous play.
+
+## Audit of the climb from phase 93 to the palace (2026-12-10)
+- Phases 93-108 (chapters 23-27) are advanced by few things: chapter 23's epidemic sub-steps (dialogue, with Chani left at Habbanya-Timin), 0x60 (`chaniFree`, 11cb), 0x64 (`chiefCheck`, 1ebe, a freed troop's leader talk), and the chapter handlers 96 / 100 (01f13 = `releaseEvent`). All are ported and emulator-checked; no phase in 93-108 lacks a route in our code.
+- The ending itself needs no phase: Paul at 0x3002 sets 0xC8 (4072 -> 16fc). The palace record (011C) is known from the start and `canEnter` allows room 1 -> 2, so nothing in our port blocks walking in.
+- The real gate is flying there: over land flagged 0x30 (Harkonnen) the zone counter (4192, `f.zone` -0x20 per step) shoots the ornithopter down after 8 steps (gameOver 2). Checked in a test tab on the phase-100 save: the flight to the palace reaches the Harkonnen-zone warning (CHANGE DESTINATION / IGNORE WARNING) as the game's does. The land turns Atreides only as forts are taken (5d36 / 73bf `attackWon`), so the way in is the war: spies find forts, armed army troops take them.
+- NOT verified: one continuous play of that war (finding forts, taking enough land that the palace is reachable in under 8 zone steps). Each routine is emulator-checked; the chain is not.

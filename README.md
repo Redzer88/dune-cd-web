@@ -70,6 +70,14 @@ The first time, it:
 
 After that, the same command goes straight to step 4. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
 
+**If your game is a disc image (`.iso`).** `DUNE.DAT` and `DNCDPRG.EXE` are in the top folder of the CD, so open the image first:
+
+- **Mac:** double-click the `.iso`; it shows up as a drive in Finder.
+- **Windows:** right-click the `.iso` and choose **Mount**; it shows up as a new drive.
+- **Linux:** open it from your file manager, or `sudo mount -o loop Dune.iso /mnt`.
+
+Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it into any folder, and pick it there. Only the build reads them, so you can eject the image once it's done (mount it again if you use `--rebuild`). A `.bin` / `.cue` image needs converting to `.iso` first, for example with `bchunk`.
+
 **What you need:**
 
 - **Python 3.** That's all you need to build and play.

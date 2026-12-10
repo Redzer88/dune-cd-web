@@ -24,7 +24,7 @@ I'm putting the code here so other fans can poke around and tinker with it the s
 
 ### How it was made
 
-I built this with the help of Claude Code (Anthropic's AI coding assistant). Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work, warts and all.
+I built this with the help of Claude Code. Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work, warts and all.
 
 ### Copyright, credits and contributing
 

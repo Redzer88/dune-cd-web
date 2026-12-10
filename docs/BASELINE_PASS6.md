@@ -27,3 +27,6 @@ Method: not the markers (passes 1-5) but the numbers. The player's own `DNCDPRG.
 ## Still not covered by a differential run
 
 The dialogue actions (`lineAction`, a1xx table), the Emperor's shipment (2566, 25dd), the comms-room routines, the equipment screen's own handlers, spying reports' text, the cutscene scripts. Each needs a staging case like the ones in `tools/emu_cases.sh`.
+
+## End-to-end check of the ending (2026-12-10)
+Fresh test tab (127.0.0.1, saves blocked), Paul staged at the Harkonnen palace entrance (area 0x30, room 1) at phase 0x7C, `roomMove(s,'up',2)` (4072 -> 16fc): phase became 0xC8, script 128F ran, the credits rolled (Thufir, Stilgar, Baron, Feyd, Chani, Kynes ...) and the game reached `over = 'THE END'` with the end scene up. Staged start, not a played route: the climb from phase 93 to 0x7C (war, shield, Gurney, worms) is covered only by the chapter-handler emulator checks, not by one continuous play.

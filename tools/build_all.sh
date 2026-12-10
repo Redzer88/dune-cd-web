@@ -30,9 +30,13 @@ want text && { say "text, conditions, dialogue"; mkdir -p "$SRC/text"
   $PY -I tools/dialogue_actions.py "$SRC/text" "$SRC/text/dialogue_actions.json"; }
 want rooms && { say "room pictures"; $PY -I tools/sal.py "$SRC/raw" "$SRC/unpacked" "$SRC/rooms"
   if [ -n "$DUNE_LST" ]; then $PY -I tools/roomtable.py "$DUNE_LST" "$SRC/text/room_table.json"; else echo "   (no DUNE_LST: room_table.json not made; the game needs it, see the README)"; fi; }
+have() { command -v "$1" >/dev/null 2>&1; }
+want video && ! have ffmpeg && { echo "== videos skipped: ffmpeg is not installed (the game plays without its videos)"; STAGES=$(echo " $STAGES " | sed 's/ video / /'); }
+want music && { have adplay && have ffmpeg || { echo "== music skipped: adplay and ffmpeg are needed (the game plays without music)"; STAGES=$(echo " $STAGES " | sed 's/ music / /'); }; }
 want video && { say "videos"; mkdir -p "$SRC/video" "$SRC/mp4"
   for f in "$SRC"/raw/*.HNM; do n=$(basename "$f" .HNM); $PY -I tools/hnm.py "$f" "$SRC/video/$n" - "$SRC/unpacked" >/dev/null; done
   $PY -I tools/make_videos.py "$SRC/video" "$SRC/mp4"; }
 want music && { say "music"; $PY -I tools/music.py "$SRC/raw" "$SRC/music"; sh tools/render_music.sh "$SRC/raw" "$SRC/music_wav"; }
-want web && { say "browser assets"; DUNE_EXE="$DUNE_DIR/DNCDPRG.EXE" $PY -I tools/build_web.py "$SRC" "$WEB"; }
+want web && { say "browser assets"; if [ -n "$SAVES_DIR" ]; then mkdir -p "$SRC/dosbox/c/DUNECD"; cp "$SAVES_DIR"/*.SAV "$SAVES_DIR"/*.sav "$SRC/dosbox/c/DUNECD/" 2>/dev/null || true; fi
+  [ -f "$SRC/dosbox/c/DUNECD/DUNE37S0.SAV" ] || echo "   (no DUNE37S0.SAV: a new game needs it, see the README)"; DUNE_EXE="$DUNE_DIR/DNCDPRG.EXE" $PY -I tools/build_web.py "$SRC" "$WEB"; }
 say done

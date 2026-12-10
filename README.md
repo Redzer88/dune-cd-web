@@ -54,20 +54,46 @@ Playable in a browser from a new game through the strategy layer, the story, tra
 
 ## Running it
 
-You need Python 3, `ffmpeg`, `node` and (for the music) `adplay` (`brew install adplay ffmpeg` on a Mac). Then, from the repository root:
+There are two steps: **build the game once** from your own copy, then **play** it in your browser as often as you like.
+
+### 1. Build (once)
+
+This turns your `DUNE.DAT` into the files the browser needs. You only do it once (or again after updating this project).
+
+You need:
+
+- **Python 3**, to run the build tools.
+- **ffmpeg**, to convert the game's videos and music. Without it, the game builds without videos or music.
+- **adplay**, to render the original AdLib music. Without it, the game builds without music.
+- **node** (optional), only for a syntax check during the build.
+
+On a Mac: `brew install python ffmpeg adplay node`. Then, from the repository root:
 
 ```sh
-DUNE_DIR=/path/to/your/dune tools/build_all.sh      # DUNE_DIR holds DUNE.DAT and DNCDPRG.EXE
-python3 -I tools/serve_web.py                       # then open http://localhost:8801/game.html
+DUNE_DIR=/path/to/your/dune SAVES_DIR=/path/to/your/saves DUNE_LST=/path/to/DNCDPRG.lst tools/build_all.sh
 ```
 
-`tools/build_all.sh` runs the stages in order (`extract unpack images text rooms video music web`; name stages to run only those). Three things it cannot make for you:
+- `DUNE_DIR` is the folder holding your `DUNE.DAT` and `DNCDPRG.EXE` (Dune CD, version 3.7).
+- `SAVES_DIR` is a folder with your saves, including **`DUNE37S0.SAV`, which a new game starts from**. Make it once in the original under DOSBox: start a new game, save straight away, and rename that save `DUNE37S0.SAV`. (Building the start of a new game without the original is not done yet.)
+- `DUNE_LST` is OpenRakis's `DNCDPRG.lst`, downloaded from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`). The room layouts are read from it.
 
-- **A start save.** A new game loads `web/assets/saves/DUNE37S0.SAV`, a save made in the original under DOSBox at the very start of a new game. Make one (start the original, begin a new game, save to Log 1... and copy it as `DUNE37S0.SAV`) and put your saves in `SAVES_DIR` (default `source_assets/dosbox/c/DUNECD`). Making the start state without the original is not done yet.
-- **The room table** (`room_table.json`). It is read from the OpenRakis disassembly listing: download `DNCDPRG.lst` from their Cryogenic repository and pass `DUNE_LST=/path/to/DNCDPRG.lst`.
-- **Reference and analysis files** the game does not load: `web/assets/cmp*`, `real_*.png` (captures of the original), `globe/tex.bin`, and in `text/` the `phase_*.json` and `state_*.json` notes. The script does not make them and the game plays without them.
+The build runs in stages (`extract unpack images text rooms video music web`). You can name stages to run only those.
 
-The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
+### 2. Play
+
+You only need a web browser, plus Python to serve the files: browsers won't run the game from a double-clicked file.
+
+```sh
+python3 -I tools/serve_web.py
+```
+
+Then open http://localhost:8801/game.html. None of the build tools are needed to play.
+
+### For developers
+
+- Some files under `web/assets` are only for the comparison tools and are not made by the build: `cmp*`, `real_*.png`, `globe/tex.bin`, and `text/phase_*.json` and `state_*.json`. The game plays without them.
+- The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
+- Add `?debug` to the game's address for the development page, with its toolbar and logs.
 
 ## Saves
 

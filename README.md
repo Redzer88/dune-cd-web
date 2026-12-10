@@ -46,7 +46,7 @@ The first goal is a port that behaves like the original, not an improved one. Th
 
 ## Status
 
-Playable in a browser from a new game through the strategy layer, the story, trade, troops and the war to the ending (staged tests reach the throne room, the credits and the final picture). A continuous play of the whole war has not been verified yet. See `docs/BASELINE_PASS6.md` for what has been checked and what has not.
+Playable in a browser from a new game through the strategy layer, the story, trade, troops and the war to the ending: the game has been played through to the fall of the Harkonnen palace and the end credits. See `docs/BASELINE_PASS6.md` for what has been checked against the original and what has not.
 
 ## Running it
 

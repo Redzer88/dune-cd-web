@@ -529,7 +529,10 @@ const LIPRECT = [[66, 55, 99, 86], [47, 84, 105, 114], [63, 89, 140, 136], [68, 
 const LIPHEAD = { LETO: 0, JESS: 1, HAWA: 2, IDAH: 3, GURN: 4, STIL: 5, KYNE: 6, CHAN: 7, HARA: 8, BARO: 9, FEYD: 10, EMPR: 11, HARK: 12, SMUG: 13, FRM1: 14, FRM2: 15, FRM3: 16 };
 const CARDSEQ = (sheet, seq, purple) => sheet === 'EMPR' ? [5, 5] : sheet === 'SMUG' ? [6 + 2 * seq, 7 + 2 * seq] : purple ? [5, 6] : [8, 9];
 async function headCanvas(w, still = false, raw = false) {   // raw: without the CRT look (a vision draws it into its own picture, which gets the look once)   // still: no lip sync (a vision's speaker: his mouth stays at rest)
-  const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w), lists = H.seqs[seq];
+  const sheet = w.headSheet ?? HEADSHEET[w.id], H = HEADS[sheet], seq = headSeq(w);
+  // 91a6-91b2: for the Harkonnen captain (person 0x0C) once held ([10A7] bit 0x10) [0F0] = 0x0A, and 995f / 9aa2 add it to the sequence's word index: the sheet's
+  // second set of sequences (5-9: the handcuffed captain) is used instead of the first (0-4)
+  const heldOff = () => sheet === 'HARK' && (g.st[0x10a7] & 0x10) && H.seqs.length > 9 ? 5 : 0, lists = H.seqs[seq + heldOff()];
   await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
   const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
   const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
@@ -580,7 +583,7 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
   };
   // (the timer stops when the head leaves the page, not before it is put there: the intro builds the next head while the screen fades)
   paint(); clearInterval(headTimer);
-  headTimer = setInterval(() => { if (!shown.isConnected) { if (shown._on) clearInterval(headTimer); return; } shown._on = true; if (tick++ % 4 === 0) { const pool = fixedSeq ? lists : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length))]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // 994f: with [47D0] = 0 one of the first four sequences at random; with [47D0] set (a troop leader, 9123; the smuggler) always sequence [47D0] - 1, so his face stays his
+  headTimer = setInterval(() => { if (!shown.isConnected) { if (shown._on) clearInterval(headTimer); return; } shown._on = true; if (tick++ % 4 === 0) { const pool = fixedSeq ? H.seqs[seq + heldOff()] : H.seqs[Math.floor(Math.random() * Math.min(4, H.seqs.length)) + heldOff()]; list = pool[Math.floor(Math.random() * pool.length)]; } paint(); }, 80);   // 994f: with [47D0] = 0 one of the first four sequences at random; with [47D0] set (a troop leader, 9123; the smuggler) always sequence [47D0] - 1, so his face stays his
   if (!V.cuOn && V.mirror) { shown.style.transition = 'none'; shown.style.transform = 'translateX(-25%)'; shown.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { shown.style.transition = 'transform .35s ease-out, opacity .25s'; shown.style.transform = ''; shown.style.opacity = ''; })); }   // the head slides in: only in Paul's mirror (the user's recording). A close-up conversation shows the head at once - nothing in 9197-9c25 slides it in (baseline: the slide was added by an early guess and is gone)
   return shown;
 }

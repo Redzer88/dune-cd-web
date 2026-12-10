@@ -668,9 +668,12 @@ async function creditsRoll() {
         else { const fake = c.area === 0x20 ? g.sietch(0) : { k: 1, area: c.area }, rec = areaOf(fake)?.rooms[c.room - 1]; if (rec) sc.append(h('img', { src: 'assets/rooms/' + salOf(fake).files[rec.layout] })); }
         V.cuOn = false; zoomBack(sc, c.head); V.cuOn = true; sc.append(await headCanvas({ id: c.head, name }));
       }
-      // 15a8: the cast name ([11EB]) in the game's own font (font_draw_phrase_or_command_string_with_color_at_pos) at (10, 157), below the picture on a cleared screen.
-      // APPROXIMATION: our scene has no rows below 152, so it is drawn at the bottom-left of the picture (y 142) in white; the game's colour is not read.
-      { const nm = h('canvas', { width: 320, height: 152, class: 'pic', style: 'z-index:3;background:none' }), nx = nm.getContext('2d'); tallText(nx, name.trim(), 10, 142, '#fff'); sc.append(nm); }
+      // 15a8: the cast name ([11EB]) at (10, 157) with the font selected by 0d08f ([2518] = d16a): resource 0x13 = GENERIC.HSQ, one gold sprite per character (sprite
+      // char - 0x20, advance = its width + 2). The game draws it below the picture on a cleared screen; our scene has no rows below 152, so it is drawn at the picture's
+      // bottom (y 134): APPROXIMATION of the row only.
+      { const nm = h('canvas', { width: 320, height: 152, class: 'pic', style: 'z-index:3;background:none' }), nx = nm.getContext('2d'); nx.imageSmoothingEnabled = false; let px = 10;
+        for (const ch of name.trim()) { const k = ch.charCodeAt(0) - 0x20; if (k < 0 || k > 90) continue; const gi = await loadImg(`assets/img/GENERIC_${String(k).padStart(3, '0')}.png`); if (gi?.naturalWidth) { nx.drawImage(gi, px, 134); px += gi.naturalWidth + 2; } else px += 6; }
+        sc.append(nm); }
       document.getElementById('scene')?.replaceWith(sc);
     });
     await new Promise(r => setTimeout(r, 3000));

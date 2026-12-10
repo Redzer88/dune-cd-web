@@ -4,6 +4,32 @@ A browser port of the game engine of **Cryo's *Dune* (1992, CD version)**, writt
 
 > **Unofficial fan project.** It is not made, licensed or endorsed by Cryo, Virgin Interactive, the owners of the *Dune* game rights, or the Herbert estate. It is non-commercial. *Dune* is a trademark of its owners.
 
+## Why this exists
+
+I was fascinated by Cryo's *Dune* as a child, and it was my first introduction to Frank Herbert's universe. I've come back to it again and again since I was 12 or 13, and now at 38 it still hasn't lost its hold on me. The 256-colour VGA art will never compare to modern graphics, but to me it was a work of art then and still is now. Its palette, atmosphere and voice acting are all excellent. Over the years I slowly learned its dynamics and economy, and I only finished it for the first time in my mid-twenties, with some help from the online forums of the day. Something about it keeps bringing me back.
+
+### Why I rebuilt it in JavaScript
+
+Mostly because I could. I wanted to see how the game was designed, and as someone who enjoys getting under the hood, working out how its logic was built was reason enough.
+
+There was another reason. As much as I love the game, parts of it can be laborious and repetitive. The pacing drags, especially from the middle to the end. Ecology, as many fans have felt, is an underwhelming strategy, and the interface can be clunky.
+
+This release is the **baseline**: as faithful a recreation of the original as I could make. Later I plan my own changes, aimed at pacing, the interface, and the depth of ecology, economy and the military campaign. I don't intend to expand or rewrite the story. The VGA art, voice acting and story are what make the game what it is, and they stay.
+
+I'm sharing the code so other fans can explore and tinker with it the same way. It runs in a modern web browser, with no DOSBox or other emulator needed to play.
+
+### How it was made
+
+I built this with the help of Claude Code (Anthropic's AI coding assistant). The rules, timings and text were taken from the original game's own code and data, and routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work.
+
+### Copyright, credits and contributing
+
+This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those belong to several parties, some of which no longer exist. To play, you need your own copy of the game (see *Running it*). My own code here is released under the MIT licence. That licence does not cover the original game.
+
+This would not have been possible, or would have been far more laborious, without the [OpenRakis](https://github.com/OpenRakis) project's disassembly of the game's program, which helped enormously with mapping its routines.
+
+I've worked to match the original as closely as I can, but there will be bugs I missed in testing. Please report them, ideally with a screenshot or save from the original showing the difference, and I'll work through them. You're also welcome to build on this, or to make your own modifications.
+
 ## You need your own copy of the game
 
 This repository contains **no part of the original game**: no programs, graphics, sound, music, text or saves. You must own the game (CD version 3.7) and supply `DUNE.DAT` yourself. The tools here read your copy and build the files the browser engine needs. Everything they produce goes in `source_assets/` and `web/assets/`, which are git-ignored and must never be committed or shared.

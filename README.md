@@ -67,7 +67,11 @@ You need:
 - **adplay**, to render the original AdLib music. Without it, the game builds without music.
 - **node** (optional), only for a syntax check during the build.
 
-On a Mac: `brew install python ffmpeg adplay node`. Then, from the repository root:
+- **On a Mac:** `brew install python ffmpeg adplay node`
+- **On Linux (Debian or Ubuntu):** `sudo apt install python3 ffmpeg adplay nodejs`
+- **On Windows:** the build is a shell script, so run it inside **WSL** (Windows Subsystem for Linux). In PowerShell, run `wsl --install` once and restart; then open the Ubuntu app it adds and run the Linux line above. Your Windows drives are under `/mnt/c/...` there, so a game in `C:\Games\Dune` is `/mnt/c/Games/Dune`.
+
+Then, from the repository root (in a terminal, or in the Ubuntu window on Windows):
 
 ```sh
 DUNE_DIR=/path/to/your/dune SAVES_DIR=/path/to/your/saves DUNE_LST=/path/to/DNCDPRG.lst tools/build_all.sh
@@ -88,6 +92,10 @@ python3 -I tools/serve_web.py
 ```
 
 Then open http://localhost:8801/game.html. None of the build tools are needed to play.
+
+On Windows, run that line in the same Ubuntu (WSL) window and open the address in your normal Windows browser. If you have Python installed on Windows itself, `py -I tools\serve_web.py` in PowerShell works too.
+
+The build has been tested on macOS. Linux and Windows (WSL) use the same tools and should work the same way, but they have not been tried yet: please open an issue if something goes wrong.
 
 ### For developers
 

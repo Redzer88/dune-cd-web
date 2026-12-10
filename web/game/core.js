@@ -16,7 +16,26 @@ export function decodeSave(buf) {
   while (i < end) { if (d[i] === marker) { out.fill(d[i + 2], o, o + d[i + 1]); o += d[i + 1]; i += 3; } else out[o++] = d[i++]; }
   // the dialogue table (4496 bytes, with the game's said-marks) is saved 4600 bytes before the state block
   // the image starts with the map plane: bits 4-5 of every MAP byte (who holds that piece of land), two bits per byte, 0x317F bytes (seg000:b427 / b473)
-  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496), plane: out.slice(0, 0x317f) };
+  return { time: d[0] | d[1] << 8, state: out.slice(o - 0x1261, o), dlg: out.slice(o - 0x1261 - 4600, o - 0x1261 - 4600 + 4496), plane: out.slice(0, 0x317f),
+    cs: out.slice(0x317f, 0x317f + 0xa2), dsTail: out.slice(o - 0x1261 - 104, o - 0x1261) };   // cs = the 0xA2 bytes of code-segment data (CS:00AA), dsTail = the last 104 bytes of the DS:AA76 block after the dialogue table: kept as loaded
+}
+
+/** seg000:b427 create_save_in_memory + b4ea compress_sav: the game's own save file. The image is the map plane (0x317F), CS:00AA (0xA2 bytes), DS:AA76 (0x11F8 bytes: the dialogue
+ *  table, 4496, and 104 more) and the state (0x1261); the stream is run-length coded with marker 0xF7 (a run of 3 or more, or any 0xF7: marker, count, value; a run of 2 is written out),
+ *  runs at most 255; the header is the time, the marker, the last count, and the length from byte 2 (the header's 4 bytes included); the file is the time and that stream.
+ *  The pieces the page does not model (cs, dsTail) are the ones the file was loaded with (game.extra.savCs / savTail, hex), zeros for a game that has none. */
+export function encodeSave(game) {
+  const hexb = (h, n) => h ? Uint8Array.from(h.match(/../g), x => parseInt(x, 16)) : new Uint8Array(n);
+  const img = new Uint8Array(0x317f + 0xa2 + 0x11f8 + 0x1261); let o = 0;
+  img.set(game.plane ?? new Uint8Array(0x317f), o); o += 0x317f; img.set(hexb(game.extra.savCs, 0xa2), o); o += 0xa2;
+  img.set(game.dlg ?? new Uint8Array(4496), o); o += 4496; img.set(hexb(game.extra.savTail, 104), o); o += 104; img.set(game.st.subarray(0, 0x1261), o);
+  const out = [0xf7, 0, 0, 0]; let i = 0, last = 0;
+  while (i < img.length) {
+    const v = img[i]; let n = 1; while (i + n < img.length && img[i + n] === v && n < 255) n++; last = n; i += n;
+    if (v === 0xf7 || n >= 3) out.push(0xf7, n, v); else for (let k = 0; k < n; k++) out.push(v);   // b504-b52f
+  }
+  const len = out.length; out[1] = last; out[2] = len & 255; out[3] = len >> 8;
+  const f = new Uint8Array(2 + out.length); f[0] = game.st[2]; f[1] = game.st[3]; f.set(out, 2); return f;
 }
 
 // seg000:00e7: how far a troop steps across per step at each row |y|: 65536 / (2 * the row's width in TABLAT), rounded (set from TABLAT by the page; 165 = the equator's until then)

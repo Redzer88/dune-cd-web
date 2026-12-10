@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
-import { Game, decodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
+import { Game, decodeSave, encodeSave, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
 const ASSET_V = Date.now().toString(36);
@@ -210,16 +210,31 @@ function loadGameSlot(k) { let d = null; try { d = localStorage.getItem(gameSlot
 async function slotMenu(kind, done) {   // DS:207C (save: Log 1, Log 2) / DS:208C (load: the four), then Cancel (COMMAND1 0xA3); a slot without a save greyed
   // after a save (b371) the command box holds only SAVE SUCCESSFUL / SAVE ERROR for 0x12C ticks (1.5 s; a click ends it), then the menu before (d2e2)
   if (kind.note) { clearTimeout(V.noteTimer); V.noteTimer = setTimeout(done, 1500); return [[kind.note, () => { clearTimeout(V.noteTimer); done(); }]]; }
+  if (kind === 'savefile') {   // OURS (the original wrote its files to disk itself): the games held here as the original's own DUNE37S?.SAV files, to download
+    const ks = [1, 2, 3, 4], ts = await Promise.all(ks.map(slotTime));
+    return [['Current game', () => { persist(); let d = null; try { d = localStorage.getItem('dune.game'); } catch {} if (d) downloadSave('DUNENOW.SAV', d); done(); }],
+      ...ks.map((k, i) => [slotLabel(k, ts[i]), () => { let d = null; try { d = localStorage.getItem(gameSlotKey(k)); } catch {} if (d) downloadSave(`DUNE37S${k}.SAV`, d); done(); }, ts[i] == null]),
+      [COMMAND1[0xa2].trim(), done]]; }
   const ks = kind === 'save' ? [1, 2] : [1, 2, 3, 4], ts = await Promise.all(ks.map(slotTime));
   return [...ks.map((k, i) => [slotLabel(k, ts[i]), () => { if (kind === 'save') { V.globeMenu = { note: (writeGameSlot(k) ? COMMAND1[0x112] : COMMAND1[0x113]).trim() }; render(); } else loadGameSlot(k); }, kind === 'load' && ts[i] == null]),
+    kind === 'save' ? ['Save to file...', () => { V.globeMenu = 'savefile'; render(); }] : ['Load from file...', () => loadSaveFile()],
     [COMMAND1[0xa2].trim(), done]]; }
+// the page's saves as the original's own file format (core.encodeSave: checked byte for byte against the original's files)
+const unhex = t => t ? Uint8Array.from(t.match(/../g), x => parseInt(x, 16)) : null;
+function downloadSave(name, json) {
+  try { const q = JSON.parse(json), bytes = encodeSave({ st: unhex(q.st), dlg: unhex(q.dlg), plane: unhex(q.plane), extra: q.extra ?? {} });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch {} }
+function loadSaveFile() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sav,.SAV'; inp.style.display = 'none';
+  inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return; try { V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; await start(f.name, await f.arrayBuffer()); } catch { V.globeMenu = { note: COMMAND1[0x113].trim() }; render(); } };
+  document.body.append(inp); inp.click(); }
 function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
 // and keeping the flight music on)
 function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
-async function start(name) {
+async function start(name, buf = null) {
   stopFlight(); V.saveName = name; V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; clearInterval(globeTimer);
-  const sv = decodeSave(await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); wire(g); V.conv = null; T.tidyVendors(g);
+  const sv = decodeSave(buf ?? await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); g.extra.savCs = hex(sv.cs); g.extra.savTail = hex(sv.dsTail); wire(g); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;   // seg000:80c8 (troop 3's route list [4718..471C] and [4738] cleared)
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;

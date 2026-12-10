@@ -39,6 +39,10 @@ python3 -I tools/serve_web.py                       # then open http://localhost
 
 The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
 
+## Saves
+
+The game's own Save and Load menus keep saves in the browser's storage. "Save to file..." in the Save menu downloads a save (the current game, Log 1, Log 2, the last entering a place, the last entering a new sietch) as a real `DUNE37S?.SAV` in the original's format, and "Load from file..." in the Load menu reads one, including files made by the original under DOSBox. A file written here has the pieces of the original's file that the port does not model (the code-segment bytes) from the save the game was loaded from. `node tools/save_roundtrip.mjs` checks that decoding and writing again gives back your own original saves byte for byte.
+
 ## Credits
 
 - The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project: the [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`), by Kevin Ferrare, Maximilien Noal and contributors, licensed under the Apache License 2.0. It is not included here. Download it from them if you want to run the tools that read it (for example `tools/roomtable.py`). Their .NET reimplementation, Cryogenic, runs the original program on an emulator and is a good alternative if you prefer the desktop.

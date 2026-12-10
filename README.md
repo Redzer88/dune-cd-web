@@ -35,7 +35,7 @@ Python 3 and `ffmpeg` are needed. The emulator checks also need `unicorn` and a 
 
 ## Credits
 
-- The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project (the [Cryogenic](https://openrakis.github.io/Cryogenic/) repository). It is not included here. Some tools expect you to obtain it from them, under their terms. Their .NET reimplementation, Cryogenic, is a good alternative if you prefer desktop.
+- The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project: the [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`), by Kevin Ferrare, Maximilien Noal and contributors, licensed under the Apache License 2.0. It is not included here. Download it from them if you want to run the tools that read it (for example `tools/roomtable.py`). Their .NET reimplementation, Cryogenic, runs the original program on an emulator and is a good alternative if you prefer the desktop.
 - The game was made by Cryo Interactive.
 
 ## Licence

@@ -221,7 +221,7 @@ async function start(name) {
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
   if (st[4] > 1 && g.sietch(V.k).area === st[5]) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
-  V.msg = name === 'DUNE37S0.SAV' ? 'A new game begins: day 1, in the palace.' : 'A new game is loaded from ' + name + '.';
+  V.msg = '';   // (no message: the original shows none)
   g.extra.gurneyAt = null; V.mp = null; V.mapFrom = null; V.takeoff = null; V.bust = 10; V.desert = false; V.mode = null; V.overlay = false; V.conv = null; V.orniTot = null;
   persist(); render();
 }
@@ -388,7 +388,7 @@ function scriptSay(n) {
   const ev = []; if (noteOf(pick) && g.dlg && !(g.dlg[pick.off] & 0x80)) (g.extra.bookOrder ??= []).push(pick.off);
   speak(st, g.dlg, pick, e => ev.push(e), a => g.lineAction(a, n)); st[0x23] = n;
   const w = { id: n, name: PEOPLE[n] ?? 'A Fremen' }; V.conv = { n, script: true, last: pick }; startVoice(w, pick);
-  V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); return true;
+  V.msg = `${w.name}: ${fmtText(pick.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; return true;
 }
 function scriptReplay() { const r = V.conv?.last; if (r) return startVoice({ id: V.conv.n }, r); const q = V.lastRemark; if (q) startVoice({ id: 15, troopO: q.o }, q.line); }   // (before the script's first line: the troop's answer that started it)   // 9ed5: " WHAT ? " says the line again
 /** 171a: runs ops until one waits for a click. */
@@ -668,7 +668,9 @@ async function creditsRoll() {
         else { const fake = c.area === 0x20 ? g.sietch(0) : { k: 1, area: c.area }, rec = areaOf(fake)?.rooms[c.room - 1]; if (rec) sc.append(h('img', { src: 'assets/rooms/' + salOf(fake).files[rec.layout] })); }
         V.cuOn = false; zoomBack(sc, c.head); V.cuOn = true; sc.append(await headCanvas({ id: c.head, name }));
       }
-      sc.append(h('div', { class: 'cap', style: 'bottom:2%;top:auto' }, name.trim()));
+      // 15a8: the cast name ([11EB]) in the game's own font (font_draw_phrase_or_command_string_with_color_at_pos) at (10, 157), below the picture on a cleared screen.
+      // APPROXIMATION: our scene has no rows below 152, so it is drawn at the bottom-left of the picture (y 142) in white; the game's colour is not read.
+      { const nm = h('canvas', { width: 320, height: 152, class: 'pic', style: 'z-index:3;background:none' }), nx = nm.getContext('2d'); tallText(nx, name.trim(), 10, 142, '#fff'); sc.append(nm); }
       document.getElementById('scene')?.replaceWith(sc);
     });
     await new Promise(r => setTimeout(r, 3000));
@@ -976,7 +978,7 @@ function reactAtSpot(code, s, recIdx) {
   if (V.kind === 'cave') here_.push(...peopleHere(s, areaOf(s)?.rooms[recIdx - 1], recIdx).filter(w => w.troopO && w.id < 16));
   for (const w of here_) { if (w.troopO) g.troopSummary(w.troopO); prep(st, w.id); const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, w.id, 4)?.line; if (!r) continue;   // 3520: a troop's leader gets the troop's figures first (31f6: [2E] its number, [36] its motivation - 'Welcome to our sietch!' needs more than 35)
     const ev = []; V.conv = newTalk(w.id); V.conv.slot = w.slot ?? w.id; V.conv.headSheet = w.headSheet; V.conv.face = w.face; V.talkTo = w; speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);   // (the same set-up as talk(): a troop leader's own head sheet and face, so the greeting is a close-up with its subtitles)
-    V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : ''); spoke = w;
+    V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; spoke = w;
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { const c = V.conv; c.answerEnd = true; const len = Math.max(2500, 60 * (r.text || '').length); (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; persist(); render(); } }); }   // the same cut when the line comes as a reaction
     break; }
   if (code === 1 || code >= 0x64) st[0x23] = 0;   // 36d3 (the leaving reactions, and 9898's for a companion left behind) ends with 36e8   // 36e8: cleared after the reactions to Paul leaving; after the arrival (3fca: 5), Viewed (29be: 6) ... [23] stays as set, and lines read it
@@ -1214,9 +1216,9 @@ function talk(w, topic) {
     else startVoice(w, r);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
       (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
-    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}` + (ev.length ? '  [' + ev.join('; ') + ']' : '')
+    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? `${w.name} has nothing to say about that.` : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
+  } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
@@ -1249,7 +1251,7 @@ const answer = (w, fn) => { fn(g); V.conv.menu = null; talk(w); };   // (the smu
 // "What?": the person says the last line again (the same voice, the mouth moving again), from its first page
 function what(w) {
   const r = V.conv?.last;
-  if (!r) { V.msg = `${w.name} has said nothing yet.`; return render(); }
+  if (!r) { V.msg = ''; return render(); }
   const pages = (r.text || '').split('{FE}'); V.conv.pages = pages.slice(1);
   V.msg = `${w.name}: ${fmtText(pages[0], g.st, placeNames(), ctx())}`;
   V.conv.pageNo = 0; startVoice(w, r); V.talkUntil = Date.now() + 60 * V.msg.length; persist(); render();
@@ -1474,7 +1476,7 @@ function offerLine(i) {
 function shipTalk() {
   if (!V.ship) { const opts = g.offers(); g.st[0x9f] = g.w(0xa0) ? 3 : 0; g.st[0x1a] = 0; V.ship = { opts, i: 0 }; }
   const { opts, i } = V.ship;
-  V.msg = `Duncan Idaho: ${i ? '' : lineByTag(26, 175) + ' '}${offerLine(i)}  [the Emperor asks ${KG(g.w(0xbc))}; this load: ${KG(opts[i])}]`;
+  V.msg = `Duncan Idaho: ${i ? '' : lineByTag(26, 175) + ' '}${offerLine(i)}`;
   persist(); render();
 }
 function shipChoice(kind) {
@@ -1482,7 +1484,7 @@ function shipChoice(kind) {
   if (kind === 'argue') { let j = s.i + 1; while (j < 4 && !s.opts[j]) j++; if (j < 4) { s.i = j; st[0x1a] = j; return shipTalk(); } kind = 'refuse'; }
   if (kind === 'accept' && s.opts[s.i] > 0) {
     g.setw(0xc0, s.opts[s.i]); g.setw(0x1158, 0xffff); st[0x9f] = 1;   /* 2510: [C0] = the load, [1158] = FFFF (35d2 tests both); Duncan is not taken along: COME WITH ME does that */
-    V.msg = `Duncan Idaho: ${lineByTag(26, 192)}  [${KG(s.opts[s.i])} to send]`;
+    V.msg = `Duncan Idaho: ${lineByTag(26, 192)}`;
   } else { st[0x9f] = 2; V.msg = `Duncan Idaho: ${lineByTag(26, 190)}`; }
   V.ship = null; persist(); render();
 }
@@ -1616,7 +1618,7 @@ function orniCheck() { if (!g) return; const n = orniTotal(); if (V.orniTot != n
 function wormRide(s, fromMap = false, desert = null) {   // desert: a point of the open desert picked in the worm's window (450e -> 4534 -> 4944: the worm too)
   const from = here(); V.mode = null; g.say(desert ? 'rode a worm into the desert' : `rode a worm to ${s.name}`);
   if (fromMap && s) return startWorm(from, s);
-  const ev = []; g.setPhase(0x50, e => ev.push(e)); g.st[0xe8] = 0; if (ev.length) V.msg = ev.join('  ');
+  const ev = []; g.setPhase(0x50, e => ev.push(e)); g.st[0xe8] = 0; 
   // 491c -> 4922 -> 492a: SN 08 starts as the worm's film (VER) starts, and on its frame 0x0B (4937: [DBE8] = 0x0B) the voice driver's function 5 ends the
   // sound's endless part, so the rest of SN 08 plays out (not a loop over the whole ride)
   V.kind = 'outside'; render().then(() => { const v = playFull('assets/video/VER.mp4', document.getElementById('scene'), { sound: false, onEnd: () => desert ? startDirectional(from, desert, null, false, true) : startWorm(from, s) });
@@ -2031,7 +2033,7 @@ function gotoSietch(k, hours) { V.orniFlight = false; V.desert = false; V.mode =
 setInterval(() => {
   if (!g || g.st[0x2a] !== 0x14 || g.st[8] !== 0xff || g.w(0x10) || V.fly || V.orniFlight || V.script || g.extra.script || V.kind !== 'outside' || V.conv) return;
   if (Date.now() - (V.drawnAt ?? Date.now()) < 5000) return;
-  const ev = []; g.chapter15(e => ev.push(e)); V.msg = ev.join('  '); persist(); render();
+  const ev = []; g.chapter15(e => ev.push(e)); persist(); render();
 }, 250);
 let renderGen = 0, mapDoneGen = 0;   // each drawing's number; an older map drawing gives way only to a newer one already shown
 if (!document.getElementById('nocursorCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'nocursorCss', textContent: '.nocursor #scene, .nocursor #scene * { cursor: none !important; }' }));
@@ -2048,8 +2050,6 @@ async function render() {
   const sc = h('div', { id: 'scene', class: 'room' }); let cmds = [], info = null;
   if (!V.conv && !V.notice && !((V.kind === 'map' || V.kind === 'flight') && V.mp?.troop != null) && !(V.kind === 'flying' && Date.now() < (V.talkUntil ?? 0)) && V.kind !== 'spotted' && V.kind !== 'zonewarn' && V.kind !== 'gameover' && !V.comm) stopVoice();   // (a notice's voice goes on through its redraws; closing it stops it; so does a troop leader's on the map while he is contacted)
   const s = here();
-  if (g.extra.alert) { V.msg = g.extra.alert + (V.msg ? '  ' + V.msg : ''); g.extra.alert = null; }
-  if (!V.conv && g.nextNotice && g.st[0x2a] <= 0x14) { const n = noticeText(); if (n) V.msg = n + (V.msg ? '  ' + V.msg : ''); }   // before 0x15 the idle loop plays none (2b4a); kept as text
   if (V.notice) {   // a notice said in close-up (2afa / 2bd2): the view behind, zoomed, the speaker's head, the line; a click goes on
     sc.className = 'room'; const w = V.notice.w, hasHead = HEADS && (w.headSheet || HEADSHEET[w.id]);
     let head = null; if (V.notice.vision && hasHead) { V.cuOn = true; head = await headCanvas(w, true, true); head.style.visibility = 'hidden'; }   // the vision's speaker does not lip-sync (the user's play of the original)   // drawn into the picture the wave copies (your recording: the speaker waves too)
@@ -2166,7 +2166,7 @@ async function render() {
     else if (!cuW && V.bustDownTalk) { V.bustDownTalk = false; animateBust(10); }
     if (s.k === 0 && !cuW && !desert) placePeople(sc, palaceRooms, areaOf(s).rooms[0].layout, peopleHere(s, areaOf(s).rooms[0], 1));
     if (at && village(s) && !cuW) placePeople(sc, vilg, 0, [{ id: 13, name: 'Smuggler', sprite: PERS[26] }]);   // the village's smuggler stands at one of the village layout's markers
-    sc.append(h('div', { class: 'tag' }, `${s.name}${s.k === 0 ? ' (the Atreides palace)' : ''} · ${desert ? 'desert' : 'outside'}`), ...(V.msg && !cuW ? [h('div', { class: 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
+    sc.append(...(V.msg && !cuW ? [h('div', { class: 'cap' }, V.msg)] : []));   // the bar shows only messages and spoken lines (the scene descriptions are gone, user request)
     if (cuW) closeUpWords(sc, V.msg, cuW);
     if (desert) cmds = [['See Dune map', openMap], ['Call a worm', () => { V.mode = 'worm'; go('flight'); }, g.st[0x2a] < 0x4f]   /* 2fb6: greyed before phase 0x4F */, ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
     else cmds = [['See Dune map', openMap], ['Take an ornithopter', () => { if (freeOrni(here()) > 0) go('flight'); }, freeOrni(here()) < 1]   /* seg000:2f4a: greyed when [46FF] < 1 */, ...(canEnter(s) ? [[s.k === 0 ? 'Enter the palace' : held(s) ? 'Enter the fortress' : 'Enter the sietch', () => enter(s)]] : []), ['Wait one hour', () => { g.advanceHours(1); persist(); render(); }]];
@@ -2176,7 +2176,7 @@ async function render() {
       if (V.conv?.n === 13) cmds = convCmds(SMUG).filter(c => !/Come with me|Stay here/.test(c[0]));
       else cmds.splice(2, 0, ['Smuggler', () => talk(SMUG)]);
     }
-    if (!desert && g.st[0x2b] && g.w(0x114e) === s.o && !V.conv && !V.notice) { sc.replaceChildren(await battleCanvas(), h('div', { class: 'tag' }, `${s.name} · under attack`)); cmds = battleCmds(); }   // 2dd3: [2B] != 0 - the night attack instead of the view
+    if (!desert && g.st[0x2b] && g.w(0x114e) === s.o && !V.conv && !V.notice) { sc.replaceChildren(await battleCanvas(), ); cmds = battleCmds(); }   // 2dd3: [2B] != 0 - the night attack instead of the view
     if (partner && partner.id !== 13) cmds = convCmds(partner);   // talking to a companion outside
     // 1392 / 1399: while an event script runs the menu is CONTINUE (DS:1FBA), or with " WHAT ? " (DS:1FAE) - outside too: 1313 (Paul and Chani) has no
     // room op and plays wherever Paul is, the desert included; its speaker is not a companion to talk to
@@ -2188,7 +2188,7 @@ async function render() {
     if (s.k === 0 && V.rec === 8 && !V.script) commRoom();
     const p8 = g.st[0x1248], palace = s.k === 0, layout = palace && V.rec === 8 && p8 >= 0x26 && p8 <= 0x28 ? (p8 - 1) & 15 : rec.layout, file = salOf(s).files[layout];   // 37d4 / 3b59: room 8's picture is the room table's byte ([1248], set by 2efb)
     if (!palace && s.area === 0x10 && V.rec === 5) sc.append(await skyBands());   // 39ec -> 3a18: [4] = 0x1005 (Sihaya's greenhouse, room 222): draw_sky first, the room over it
-    sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file), h('div', { class: 'tag' }, palace ? `Atreides palace · ${PALACE_NAMES[V.rec] ?? 'room'}` : `${s.name} · chamber ${V.rec - 1}`));
+    sc.append(h('img', { src: 'assets/rooms/' + file }), await lightLayer(file));
     const cast = V.script && g.extra.script?.cast ? castSlots() : null, who = cast ? cast.filter(Boolean) : peopleHere(s, rec, V.rec);
     // the room is not drawn again while a talk is open (3af9; 97cf draws it at the end): someone a line of his own sends elsewhere (Kynes' 'Come in
     // the next room with me', action 12 -> 11b3 moves him to room 5) stays the one talking, in close-up, until the talk ends
@@ -2887,7 +2887,7 @@ function chief(tr) {
   V.kind = 'chief'; V.sel = tr.i; render2chief(tr);
 }
 function render2chief(tr) {
-  const s = tr.at, sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'tag' }, `${s.name} · Fremen Chief`), h('div', { class: 'cap' }, V.msg));
+  const s = tr.at, sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(tr?.at ?? g.troop(V.sel).at) }), h('div', { class: 'cap' }, V.msg));
   let cmds;
   if (!tr.rallied) cmds = [['Rally me', () => { g.rally(tr.i); V.msg = '"Yes Muad\'Dib, I want to be part of your followers."'; render2chief(g.troop(tr.i)); }], ['Stop talking', () => { g.endTalk(tr.i); V.kind = 'cave'; V.msg = ''; render(); }]];
   else cmds = [['Give orders to troop', () => troopMenu(tr.i)], ['Stop talking', () => { g.endTalk(tr.i); V.kind = 'cave'; V.msg = ''; render(); }]];
@@ -2905,7 +2905,7 @@ function infoTroop(t) {
 function troopMenu(i) {
   const t = g.troop(i), s = t.at;
   V.sel = i;
-  const sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'tag' }, `Troop ${t.id} at ${s.name}`), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
+  const sc = h('div', { id: 'scene', class: 'room' }, h('img', { src: 'assets/rooms/' + roomImg(s) }), h('div', { class: 'cap' }, V.msg || 'Awaiting your orders.'));
   const occ = (nib, label) => [label, () => { g.setJob(i, nib); V.msg = ({ 0: 'Ahh, spice.', 4: 'Ahh! There\'s nothing like military training.', 8: s.inv.bulbs ? 'We will start vegetation.' : 'We need bulbs to start vegetation.' }[nib]) ?? 'It shall be done.'; persist(); troopMenu(i); }, t.nib === nib];
   const cmds = [occ(0, 'Specialize in spice'), occ(4, 'Specialize in army'), occ(8, 'Specialize in ecology'),
     ['Modify equipment', () => equipment(i)], ['Move troop', () => { V.kind = 'map'; V.order = newOrder(t); V.msg = ''; V.overlay = true; render(); }], ['Back', () => { V.kind = 'cave'; V.msg = ''; render(); }]];

@@ -222,6 +222,8 @@ async function start(name) {
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
   if (st[4] > 1 && g.sietch(V.k).area === st[5]) { V.kind = 'cave'; V.rec = st[4]; } else V.kind = 'outside';
   V.msg = '';   // (no message: the original shows none)
+  // a game started or loaded plays the music of ITS place from the beginning: the ending's / credits' WORMSUIT (musicOverride) and whatever played before are dropped
+  musicOverride = null; V.endScene = null; V.finalUp = null; V.blocked = false; try { musicAudio?.pause(); } catch {} musicAudio = null; musicName = null; applyMusic();
   g.extra.gurneyAt = null; V.mp = null; V.mapFrom = null; V.takeoff = null; V.bust = 10; V.desert = false; V.mode = null; V.overlay = false; V.conv = null; V.orniTot = null;
   persist(); render();
 }

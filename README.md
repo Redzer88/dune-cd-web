@@ -8,29 +8,29 @@ A browser port of the game engine of **Cryo's *Dune* (1992, CD version)**, writt
 
 I was fascinated by Cryo's *Dune* as a kid. It was my first introduction to Frank Herbert's universe, and I've been coming back to it ever since. I first played it at 12 or 13, I'm 38 now, and somehow it still hasn't got old.
 
-It will never compete with modern graphics, and it doesn't need to. To me the art was a work of art back then and it still is: the colour palette, the atmosphere, the music and the voice acting all hold up. This game will always have a place in my heart.
+It will never compete with modern graphics. To me the art was a work of art back then and it still is: the colour palette, the atmosphere, the music and the voice acting all hold up. This game will always have a place in my heart.
 
-It also took me a long time to actually understand it. I spent years slowly learning how the economy, the troops and the rest of it fit together, and I only finished it for the first time in my mid-twenties, after a replay and, I'll admit, a fair bit of help from the online forums of the day. Something about it keeps pulling me back.
+It also took me a long time to understand it. I spent years slowly learning how the economy, the troops and the rest of it fit together, and I only finished it for the first time in my mid-twenties, after a replay and a fair bit of help from the online forums of the day.
 
 ### Why I rebuilt it in JavaScript
 
-Mostly, because I could. I've always liked getting under the hood of things, and seeing how the game's logic was actually built was reason enough on its own.
+Mostly, because I could. I've always liked getting under the hood of things, and I wanted to see how the game's logic was built.
 
-But there's another reason. As much as I love this game, parts of it can be a slog. It gets repetitive, the pacing drifts off, especially from the middle to the end game, and ecology has always felt underwhelming as a strategy (I'm far from the only fan who thinks so). The interface can be clunky too, with a lot of clicking through the same menus.
+I also think parts of it are a slog, as much as I love it. It gets repetitive, the pacing drifts off, especially from the middle to the end game, and ecology has always felt underwhelming as a strategy (I'm far from the only fan who thinks so). The interface can be clunky too, with a lot of clicking through the same menus.
 
-So this release is the **baseline**: the original, recreated as faithfully as I could manage. After that I'll make my own changes to the things I think could be better: the pacing, the interface, and how much ecology, the economy and the military campaign really matter. I'm not planning to expand or rewrite the story. The VGA art, the voices and the story are what make this game what it is, and they stay.
+So this release is the **baseline**: the original, recreated as faithfully as I could manage. After that I'll make my own changes to the things I think could be better: the pacing, the interface, and how much ecology, the economy and the military campaign matter. I'm not planning to expand or rewrite the story. The VGA art, the voices and the story stay as they are.
 
 I'm putting the code here so other fans can poke around and tinker with it the same way I did. It runs in a modern web browser, so you no longer need DOSBox or any other emulator to play.
 
 ### How it was made
 
-I built this with the help of Claude Code. Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows the work, warts and all.
+I built this with the help of Claude Code. Every rule, timing and line of text comes from the original game's own code and data, and the routines were checked by running the original program in an emulator side by side with this one. The commit history shows every step, mistakes included.
 
 ### Copyright, credits and contributing
 
 This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those are spread across several owners, some of whom no longer exist, but the game is still under copyright, so you'll need your own copy to play (see [Running it](#running-it) below). My own code here is released under the MIT licence, which doesn't cover the original game.
 
-A big thank you to the [OpenRakis](https://github.com/OpenRakis) project. Their disassembly of the game's program made mapping its routines possible; without it, this would have been a far longer (and far more painful) job.
+A big thank you to the [OpenRakis](https://github.com/OpenRakis) project. Their disassembly of the game's program made mapping its routines possible; without it this would have taken far longer.
 
 I've tried hard to match the original, but there will be bugs I missed in my own playthroughs. If you find one, please report it, ideally with a screenshot or a save from the original showing the difference, and I'll work through it. And if you want to build on this or make your own version of the game, go for it.
 

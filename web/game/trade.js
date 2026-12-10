@@ -13,7 +13,8 @@ const V0 = 0x10d8, VS = 17;
 const w16 = (st, o) => st[o] | st[o + 1] << 8;
 const put16 = (st, o, v) => { st[o] = v & 255; st[o + 1] = v >> 8 & 255; };
 const day = g => (g.time >> 4) & 255;
-const rand = n => Math.floor(Math.random() * n);
+// the game's own generator (rand_masked, seg000:... seed [D824+], core.randMasked): bx = the mask, as 2390 / 2466 / 2445 pass it (3, 3, 7)
+const rand = (g, n) => g.randMasked(n - 1);
 
 export const vendorList = st => { const o = []; for (let p = V0; st[p] !== 0xff && o.length < 16; p += VS) o.push(p); return o; };
 export const vendorOf = (st, id) => vendorList(st).find(p => st[p] === id) ?? -1;
@@ -36,18 +37,19 @@ export function beginVisit(g, k) {
   return true;
 }
 
-/** Action 8 of the smuggler (loc_02388): the next item he has in stock and its price; false when he has nothing else. The items rotate
- *  from the one just discussed; once you have answered an offer that item is not offered again in this talk (the real game ends the talk
- *  when you refuse the only thing he has: seen in play, the loop's wrap count is not settled by the listing). */
+/** Action 8 of the smuggler (seg000:2388 -> 23ae-23d4): the next item he has in stock and its price; false when the scan fails. The scan starts after the item just discussed
+ *  and walks on (23ae: inc ax; 23af: wrap at [1141] with the `loop` counter cx = 2, so the SECOND wrap gives up, 23b9 -> 23bb ret): it passes every item including the current one
+ *  again, so a smuggler whose only stock is the item you just refused or argued offers it again (checked in the emulator, tools/emu_trade.sh; pass 6 restored this: an edit of
+ *  3 December ('a refused lone item ends the smuggler's offers') had replaced it with a rule of ours). The game's own text for 9F = 2 and the talk's exits are in the dialogue script. */
 export function nextOffer(g) {
-  const st = g.st, v = w16(st, 0x10b4), n = st[0x1141] || 5, first = st[0x9f] === 0;
-  st[0x9e] = rand(4); st[v + 3] = day(g); st[0x1a] = 0;
-  const cur = itemNow(st);
-  for (let k = 1; k <= (first ? n : n - 1); k++) {   // the first offer of a talk may come round to the starting item; later ones never repeat it
-    const a = (cur + k) % n;
+  const st = g.st, v = w16(st, 0x10b4), n = st[0x1141] || 5;
+  st[0x9e] = rand(g, 4); st[v + 3] = day(g); st[0x1a] = 0;
+  let a = itemNow(st), wraps = 2;
+  for (;;) {
+    a++;
+    while (a >= n) { a -= n; if (--wraps === 0) return false; }
     if (st[v + 4 + a] !== 0) { put16(st, 0x11f1, a + 0xe8); st[0x9d] = ((st[v + 9 + a] & 0x7f) << 1) & 255; return true; }
   }
-  return false;
 }
 
 /** ACCEPT (loc_02426 -> 023e6): the sale. The bill grows, the vendor's stock drops, the item lands at this village. */
@@ -60,7 +62,7 @@ export function accept(g) {
 }
 /** ARGUE (loc_02453): a quarter of the time he calls it his final price, otherwise 12.5 percent off while his patience lasts. */
 export function argue(g) {
-  const st = g.st, v = w16(st, 0x10b4), r = rand(4);
+  const st = g.st, v = w16(st, 0x10b4), r = rand(g, 4);
   if (r === 0) st[0x9e] |= 0x10;
   else {
     st[0x9e] = (st[0x9e] + 1) & 3;
@@ -71,7 +73,7 @@ export function argue(g) {
 /** REFUSE (loc_02431): usually he withdraws the offer; one time in eight it becomes his final price. */
 export function refuse(g) {
   const st = g.st;
-  if (rand(8) === 0) { st[0x9e] |= 0x10; st[0x9f] = 3; } else { st[0x9d] = 0; st[0x9f] = 2; }
+  if (rand(g, 8) === 0) { st[0x9e] |= 0x10; st[0x9f] = 3; } else { st[0x9d] = 0; st[0x9f] = 2; }
   st[0x1a]++;
 }
 

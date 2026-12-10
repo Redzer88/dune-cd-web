@@ -4,6 +4,7 @@
 // usage: node tools/emu_js.mjs SAVE ROUTINE OUTDIR [hours-before] [routine-arg]
 import fs from 'fs';
 import { decodeSave, Game, setRowWidths, setMapBytes } from '../web/game/core.js';
+import * as trade from '../web/game/trade.js';
 
 const [save, routine, out, pre = '0', arg] = process.argv.slice(2);
 const tb = fs.readFileSync('web/assets/map/TABLAT.bin'), MAP = new Uint8Array(fs.readFileSync('web/assets/map/MAP.bin'));
@@ -33,6 +34,7 @@ const R = {
   '4057': () => { const [dx, bx] = (process.env.REGS ?? '').split(',').map(v => parseInt(v.split('=')[1], 16)); g.standAt(dx, bx); },
   '3f27': () => { const bp = parseInt(arg, 16), rt = JSON.parse(fs.readFileSync('web/assets/text/room_table.json')), A = rt.areas ?? rt, area = A[String(g.st[5])];
     const rec = (area?.rooms ?? area)?.[g.st[4] - 1], ex = rec ? rec.neighbours[['', 'up', 'right', 'down', 'left'][bp]] : 0; return g.paulWalk(bp, (g.st[6] === 0x80) ? ex : null); }, '1071': () => g.chapter15(),
+  '2388': () => trade.nextOffer(g), '2239': () => { const opts = g.offers(); opts.forEach((v, k) => g.setw(0xb4 + 2 * k, v)); trade.loadOldestBill(g); },   // a132's whole action: 22b1's four loads (as ui.js stores them), then the oldest bill '23e6': () => trade.accept(g), '2318': () => trade.beginVisit(g, (parseInt(arg, 16) - 0x100) / 28),
   '7317': () => g.massiveAttack(), '1bec': () => g.battleCheck(),   // the battle where Paul is: MASSIVE ATTACK; the check at each hour's end (1bec -> 503c)
 };
 if (!R[routine]) throw new Error('unknown routine ' + routine);

@@ -55,6 +55,12 @@ canvas.origpanel.globepanel{filter:none}   /* the map panel's filter times the G
 .dlog{max-height:220px;color:var(--fg,#ddd)}.dlog summary{cursor:pointer;color:var(--dim)}.dlog summary button{margin-left:6px;font-size:11px}.dlog .dim{color:var(--dim)}.dlog #dlog-list>div{padding:2px 0;border-bottom:1px solid var(--line)}
 .bar{height:8px;background:#2a1b0b;border-radius:4px;overflow:hidden;margin:2px 0 6px}.bar i{display:block;height:100%;background:var(--accent)}
 .stat{display:flex;justify-content:space-between;gap:12px}.r{color:var(--red)}.bl{color:var(--blue)}
+/* play mode: the picture and the panel only, as large as the window allows at the DOS 4:3 aspect (320x200 shown at 320x240) */
+body.play{align-items:center;min-height:100vh;overflow:hidden}
+body.play #game{width:min(100vw,calc(100vh * 4 / 3));padding:0}
+body.play .hud,body.play .news,body.play .dlog,body.play .panel.orig .info{display:none}
+body.play #scene{margin:0;border:0}
+body.play .origwrap{margin:0;border:0}
 </style>
 </head>
 <body>

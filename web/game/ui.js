@@ -179,7 +179,10 @@ const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse
 
 let g = null;                       // the Game
 const wire = game => { setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); };   // the line actions in story.js reach the chapter handlers ported in core (121f)
-let origUI = (() => { try { return localStorage.getItem('dune.origui') !== '0'; } catch { return true; } })();   // the original control panel instead of buttons
+// play mode (the default): only the game's own screen, the picture and its control panel, filling the window at the DOS 4:3 aspect; none of our toolbar, status
+// lines, logs or notes. Add ?debug to the address for the old page with those (the tools and tests use it).
+const PLAY = !/[?&]debug\b/.test(location.search); document.body.classList.toggle('play', PLAY);
+let origUI = PLAY || (() => { try { return localStorage.getItem('dune.origui') !== '0'; } catch { return true; } })();   // the original control panel instead of buttons
 let crt = (() => { try { return localStorage.getItem('dune.crt') !== '0'; } catch { return true; } })();   // DOSBox-like CRT look
 const V = { kind: 'outside', k: 0, chamber: 0, rec: 2, overlay: false, sel: null, order: null, flight: null, msg: '', tip: '', saveName: '' };
 

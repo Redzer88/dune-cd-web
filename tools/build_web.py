@@ -320,7 +320,7 @@ def main(src=None, web=None):
     import flightclips
     flightclips.main(os.path.join(src, "raw"), out)
     import eventscripts   # the cutscenes, from the player's own exe when it is there
-    exe = os.environ.get("DUNE_EXE", os.path.expanduser("~/Downloads/dune_iso/files/DNCDPRG.EXE"))
+    exe = os.environ.get("DUNE_EXE", "DNCDPRG.EXE")
     if os.path.exists(exe):
         eventscripts.main(exe, os.path.join(out, "text", "event_scripts.json"))
     with open(os.path.join(out, "manifest.json"), "w") as f:

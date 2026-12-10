@@ -24,14 +24,20 @@ Playable in a browser from a new game through the strategy layer, the story, tra
 
 ## Running it
 
-The data pipeline is several tools run in sequence; there is no single script yet. In outline:
+You need Python 3, `ffmpeg`, `node` and (for the music) `adplay` (`brew install adplay ffmpeg` on a Mac). Then, from the repository root:
 
-1. Extract your `DUNE.DAT`: `python3 -I tools/extract_dat.py DUNE.DAT source_assets/raw`
-2. Decompress and convert the data with the other tools in `tools/` (see the `Usage:` line at the top of each one and `docs/FORMATS.md`).
-3. Build the browser assets: `python3 -I tools/build_web.py`
-4. Serve them: `python3 -I tools/serve_web.py` and open http://localhost:8801/game.html
+```sh
+DUNE_DIR=/path/to/your/dune tools/build_all.sh      # DUNE_DIR holds DUNE.DAT and DNCDPRG.EXE
+python3 -I tools/serve_web.py                       # then open http://localhost:8801/game.html
+```
 
-Python 3 and `ffmpeg` are needed. The emulator checks also need `unicorn` and a copy of the game's `DNCDPRG.EXE`. Step 2 is the rough part and is not yet documented as one command; contributions to that are welcome.
+`tools/build_all.sh` runs the stages in order (`extract unpack images text rooms video music web`; name stages to run only those). Three things it cannot make for you:
+
+- **A start save.** A new game loads `web/assets/saves/DUNE37S0.SAV`, a save made in the original under DOSBox at the very start of a new game. Make one (start the original, begin a new game, save to Log 1... and copy it as `DUNE37S0.SAV`) and put your saves in `SAVES_DIR` (default `source_assets/dosbox/c/DUNECD`). Making the start state without the original is not done yet.
+- **The room table** (`room_table.json`). It is read from the OpenRakis disassembly listing: download `DNCDPRG.lst` from their Cryogenic repository and pass `DUNE_LST=/path/to/DNCDPRG.lst`.
+- **Reference and analysis files** the game does not load: `web/assets/cmp*`, `real_*.png` (captures of the original), `globe/tex.bin`, and in `text/` the `phase_*.json` and `state_*.json` notes. The script does not make them and the game plays without them.
+
+The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
 
 ## Credits
 

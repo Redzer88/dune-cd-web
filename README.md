@@ -28,7 +28,7 @@ I built this with the help of Claude Code. Every rule, timing and line of text c
 
 ### Copyright, credits and contributing
 
-This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those are spread across several owners, some of whom no longer exist, but the game is still under copyright, so you'll need your own copy to play (see *Running it*). My own code here is released under the MIT licence, which doesn't cover the original game.
+This project contains **none of the original game's files**: no program, graphics, sound, music or text. The rights to those are spread across several owners, some of whom no longer exist, but the game is still under copyright, so you'll need your own copy to play (see [Running it](#running-it) below). My own code here is released under the MIT licence, which doesn't cover the original game.
 
 A big thank you to the [OpenRakis](https://github.com/OpenRakis) project. Their disassembly of the game's program made mapping its routines possible; without it, this would have been a far longer (and far more painful) job.
 

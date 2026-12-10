@@ -381,3 +381,9 @@ Elsewhere: a click on a person in a room (d50f) is not taken while a notice, a s
 
 - A place picked on the Dune Map gets its window from 600e. 60ac asks 627e whether the place is in a battle: +0A bit 2, or a Harkonnen-held fort (5d36 without carry) with Atreides attackers fighting (5098, dx != 0). With a battle the equipment list is replaced by the text COMMAND1[0x4B] 'Battle:' (the draw call's ax is the table index + 1) and, at `x + 0x2F`, `y + 6` from the text's start (box x + 4, box y + 25), the ONMAP sprite `0x8E + ((tide + 0x0F) >> 5)`, where tide is 60f8's byte (0x80 = even). ONMAP 142-150 are nine 35 x 24 pictures of two arms wrestling (blue / red), 146 upright.
 - Port: `tideAt(d)` (core) and the `battle` branch of the siet box (ui `renderMap`). Checked in a fresh tab on BATTLE_D18 (tide 210: frame 149).
+
+## The night-attack screen's background sprite, [11DD] (503c -> 5075; found in pass 6 by the emulator sweep)
+
+- 0acd (the night attack, the opening's too, and the battle at Paul's place from 2dd3) draws the icon list at DS:11DD with draw_icons_list_at_si (c21b: word sprite, word x, word y, ... until FFFF): ATTACK sprite [11DD] at (0, 0x4C), then sprite 1 at (0, 0x86). A new game holds 0x31 (the opening's scene).
+- 503c's `inc [2B]` join (5058 -> 6144 -> 505f-5075) sets [11DD] from the place's area byte (+8): below 0x20 (a sietch) 0x2F; 0x20-0x27 and 0x30 (villages, the Harkonnen palace) 0x30; any other (forts 0x28-0x2F, above 0x30) 0x33. Sprites 0x2F-0x33 are five 320 x 58 skylines of ATTACK.HSQ.
+- Ours never wrote the byte (so a battle at a sietch kept the previous value) and always drew 0x31: now `core.battleBack` (called where `battleAt` raises [2B]) and `introNight` draws `st[0x11dd]` for the battle (0x31 for the opening). The 2 differing runs of the 648-run sweep (saves S1-S4, 48 hours each) were this byte; the staged cases (raid, spies, attack, plants, wind-trap, merge, prospect) differ nowhere.

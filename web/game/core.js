@@ -627,11 +627,14 @@ export class Game {
    *  screen [46D9] = 4 (Paul is shot, the user's recording; here extra.battleScreen = 4). */
   battleAt(d) {
     const st = this.st; st[0xfd] = 0; st[0x2b] = 0;
-    if (st[d + 10] & 2) { st[0x2b]++; this.battleTide(d); return; }
+    if (st[d + 10] & 2) { st[0x2b]++; this.battleTide(d); this.battleBack(d); return; }
     if (st[d + 8] >= 0x28 && (st[d + 10] & 8)) return;
-    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; this.battleTide(d); return; }
+    const [h, f] = this.fighters(d); if (f) { st[0x2b]++; this.battleTide(d); this.battleBack(d); return; }
     if (h) this.extra.battleScreen = 4;
   }
+  /** seg000:505f-5075 (the tail of 5058 after 6144): [11DD], the first sprite of the night-attack screen's icon list (0acd draws DS:11DD: ATTACK sprite [11DD] at (0, 0x4C), then sprite 1 at (0, 0x86)),
+   *  the place's skyline by its area class +8: below 0x20 (a sietch) 0x2F, 0x20-0x27 and 0x30 (villages, the Harkonnen palace) 0x30, any other (the forts 0x28-0x2F, above 0x30) 0x33. A new game holds 0x31. */
+  battleBack(d) { const a = this.st[d + 8]; this.st[0x11dd] = a < 0x20 ? 0x2f : a === 0x30 || a < 0x28 ? 0x30 : 0x33; }
   /** seg000:6144 -> 60f8 (callback 6155 over the place's list): [FD] = the tide of the battle at d, 0x80 + (F - H) x 128 / max(F, H), | 1. F = the Fremen attackers' survivors
    *  share: men / (men + the blows they took, +0E); H = the Harkonnens' men / (men + the blows the attackers dealt, +0C). 0x80 = even; the gauge the battle screen would draw. */
   battleTide(d) { this.st[0xfd] = this.tideAt(d) | 1; }   // 6144: 60f8, then or al, 1

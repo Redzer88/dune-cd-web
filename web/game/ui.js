@@ -808,7 +808,7 @@ async function introNight(o = {}) {
   const blit = (to, k, X, Y, clip = [0, 0, 320, 152]) => { const [w, hh] = m.sprites[k] ?? [0, 0], px = m.px[k]; if (!px) return; for (let y = 0; y < hh; y++) { const yy = Y + y; if (yy < clip[1] || yy >= clip[3]) continue; for (let xx0 = 0; xx0 < w; xx0++) { const v = px[y * w + xx0], xx = X + xx0; if (v && xx >= clip[0] && xx < clip[2]) to[yy * 320 + xx] = v; } } };
   for (let X = 0; X < 320; X += m.sprites[2][0]) blit(bg, 2, X, 0, [0, 0, 320, 0x51]);
   for (let X = 0; X < 320; X += m.sprites[3][0]) blit(bg, 3, X, 0x51, [0, 0x51, 320, 0x86]);
-  blit(bg, 0x31, 0, 0x4c); blit(bg, 1, 0, 0x86);
+  blit(bg, o.battle ? g.st[0x11dd] : 0x31, 0, 0x4c); blit(bg, 1, 0, 0x86);   // 0af5: the list at DS:11DD (503c -> 5075 sets its sprite, core.battleBack; a new game holds 0x31)
   const palOf = k => { const p = m.base.map(c => [...c]); if (k != null) { const [first, cols] = m.steps[k]; cols.forEach((c, j) => { p[first + j] = c; }); } return p.flat(); };
   let cur = Float32Array.from(palOf(0x35)), target = palOf(0x35);   // the colours the flashes fade back to (your recording's steady green)
   const st = { t: 0, n: 0, launch: 0, pause: 0, burst: 0, flash: 0xff, angle: 0x20, swing: 0, dir: 0 }, parts = [];

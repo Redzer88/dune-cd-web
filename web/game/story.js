@@ -142,12 +142,12 @@ export function say(st, r, news) {
 
 /** The book (seg000:a05e-a09a, b039): a spoken line whose record has a topic (b2 bits 2-3: 1 Paul, 2 Spice, 3 Fremen) is collected the first time it is said.
  *  Returns the lines said so far as {off, who, topic, text}, in the order of `order` (the offsets collected in play) and then the rest. */
-export function bookLines(dlg, order = [], st = null) {
-  const all = []; const legacy = !dlg || !(dialogue[135] ?? []).some(r => dlg[r.off] & 0x80);   // the original always has 2 (b17a twice at boot)
+export function bookLines(dlg, order = [], st = null, legacy = false) {
+  const all = [];
   dialogue.forEach((recs, sc) => recs.forEach(r => {
     if (!r.note || !r.text) return;
-    if (sc === 135 && !legacy) { if (dlg[r.off] & 0x80) all.push({ off: r.off, who: 16, topic: r.note, text: r.text, need: 0 }); }   // the book's own pages: the ones b17a has said
-    else if (sc === 135) {   // KEEP: our own saves from before b17a was ported have none of its marks; there a page appears when the story phase (byte 2A) reaches its condition's value
+    if (sc === 135 && dlg && dlg[r.off] & 0x80) all.push({ off: r.off, who: 16, topic: r.note, text: r.text, need: 0 });   // the book's own pages: the ones b17a has said
+    else if (sc === 135 && (legacy || !dlg)) {   // KEEP: in our older games (no dialogue table, or played before b17a was ported), also a page whose chapter (byte 2A) is reached
       const raw = conds[r.cond], need = raw && raw[0] === 1 && raw[1] === 0x2a ? (raw.length === 3 ? 1 : raw[4]) : 0;
       if (st && st[0x2a] >= need) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text, need });
     } else if (dlg && dlg[r.off] & 0x80) all.push({ off: r.off, who: sc >> 3, topic: r.note, text: r.text });

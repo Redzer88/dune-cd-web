@@ -179,7 +179,11 @@ const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse
 
 let g = null;                       // the Game
 const bookFn = gm => bookPage(gm.st, gm.dlg, (o, w) => gm.noteSaid(o, w));   // b17a: the book's next page, and its log (a05e)
-const wire = game => { game.bookFn = bookFn; setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); setBookHook(() => game.book()); };   // the line actions in story.js reach the chapter handlers ported in core (121f) and b17a (a227)
+const wire = game => { game.bookFn = bookFn;
+  // KEEP (our own saves): a game played here before b17a was ported never had the book's chapter pages said, and most pages' conditions hold only in
+  // their chapter, so they cannot be said afterwards; its book keeps the old rule (bookLegacy, story.bookLines) as well. start() marks games from files.
+  if (!game.extra.b17a) { game.extra.b17a = 1; game.extra.bookLegacy = 1; }
+  setPhaseHook((ph, news) => game.setPhase(ph, news)); setEventHook(ax => game.eventScript(ax)); setBookHook(() => game.book()); };   // the line actions in story.js reach the chapter handlers ported in core (121f) and b17a (a227)
 // seg000:0000-0029: the program makes a new game at every start and saves it as DUNE37S0.SAV; core newGame does the same from the program's own bytes and
 // data (assets/newgame, made by the build from the player's DNCDPRG.EXE). Without them, the save file made by the original is used.
 async function newGameFile() {
@@ -242,7 +246,7 @@ function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V
 async function start(name, buf = null) {
   stopFlight(); V.saveName = name; V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; clearInterval(globeTimer);
   if (!buf && name === 'DUNE37S0.SAV') buf = await newGameFile();
-  const sv = decodeSave(buf ?? await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); g.extra.savCs = hex(sv.cs); g.extra.savTail = hex(sv.dsTail); wire(g); V.conv = null; T.tidyVendors(g);
+  const sv = decodeSave(buf ?? await (await fetch('assets/saves/' + name)).arrayBuffer()); g = new Game(sv.state, sv.dlg, sv.plane); g.extra.savCs = hex(sv.cs); g.extra.savTail = hex(sv.dsTail); g.extra.b17a = 1; wire(g); V.conv = null; T.tidyVendors(g);
   const st = g.st; V.chamber = 0; V.sel = null; V.order = null; V.view = 0; V.ship = null;   // seg000:80c8 (troop 3's route list [4718..471C] and [4738] cleared)
   // where the save left Paul: [11CE] = pointer to the sietch record he is at, [4] = room record (dl), [5] = area (dh); room 1 is outside
   const pk = (g.w(0x11ce) - 0x100) / 28; V.k = Number.isInteger(pk) && pk >= 0 && pk < 70 ? pk : 0;
@@ -2266,7 +2270,7 @@ async function render() {
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
     const log = []; if (g.extra.savCs) { const cs = g.extra.savCs, end = Math.min(g.w(0x11bd), 0x14c); for (let a = 0xaa; a + 1 < end; a += 2) { const i = 2 * (a - 0xaa), v = parseInt(cs.substr(i, 2), 16) | parseInt(cs.substr(i + 2, 2), 16) << 8; if (v) log.push((v & 0x7ff) * 4 + 2); } }   // the book's log (CS:00AA to [11BD], a083): record | speaker << 11
-    const all = bookLines(g.dlg, [...log, ...(g.extra.bookOrder ?? [])], g.st), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n);   // pos -1 = the cover, n = the credits after the last page
+    const all = bookLines(g.dlg, [...log, ...(g.extra.bookOrder ?? [])], g.st, !!g.extra.bookLegacy), list = all.filter(l => !V.topic || l.topic === V.topic), n = list.length, pos = Math.min(V.pos, n);   // pos -1 = the cover, n = the credits after the last page
     const cover = async () => { const im = new Image(); im.src = fresh('assets/img/BOOK_000.png'); await im.decode(); const c = h('canvas', { class: 'pic', width: 320, height: 152 }); c.getContext('2d').drawImage(im, 0, 0); c.dataset.cover = '1'; return c; };
     const pageOf = async q => { if (q < 0) return cover(); if (q >= n) { const k = h('canvas', { class: 'pic', width: 320, height: 152 }); const kx = k.getContext('2d'); kx.fillStyle = '#000'; kx.fillRect(0, 0, 320, 152); return k; } const l = list[q], intro = l.who < 16 ? COMMAND1[242 + l.who] : '', body = (intro.trim() ? intro : '') + l.text.replace(/\{FE\}/g, ' ').split('\n').map(t => fmtText(t, g.st, placeNames(), ctx())).join('\n');
       return drawBookPage(body, clipOf(l), all.indexOf(l) + 1, crt, all.indexOf(l) ? COMMAND1[258 + l.topic].trim() : ''); };

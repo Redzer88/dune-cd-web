@@ -1262,8 +1262,11 @@ function talk(w, topic) {
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
-  if (V.conv?.remote && (g.w(0xc0) & g.w(0x1158))) { const c = V.conv, len = Math.max(2500, 60 * (V.msg || '').length);   // OURS (sendAnywhere): his line after ACCEPT, then the load goes
-    (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; sendAnywhere(); } }); }
+  if (V.conv?.remote && (g.w(0xc0) & g.w(0x1158))) { const c = V.conv, v0 = voice, len = Math.max(2500, 60 * (V.msg || '').length);   // OURS (sendAnywhere): his line after ACCEPT, then the load goes
+    // (his reply's voice starts only once the offer card is down, 9b49: wait for that voice to begin, then to end - not the last line's, already over)
+    (async () => { const t0 = Date.now(); while (V.conv === c && voice === v0 && Date.now() - t0 < 3000) await commWait(40);
+      if (voice !== v0) await commVoiceDone(8000); else await commWait(Math.max(0, len - (Date.now() - t0)));
+      if (V.conv === c) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; sendAnywhere(); } })(); }
 }
 // OURS, remaster switch 'sendAnywhere' (docs/REMASTER_PLAN.md 1): while the Emperor's demand is open ([BF] bit 0x10, 20d2 / 25b6; not in the war, [C2]) and
 // there is spice ([A0]), 'Answer the Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice

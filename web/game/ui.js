@@ -3549,7 +3549,8 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // OURS (with the Remastered preset): the zoomed-out view, mp.far - the map at its own scale (the driver's flat blit b714, as the map inset draws it)
   // instead of 4 times blown up; only while nothing else is open on the map (no troop's box, no density window, not in the cockpit)
   if (mp.far && (flight || mp.mode !== 'idle' || V.overlay || !R.aids())) mp.far = false;
-  const far = !!mp.far, K = far ? 1 : 4, FS = far ? 0.5 : 1;   // K: screen pixels per map row (b647's zoom shift 2 -> 4); FS: the icons and figures half size when far
+  const far = !!mp.far, K = far ? 1 : 4, FS = far ? 0.5 : 1;
+  if (far) mp.view.row = Math.max(-26, Math.min(26, mp.view.row));   // the window's 144 rows stay within the map's -98..98: no black beyond the poles   // K: screen pixels per map row (b647's zoom shift 2 -> 4); FS: the icons and figures half size when far
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
   // (far: every row stretched to the full width - the same longitude in the same column on every row, the equator's cells 1 pixel wide - so the planet

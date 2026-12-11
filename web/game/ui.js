@@ -3193,6 +3193,9 @@ function gameCursor(name, fallback = 'default') {
   return cursorCache[name];
 }
 const onmapImgs = {};
+// OURS (switch hdSprites): the hqx 4x version of an ONMAP sprite (tools/build_hd.py -> assets/img/hd), or null when it has not been built
+const onmapHDImgs = {};
+async function onmapHD(k) { if (!(k in onmapHDImgs)) { const im = new Image(); im.src = fresh(`assets/img/hd/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); onmapHDImgs[k] = im; } catch { onmapHDImgs[k] = null; } } return onmapHDImgs[k]; }
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
 const MAP_POFF = 0, MAP_ROFF = 0;   // the texture needs no offset: fitted jointly on five of your captured frames (the unit x / 255 is the fraction round the planet, the signed unit y the latitude row, north half for negative), 0.43 correlation against 0.25 for the next best
@@ -3584,8 +3587,8 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // shows the next frame's sprite and moves the figure by that frame's (dx, dy) (c661); a single frame stays still.
   const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]];
   const figs = [];
-  const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
-    figs.push({ frames, ims, x: px - (ims[0].width * FS) / 2, y: py - (ims[0].height * FS) / 2, s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
+  const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), hds = R.on('hdSprites') ? await Promise.all(frames.map(f => onmapHD(f[0]))) : null;
+    figs.push({ frames, ims, x: px - (ims[0].width * FS) / 2, y: py - (ims[0].height * FS) / 2, s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop, hds }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' });
   // 5c76: a click on the map goes first to the window it falls in - the front one ([DBE0]: the density window 4710, a troop's box 18E9, a place's
   // box 1668), then the second ([DBE2]) - and only that window acts; nothing under it on the map is reached. Outside them: MODIFY EQUIPMENT ends
@@ -3980,7 +3983,8 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1] * (f.s ?? 1); f.y += f.frames[k][2] * (f.s ?? 1); f.next = (k + 1) % f.frames.length; };
   clearInterval(mapAnimTimer);
   if (animFigs) {
-    const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
+    const HDM = R.on('hdSprites') ? 4 : 1;   // (HD sprites: the figures' layer at 4x the screen's 320 x 152, drawn in its coordinates through a scale)
+    const lay = h('canvas', { class: 'pic', width: 320 * HDM, height: 152 * HDM, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; lx.setTransform(HDM, 0, 0, HDM, 0, 0); cv.after(lay);
     const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null, tf = sel != null ? figs.find(f => f.troop?.i === sel) : null;
     let ring = null;
     if (tf) { const far = !troopInReach(g.troop(sel)), frames = far ? [133, 133, 134, 134, 135, 135, 136, 136].map(k => [k, 0, 0]) : [133, 134, 135, 136, 137, 138, 139, 140].map(k => [k, 0, 0]);
@@ -3989,7 +3993,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const all = ring ? [...figs, ring] : figs;
     // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
     const myBoxes = BOXES;   // this drawing's boxes (BOXES is emptied when the next drawing starts, while this layer may still be painting)
-    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) { const im = f.ims[f.cur], k = f.s ?? 1; lx.drawImage(im, f.x, f.y, im.width * k, im.height * k); } lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
+    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) { const im = f.ims[f.cur], k = f.s ?? 1, hd = f.hds?.[f.cur]; lx.drawImage(hd?.naturalWidth ? hd : im, f.x, f.y, im.width * k, im.height * k); } lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0, seen = false; const born = Date.now(), mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) { if (seen || Date.now() - born > 10000) clearInterval(mine); return; } seen = true; run = run + 1 & 255;   // (the drawing is attached only once its pictures have loaded, up to 300 ms later: a first tick before that must not end the timer)
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0

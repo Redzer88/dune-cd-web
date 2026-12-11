@@ -5,6 +5,7 @@
 /** key: [label shown in the menu, on in the Remastered preset] */
 export const OPTIONS = {
   sendAnywhere: ['Send spice anywhere', true],   // 1. the Emperor's demand: Duncan's offers by call, the load sent at once (ui.js callDuncan)
+  hdSprites: ['HD sprites (test)', true],     // docs/REMASTER_PLAN.md HD sprites: the Dune Map's troop figures drawn from hqx 4x versions (tools/build_hd.py; ui.js onmapHD)
 };
 
 const KEY = 'dune.remaster';

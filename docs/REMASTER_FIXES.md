@@ -27,3 +27,11 @@ Each entry gives the routine, what the original does, and a possible fix.
 - **The flaw:** Gurney walking with Paul is still "stationed" wherever Paul stands, so every training troop at that sietch is taught by him and says so.
 - **Seen in play (day 42):** Paul and Gurney, his companion, at Tsympo-Clam; the seven troops training there all carry the flag.
 - **Possible fix:** don't count Gurney as an instructor while he is Paul's companion, or only once Paul has left him there.
+
+## 4. Battles go worse while Paul is somewhere else
+
+- **Routine:** `seg000:751d` (the Harkonnens strike an attacking troop), reached from `739e` (each attacking troop's hour, job 6) and `7516` (MASSIVE ATTACK, `7317`).
+- **What the original does:** the blow is the Harkonnen strength at the battle, [94], divided by the byte [60] (`7524 mov cl,[60h]`; `jcxz` skips the division when it is 0). `739e` refreshes only the strengths (`33be`: [94], [96], [9C]), not the troop counts. [60] is still the Fremen troop count from the last place summary (`331e` -> `34a5`), which is for the place last looked at ([11CE]), usually where Paul is. Our own side's blow (`73ef`) divides by the Harkonnen troops at the battle itself (`5098`), so it is not affected.
+- **The flaw:** the strength of the Harkonnens' blows depends on where Paul is, not on the battle. At the battle, each blow is shared over the Fremen troops there. In the palace, or anywhere without Fremen troops, [60] is 0 and every blow lands at full strength on each attacking troop. Somewhere with many troops, the blows get weaker than they should be. This fits the players' report that skipping time or flying during a battle loses it: the hours pass while Paul is away from the fight.
+- **Measured (engine, BATTLE_D18 with its fort made a close fight, 60 runs each):** with the summary on the battle, 38 won and 22 lost; with Paul at the palace, 10 won and 50 lost, and the losses came in about 6 hours instead of 12. With a stronger garrison: 19/41 against 1/59.
+- **Possible fix:** count the Fremen at the battle when `751d` strikes (`34a5` for the battle's place, or the attackers still fighting from `5098`), so the result is the same wherever Paul is.

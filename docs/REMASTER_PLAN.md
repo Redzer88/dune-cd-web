@@ -1,0 +1,126 @@
+# Remaster outline (draft, 2026-12-10)
+
+Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority order agreed there.
+
+## Ground rules
+- **The baseline stays playable.** Each improvement is a switch, grouped in a Remaster options screen, with a preset at New game: **Classic** (all off, the baseline exactly) or **Remastered** (the recommended set). Saves stay in the original's format, and the switches live in our own storage.
+- **Change rules through the ported routines,** not around them. Every change names the routine it alters (as the baseline does), so Classic mode is just the untouched routine.
+- **Original-game bugs** are fixed only in Remastered and listed in docs/REMASTER_FIXES.md.
+- **Each item is ranked by size**, from **S** (a few hours) to **L** (needs design and play-testing), and goes small to large inside its section.
+
+## 1. The second half turns into admin (pacing)
+- **S · Pay the Emperor from anywhere.**
+  - When a demand is due, offer "Send the spice" from the comms device in any room, or from the Dune Map.
+  - Duncan's lines still play; the trip to the palace becomes optional.
+  - Touches `shipmentDay` / `newDemand` (core.js) and `commSend` (ui.js).
+- **S · Standing order for shipments.**
+  - An option to send each demand automatically when the stock covers it, with a notice telling you it went.
+- **M · Fewer repeated voice lines.**
+  - A line already heard plays as text only, or shortened.
+  - Fixes "the voice lines repeat in the second half".
+- **M · Batch troop orders.**
+  - Re-task several troops at once from the Dune Map: all miners at a place, all soldiers to a fort.
+- **L · Late-game events.**
+  - Give the second half story and pressure beats so it isn't pure management. Examples: Harkonnen counter-raids that target your best spice fields, smuggler offers that come and go, Fremen requests.
+  - Each event is built on existing mechanics, so nothing new has to be invented for the story.
+
+## 2. Travel and finding sietches
+- **S · Skip or speed up flights.**
+  - Any trip can be skipped straight to arrival, with time still passing as now.
+  - Touches `flyTo` and the flight clips.
+- **M · Better ways to find sietches.**
+  - Fremen chiefs, prospectors and the book give rumours that mark a rough area on the Dune Map ("a sietch lies east of Tuono").
+  - Uses `reveal` (seg000:105b / 425b) for the found ones, plus a new "rumoured" mark.
+- **M · Flights worth watching (option).**
+  - The floppy version's in-engine flight: day and night colours, and destinations on the horizon.
+  - Players in the research prefer it to the CD clip. Our cockpit view already draws the ground.
+- **S · Travel time shown before you go.**
+  - "4 hours by ornithopter" on the map before you commit.
+  - `travelHours` exists already.
+
+## 3. Combat: less of a coin flip, more choices
+- **S · Check the reported bug first.**
+  - Report: skipping time during a battle makes you lose it.
+  - Read `attackHour` / `massiveAttack` (7317) against the original. If it is real, it goes into REMASTER_FIXES.
+- **M · Show the odds.**
+  - Before an attack, show your strength against theirs: men, kit, skill, motivation.
+  - The numbers already exist in the troop records, so no rule changes are needed.
+- **M · Less randomness.**
+  - Narrow the random swing in each battle hour, so the bigger, better-equipped force usually wins.
+  - Kills the save-scumming.
+- **L · Reasons to split forces.**
+  - Harkonnen raids that hit several places at once.
+  - Supply lines: troops far from spice or water lose motivation.
+  - Forts that need a siege over days rather than one massive attack.
+- **M · Harkonnen that push back late.**
+  - Their strength grows with yours, so the war doesn't collapse once you're equipped.
+  - Touches `harkonnensGrow` and the raid rules.
+
+## 4. Ecology that pays off
+- **M · Faster, visible progress.**
+  - Plants spread sooner, and the Dune Map shows the green spreading.
+  - Touches `mapDay` (63f0), which handles the wind-trap water and the plants' decay.
+- **M · Real rewards.**
+  - Greened land raises motivation nearby (as now, but stronger).
+  - Sietches with water and plants grow more Fremen: new troops to recruit.
+  - Green land slows Harkonnen movement and their harvesters.
+- **M · A smarter trade-off with spice.**
+  - Show which places are mined out, where planting costs nothing.
+  - Warn before planting where spice remains.
+- **L · An ecology route to victory.**
+  - Smothering Harkonnen forts in green weakens them over time, as some players already do. It becomes a real, signposted strategy that ties into the story's ending.
+
+## 5. Knowing what to do next
+- **S · Find the save.**
+  - Save and Load are already in the globe's menu (Dune Map → globe), but players didn't find them.
+  - Add them to the panel's menu in any room as well.
+- **M · A "What now?" hint.**
+  - Duncan, Gurney or the book gives one line pointing at the next story step.
+  - Written from the story's own conditions (the phase handlers), so it never spoils further than the next step.
+- **M · Unstick the known stalls.**
+  - The CD-version reports of a missed Harkonnen attack and a stuck Stilgar conversation.
+  - Check whether the original really stalls there. If so, add a nudge in Remastered only.
+
+## 6. Interface
+- **S · Fewer clicks for repeated actions:** shortcut keys for the menus, and the last-used menu entry remembered.
+- **S · Notices and messages kept in a log** you can reread.
+- **M · A clearer Dune Map:**
+  - filters (spice, troops, Harkonnen);
+  - a troop list sorted by job;
+  - a hover summary of each place.
+- **M · Widescreen or a larger playfield (option),** with the original 320x200 art kept sharp.
+
+## 7. Difficulty and length
+- **M · Difficulty levels:** Harkonnen strength, the size and pace of the Emperor's demands, and the battle swing.
+- **M · Longer, harder late game,** mostly from 1, 3 and 4 above, rather than padding.
+- **L · Replay variety:**
+  - sietch positions, spice fields or the starting troops varied per game (a seed);
+  - optional starting conditions.
+
+## Suggested order of work
+1. **Quick wins (all S):**
+   - pay the Emperor from anywhere;
+   - skip flights;
+   - travel time shown;
+   - save from anywhere;
+   - check the battle bug;
+   - the message log.
+2. **The Remaster options screen and the Classic / Remastered presets.** Everything after this is a switch in it.
+3. **Pacing and clarity (M):**
+   - rumours for sietches;
+   - batch orders;
+   - battle odds;
+   - "What now?";
+   - fewer repeated voice lines.
+4. **Systems (M/L):**
+   - ecology payoff;
+   - less randomness;
+   - Harkonnen push-back;
+   - difficulty levels.
+5. **The big design pieces (L):**
+   - late-game events;
+   - splitting forces and sieges;
+   - an ecology victory;
+   - replay variety.
+
+Each of these needs play-testing.

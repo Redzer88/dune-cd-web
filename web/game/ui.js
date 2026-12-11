@@ -3531,7 +3531,7 @@ async function mapLegend() {
     smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
   smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
   // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
-  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { 'data-legend': '1', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
+  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { 'data-legend': '1', style: `position:absolute;z-index:6;cursor:${gameCursor('hand')};left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
   hot.addEventListener('click', ev => { ev.stopPropagation(); V.mp.legend = V.mp.legend === 2 ? 1 : 2; render(); });
   // pointing at a line shows its hint in a small box beside the legend (drawn like it, in the map's small font)
   let tip = null; const hide = () => { tip?.remove(); tip = null; };
@@ -3646,7 +3646,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
       px(D1, X, Y + H - 1, W, 1); px(D1, X + W - 1, Y, 1, H); px(D2, X + 1, Y + H - 2, W - 2, 1); px(D2, X + W - 2, Y + 1, 1, H - 2);
       bx.strokeStyle = 'rgb(20,20,60)'; bx.lineWidth = 1; bx.strokeRect(X - 0.5, Y - 0.5, W + 1, H + 1);
       smallText(bx, label, X + Math.round((W - smallWidth(label)) / 2), Y + Math.round((H - 7) / 2), 'rgb(20,20,70)'); };
-    const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
+    const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:${gameCursor('hand')};left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
     const lab = mp.legend ? 'Hide legend' : 'Legend', lw = smallWidth(lab) + 5, lx = 290 - lw;   // the Legend button sized to its word, right-aligned to the zoom button
     btn(lx, 135, lw, 10, lab);
     btn(297, 135, 12, 10, ''); bx.fillStyle = 'rgb(20,20,70)'; bx.fillRect(300, 139, 6, 2); if (far) bx.fillRect(302, 137, 2, 6);   // the zoom button, the Legend button's height: a bold - (zoom out) or + (zoom in), drawn as bars

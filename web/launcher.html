@@ -4,149 +4,265 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dune Launcher</title>
-<!-- The launcher page (tools/launch.py serves it). Its look is our own: CSS and a sand texture made for the project (launcher/sand.webp),
-     no art from the game. The game's files are only ever used on the player's own machine. -->
+<!-- The launcher page (tools/launch.py serves it). Its look is our own: CSS, small SVG drawings and pictures made for the project
+     (launcher/: sand.webp, header.webp, plate-play.png, plate-panel.png), no art from the game. The game's files are only ever used on the
+     player's own machine. -->
 <style>
-:root { --bg: #140d08; --panel: #22160d; --line: #4a3220; --sand: #e8c48a; --spice: #d9752b; --dim: #a8906e; --ok: #9cc46a; --bad: #e0614a; }
+:root { --ink: #2e1708; --line: #6e4824; --sand: #eed3a3; --gold: #e0a356; --spice: #d9752b; --dim: #b39a76; --ok: #e8c48a; --bad: #ef7a5e; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; color: var(--sand);
-  background: radial-gradient(ellipse at 50% 30%, rgba(20,13,8,0) 35%, rgba(20,13,8,.55) 100%) fixed, url(launcher/sand.webp) center top / 627px repeat, #c98a45;
-  font: 15px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
-main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
-h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: .35em; font-weight: 400; text-transform: uppercase; color: #3a1f0c; text-shadow: 0 1px 0 rgba(255,225,170,.45); }
-.sub { color: #4f2d14; margin: 0 0 32px; letter-spacing: .05em; text-shadow: 0 1px 0 rgba(255,225,170,.35); }
-section { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.15)), rgba(34,22,13,.94); border: 1px solid #5c3c22; border-radius: 10px;
-  box-shadow: 0 6px 18px rgba(60,30,8,.35), inset 0 1px 0 rgba(255,220,160,.06); padding: 18px 20px; margin: 0 0 16px; }
-h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .25em; text-transform: uppercase; color: var(--spice); font-weight: 600; }
-p { margin: 6px 0; }
-.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--sand); word-break: break-all; }
-.muted { color: var(--dim); }
-ul.checks { list-style: none; padding: 0; margin: 8px 0 0; }
+  background: radial-gradient(ellipse at 50% 35%, rgba(20,10,4,0) 40%, rgba(20,10,4,.45) 100%) fixed, url(launcher/sand.webp) center top / 627px repeat, #c98a45;
+  font: 16px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+main { max-width: 780px; margin: 0 auto; padding: 0 20px 40px; }
+
+/* the heading over the desert picture, which fades into the sand at its edges */
+header { position: relative; height: 236px; margin: 0 -20px; padding: 46px 30px 0; }
+header::before { content: ""; position: absolute; inset: 0 -60px; background: url(launcher/header.webp) right 20% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent), linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(180deg, #000 70%, transparent), linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-composite: intersect; }
+h1 { position: relative; margin: 0; text-transform: uppercase; font-size: 62px; line-height: 1.05; letter-spacing: .42em; font-weight: 600; color: var(--ink); text-shadow: 0 1px 0 rgba(255,228,180,.45); }
+.sub { position: relative; margin: 4px 0 0; font-style: italic; font-size: 20px; color: #3d200c; letter-spacing: .03em; text-shadow: 0 1px 0 rgba(255,228,180,.35); }
+.rule { display: block; width: 100%; height: 16px; margin: -20px 0 20px; position: relative; }
+
+/* the play bar, on the orange plate (stretched from its edges, so the frame keeps its width) */
+#play { position: relative; display: flex; align-items: center; width: 100%; min-height: 116px; padding: 0 22px; cursor: pointer; text-align: left;
+  font: inherit; color: #fbe8c6; background: none; border: 1px solid transparent; border-image: url(launcher/plate-play.png) 66 fill / 36px / 0 stretch;
+  filter: drop-shadow(0 8px 12px rgba(50,22,5,.45)); }
+#play:hover:not(:disabled) { filter: drop-shadow(0 8px 12px rgba(50,22,5,.45)) brightness(1.08); }
+#play:disabled { cursor: default; }
+#play:disabled .label { opacity: .6; }
+#play .fill { position: absolute; left: 30px; bottom: 24px; height: 4px; width: 0; max-width: calc(100% - 60px); border-radius: 2px;
+  background: linear-gradient(90deg, #f0b866, #ffe0a6); box-shadow: 0 0 6px rgba(255,200,120,.8); transition: width .4s; display: none; }
+#play.building .fill { display: block; }
+#play > :not(.fill) { position: relative; }
+#play .mark { width: 74px; height: 56px; flex: none; color: #f2c98e; filter: drop-shadow(0 1px 2px rgba(60,20,0,.6)); }
+#play .sep { width: 1px; align-self: stretch; margin: 30px 26px; background: rgba(255,210,150,.4); flex: none; }
+#play .label { flex: 1; font-size: 54px; font-weight: 700; letter-spacing: .01em; text-shadow: 0 2px 3px rgba(60,20,0,.6); white-space: nowrap; }
+#play .status { display: flex; align-items: center; gap: 12px; font-style: italic; font-size: 20px; letter-spacing: .04em; color: #f6dcb0; white-space: nowrap; padding-right: 10px; text-shadow: 0 1px 2px rgba(60,20,0,.6); }
+#play .status svg { width: 28px; height: 28px; flex: none; }
+.note { margin: 10px 6px 0; color: #3d200c; font-style: italic; text-shadow: 0 1px 0 rgba(255,228,180,.35); }
+.note:empty { display: none; }
+.note.err { color: #7d1a06; font-style: normal; font-weight: 600; }
+
+/* the panels, on the dark plate */
+section { margin: 22px 0 0; padding: 18px 26px 22px; border: 1px solid transparent; border-image: url(launcher/plate-panel.png) 30 fill / 22px / 0 stretch;
+  filter: drop-shadow(0 6px 10px rgba(60,30,8,.4)); }
+h2 { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; font-size: 16px; font-weight: 600; letter-spacing: .38em; text-transform: uppercase; color: var(--gold); }
+h2::before { content: ""; width: 22px; height: 12px; margin-left: -8px; border-top: 1px solid var(--gold); border-left: 1px solid var(--gold); transform: skewX(-40deg); flex: none; opacity: .8; }
+h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(224,163,86,.7), rgba(224,163,86,.25)); }
+.file { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.file:first-child { margin-top: 0; }
+.box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0,0,0,.25); font-size: 19px; letter-spacing: .04em; }
+.box svg { width: 22px; height: 26px; flex: none; color: var(--sand); }
+.box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box.muted { color: var(--dim); font-style: italic; }
+button.btn { font: inherit; font-size: 18px; cursor: pointer; border-radius: 8px; border: 1px solid #a8743c; color: #f6dcb0; padding: 9px 20px; flex: none;
+  background: linear-gradient(180deg, #6b3c18, #4a2610); box-shadow: inset 0 1px 0 rgba(255,210,150,.25); }
+button.btn:hover:not(:disabled) { filter: brightness(1.15); }
+button.btn:disabled { opacity: .45; cursor: default; }
+p.msg { margin: 10px 2px 0; color: var(--dim); font-style: italic; }
+p.msg:empty { display: none; }
+
+/* the experience choice */
+label.opt { position: relative; display: grid; grid-template-columns: 30px 170px 1px 1fr; align-items: center; gap: 0 22px; padding: 10px 18px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+label.opt + label.opt { margin-top: 6px; }
+label.opt.on { border-color: #8a5a2c; background: linear-gradient(180deg, rgba(150,80,25,.35), rgba(110,55,15,.25)); }
+label.opt input { position: absolute; opacity: 0; pointer-events: none; }
+label.opt .dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #c9a574; background: radial-gradient(circle, #f4e6cc 0 45%, #b89668 100%); box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+label.opt.on .dot { border-color: #e9a04c; background: radial-gradient(circle, #ffe6b5 0 30%, #e9a04c 34% 48%, #5a2c0c 52%); box-shadow: 0 0 8px rgba(233,160,76,.6); }
+label.opt .name { font-size: 26px; font-weight: 600; letter-spacing: .02em; }
+label.opt .bar { align-self: stretch; background: rgba(224,163,86,.5); }
+label.opt .desc { font-size: 18px; color: #e6cfa6; letter-spacing: .02em; }
+label.hd { display: flex; align-items: center; gap: 14px; margin: 14px 18px 0; cursor: pointer; color: var(--dim); }
+label.hd input { width: 18px; height: 18px; accent-color: var(--spice); margin: 0 6px; }
+label.hd b { font-weight: 600; color: var(--sand); }
+label.hd.off { opacity: .5; cursor: default; }
+
+/* advanced */
+details > summary { list-style: none; display: flex; align-items: center; gap: 22px; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary .tri { width: 0; height: 0; border-left: 13px solid var(--gold); border-top: 8px solid transparent; border-bottom: 8px solid transparent; transition: transform .15s; }
+details[open] > summary .tri { transform: rotate(90deg); }
+details > summary .t { font-weight: 600; letter-spacing: .38em; color: var(--gold); }
+details > summary .bar { width: 1px; height: 30px; background: rgba(224,163,86,.5); }
+details > summary .desc { font-style: italic; color: #e6cfa6; font-size: 18px; letter-spacing: .03em; }
+section.adv { padding: 16px 32px; }
+.advbody { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(224,163,86,.25); }
+h3 { margin: 14px 0 6px; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; margin: 0; }
+ul.checks { list-style: none; padding: 0; margin: 6px 0 0; }
 ul.checks li { padding: 2px 0 2px 24px; position: relative; }
 ul.checks li::before { position: absolute; left: 0; width: 18px; text-align: center; }
 ul.checks li.ok::before { content: "✓"; color: var(--ok); }
 ul.checks li.no::before { content: "–"; color: var(--dim); }
 ul.checks li.bad::before { content: "✕"; color: var(--bad); }
-button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid #8a5a2c; background: linear-gradient(180deg, #a85a22, #7d3f15); color: #fbe6c2; padding: 8px 16px; }
-button:hover:not(:disabled) { filter: brightness(1.12); }
-button:disabled { opacity: .45; cursor: default; }
-button.quiet { background: transparent; border-color: var(--line); color: var(--sand); }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.bar { height: 8px; background: #120b06; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 12px 0 8px; }
-.bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #c4621f, #e9a24a); transition: width .4s; }
-ol.stages { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 24px; }
+ol.stages { list-style: none; padding: 0; margin: 6px 0 0; columns: 2; column-gap: 24px; }
 ol.stages li { padding: 2px 0 2px 22px; position: relative; color: var(--dim); break-inside: avoid; }
 ol.stages li::before { content: "·"; position: absolute; left: 4px; }
 ol.stages li.running { color: var(--sand); } ol.stages li.running::before { content: "▸"; color: var(--spice); }
 ol.stages li.done { color: var(--sand); } ol.stages li.done::before { content: "✓"; color: var(--ok); }
 ol.stages li.skipped::before { content: "–"; }
-details { margin-top: 10px; } summary { cursor: pointer; color: var(--dim); }
-pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; color: #cdb38c; white-space: pre-wrap; }
-.err { color: var(--bad); }
-.hint { color: var(--spice); font-style: italic; margin: 0; }
-.hint:empty { display: none; }
-label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
-label.opt input { margin-top: 4px; accent-color: var(--spice); }
-label.opt span small { display: block; color: var(--dim); }
-.play { box-shadow: 0 6px 18px rgba(60,30,8,.35); display: block; width: 100%; padding: 14px; font-size: 20px; letter-spacing: .3em; text-transform: uppercase; margin-top: 6px; }
-@media (max-width: 560px) { ol.stages { columns: 1; } h1 { font-size: 34px; } }
+pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; color: #cdb38c; white-space: pre-wrap; margin: 10px 0 0; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+footer svg { display: block; width: 100%; height: 30px; margin-top: 30px; }
+
+@media (max-width: 640px) {
+  header { height: 190px; padding-top: 30px; } h1 { font-size: 42px; }
+  #play { padding: 14px 22px; flex-wrap: wrap; } #play .label { font-size: 38px; } #play .sep { display: none; } #play .mark { width: 54px; margin-right: 12px; } #play .status { width: 100%; padding-bottom: 6px; }
+  label.opt { grid-template-columns: 30px 1fr; } label.opt .bar { display: none; } label.opt .desc { grid-column: 2; font-size: 16px; }
+  .file { flex-wrap: wrap; } details > summary .bar, details > summary .desc { display: none; } ol.stages { columns: 1; }
+}
 </style>
 </head>
 <body>
 <main>
-  <h1>Dune</h1>
-  <p class="sub">The CD version, in your browser, built from your own copy of the game.</p>
+  <header>
+    <h1>Dune</h1>
+    <p class="sub">The CD version, in your browser.</p>
+  </header>
+  <svg class="rule" viewBox="0 0 760 16" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 8.5 H350 M410 8.5 H760" stroke="#4a260d" stroke-width="1.4" fill="none" opacity=".75"/>
+    <path d="M350 8.5 L362 3 H398 L410 8.5 L398 14 H362 Z" fill="none" stroke="#4a260d" stroke-width="1.4" opacity=".75"/>
+  </svg>
 
-  <section id="game">
-    <h2>1 · Your game</h2>
-    <div id="gameBody"><p class="muted">Looking…</p></div>
-    <div class="row"><button id="pick">Choose DUNE.DAT…</button></div>
+  <button id="play" disabled>
+    <span class="fill" id="fill"></span>
+    <svg class="mark" viewBox="0 0 74 56" aria-hidden="true"><path d="M6 50 A31 31 0 0 1 68 50" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M37 6 V52" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M31 14 L37 4 L43 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>
+    <span class="sep"></span>
+    <span class="label" id="playLabel">Play Dune</span>
+    <span class="sep"></span>
+    <span class="status" id="playStatus"></span>
+  </button>
+  <p class="note" id="note"></p>
+
+  <section>
+    <h2>Game file</h2>
+    <div id="files"></div>
+    <p class="msg" id="fileMsg"></p>
   </section>
 
-  <section id="buildSec">
-    <h2>2 · Build</h2>
-    <p id="buildMsg" class="muted"></p>
-    <p id="buildHint" class="hint"></p>
-    <div class="bar"><div id="barFill"></div></div>
-    <ol class="stages" id="stages"></ol>
-    <p id="buildErr" class="err"></p>
-    <div class="row"><button id="build">Build</button></div>
-    <details><summary>Details</summary><pre id="log"></pre></details>
+  <section>
+    <h2>Experience</h2>
+    <label class="opt"><input type="radio" name="preset" value="classic"><span class="dot"></span><span class="name">Classic</span><span class="bar"></span><span class="desc">The original game, as it was.</span></label>
+    <label class="opt"><input type="radio" name="preset" value="remastered"><span class="dot"></span><span class="name">Remastered</span><span class="bar"></span><span class="desc">The remaster's changes and fixes.</span></label>
+    <label class="hd" id="hdRow"><input type="checkbox" id="hd"><span><b>HD sprites (test)</b> · <span id="hdNote"></span></span></label>
   </section>
 
-  <section id="optsSec">
-    <h2>3 · Options</h2>
-    <label class="opt"><input type="radio" name="preset" value="classic"><span>Classic<small>The original game, as it was.</small></span></label>
-    <label class="opt"><input type="radio" name="preset" value="remastered"><span>Remastered<small>The remaster's changes and fixes. Each one can also be turned on or off in the game, under Options, Remaster options.</small></span></label>
-    <label class="opt"><input type="checkbox" id="hd"><span>HD sprites (test)<small id="hdNote">Talking heads and map figures redrawn at four times the resolution from your own files.</small></span></label>
+  <section class="adv">
+    <details id="adv">
+      <summary><span class="tri"></span><span class="t">ADVANCED</span><span class="bar"></span><span class="desc">Build options · Diagnostics</span></summary>
+      <div class="advbody">
+        <h3>Game file</h3>
+        <p class="path" id="fullPath"></p>
+        <ul class="checks" id="checks"></ul>
+        <h3>Build</h3>
+        <p class="msg" id="buildMsg"></p>
+        <ol class="stages" id="stages"></ol>
+        <div class="row"><button class="btn" id="build">Build again</button></div>
+        <pre id="log"></pre>
+      </div>
+    </details>
   </section>
 
-  <button class="play" id="play" disabled>Play</button>
+  <footer>
+    <svg viewBox="0 0 760 30" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <path d="M0 22.5 H340 C350 22.5 352 8 380 8 C408 8 410 22.5 420 22.5 H760" stroke="#4a260d" stroke-width="1.4" fill="none" opacity=".75"/>
+      <circle cx="380" cy="20" r="3.4" fill="#4a260d" opacity=".8"/>
+    </svg>
+  </footer>
 </main>
 <script type="module">
 import * as R from './game/remaster.js';
 const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dune-Launcher': '1' }, body: JSON.stringify(body) }).then(r => r.json());
-// a note under the progress for the stages that take a while
+// a note under the play bar for the stages that take a while
 const STAGE_HINT = { video: 'The videos take the longest, often several minutes. The bar stays where it is until they are all done.' };
+const FILE_ICON = '<svg viewBox="0 0 22 26" aria-hidden="true"><path d="M2 1.5 H14 L20.5 8 V24.5 H2 Z M14 1.5 V8 H20.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 13.5 L11.5 17 L18.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let S = null, timer = 0, found = [], searching = false;
 
-function li(cls, text) { const e = document.createElement('li'); e.className = cls; e.textContent = text; return e; }
+// the last few folders of a path: Games / Dune / DUNE.DAT (the full path is under Advanced)
+const shortPath = p => p.split(/[\\/]/).filter(Boolean).slice(-3).join(' / ');
+function fileRow(text, button, muted) {
+  const row = el('div', 'file'), box = el('div', 'box' + (muted ? ' muted' : ''));
+  box.innerHTML = FILE_ICON; box.append(el('span', '', text)); row.append(box); if (button) row.append(button); return row;
+}
+function button(text, onclick, disabled) { const b = el('button', 'btn', text); b.onclick = onclick; b.disabled = !!disabled; return b; }
 
 function draw() {
   const d = S.dat, p = S.progress, t = S.tools;
-  // 1. the game
-  const g = $('gameBody'); g.replaceChildren();
-  if (!d.found && searching) { g.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Looking for DUNE.DAT on your CDs, disk images and usual folders…' })); }
-  else if (!d.found && found.length > 1) {
-    g.append(Object.assign(document.createElement('p'), { textContent: 'Found more than one DUNE.DAT. Choose the one to use:' }));
-    for (const f of found) { const row = document.createElement('div'); row.className = 'row'; const b = document.createElement('button'); b.className = 'quiet'; b.textContent = 'Use this';
-      b.onclick = async () => { S = await api('use', { path: f }); draw(); }; row.append(b, Object.assign(document.createElement('span'), { className: 'path', textContent: f })); g.append(row); } }
-  else if (!d.found) { g.append(Object.assign(document.createElement('p'), { textContent: 'DUNE.DAT was not found. Choose it from your Dune CD (version 3.7), on the CD, a mounted disk image, or the folder where the game is installed.' })); }
-  else {
-    g.append(Object.assign(document.createElement('p'), { className: 'path', textContent: d.path }));
-    const ul = document.createElement('ul'); ul.className = 'checks';
-    ul.append(li(d.cd ? 'ok' : 'bad', d.cd ? 'The CD version' : 'This looks smaller than the CD version\'s DUNE.DAT'));
-    ul.append(li(d.exe ? 'ok' : (d.s0 ? 'ok' : 'bad'), d.exe ? 'DNCDPRG.EXE is beside it (new games)' : d.s0 ? 'DUNE37S0.SAV is beside it (new games)' : 'DNCDPRG.EXE is not beside it: New game will not work'));
-    ul.append(li(t.ffmpeg ? 'ok' : 'no', t.ffmpeg ? 'ffmpeg found: videos and HD sprites' : 'ffmpeg not found: no videos or HD sprites'));
-    ul.append(li(t.ffmpeg && t.adplay ? 'ok' : 'no', t.ffmpeg && t.adplay ? 'adplay found: music' : 'adplay not found: no music'));
-    g.append(ul);
-  }
-  $('pick').textContent = d.found ? 'Choose another DUNE.DAT…' : 'Choose DUNE.DAT…';
-  $('pick').disabled = p.running;
-  // 2. the build
   const names = S.stageNames, list = p.stages.length ? ['listing', ...p.stages].filter(s => s !== 'listing' || p.done.includes('listing') || p.stage === 'listing') : [];
+  const done = list.filter(s => p.done.includes(s)).length, pct = p.finished && !p.error ? 100 : 100 * done / (list.length || 1);
+
+  // the play bar: it builds first when needed, then plays
+  let label = 'Play Dune', st = '', can = false, ready = false;
+  if (p.running) { label = 'Building…'; st = (names[p.stage] ?? 'Starting') + ` · ${Math.round(pct)}%`; }
+  else if (!d.found) st = searching ? 'Looking for the game…' : 'Choose the game file';
+  else if (p.error) { label = 'Build Dune'; st = 'The build stopped'; can = true; }
+  else if (!S.built) { label = 'Build Dune'; st = 'Needs a first build'; can = true; }
+  else { st = 'Ready to play'; can = ready = true; }
+  $('playLabel').textContent = label;
+  const status = $('playStatus'); status.innerHTML = ready ? CHECK : ''; status.append(st);
+  $('play').disabled = !can; $('play').classList.toggle('building', p.running); $('fill').style.width = `calc((100% - 60px) * ${pct / 100})`;
+  const note = $('note');
+  note.className = 'note' + (p.error ? ' err' : '');
+  note.textContent = p.error ? p.error + ' (Advanced has the details.)' : p.running ? (STAGE_HINT[p.stage] ?? 'The first build takes a few minutes. It is made from your own copy of the game, on this computer.')
+    : d.found && !S.built ? 'The first build takes a few minutes. It is made from your own copy of the game, on this computer.' : '';
+
+  // the game file
+  const files = $('files'); files.replaceChildren();
+  $('fileMsg').textContent = '';
+  if (!d.found && searching) files.append(fileRow('Looking for DUNE.DAT on your CDs, disk images and usual folders…', null, true));
+  else if (!d.found && found.length > 1) {
+    $('fileMsg').textContent = 'More than one DUNE.DAT was found. Choose the one to use.';
+    for (const f of found) files.append(fileRow(shortPath(f), button('Use this', async () => { S = await api('use', { path: f }); draw(); }, p.running)));
+    files.append(fileRow('Somewhere else', button('Choose file…', pick, p.running), true));
+  }
+  else if (!d.found) { files.append(fileRow('Not found yet', button('Choose file…', pick, p.running), true)); $('fileMsg').textContent = 'DUNE.DAT is on the Dune CD (version 3.7), a mounted disk image of it, or the folder where the game is installed.'; }
+  else {
+    files.append(fileRow(shortPath(d.path), button('Change file', pick, p.running)));
+    if (!d.cd) $('fileMsg').textContent = 'This DUNE.DAT looks smaller than the CD version\'s.';
+    else if (!d.exe && !d.s0) $('fileMsg').textContent = 'DNCDPRG.EXE is not beside it, so New game will not work.';
+  }
+
+  // the experience
+  const now = R.current();
+  for (const r of document.querySelectorAll('input[name=preset]')) { r.checked = r.value === (now === 'classic' ? 'classic' : 'remastered'); r.closest('label').classList.toggle('on', r.checked); }
+  const hdOff = !S.hd || now === 'classic';
+  $('hd').checked = R.on('hdSprites'); $('hd').disabled = hdOff; $('hdRow').classList.toggle('off', hdOff);
+  $('hdNote').textContent = !S.hd ? 'not built yet (needs ffmpeg)' : now === 'classic' ? 'with Remastered' : 'talking heads and map figures at four times the resolution';
+
+  // advanced: the checks, the build's stages and its log
+  $('fullPath').textContent = d.found ? d.path : 'No DUNE.DAT chosen.';
+  const ul = $('checks'); ul.replaceChildren();
+  if (d.found) {
+    ul.append(el('li', d.cd ? 'ok' : 'bad', d.cd ? 'The CD version' : 'Smaller than the CD version\'s DUNE.DAT'));
+    ul.append(el('li', d.exe || d.s0 ? 'ok' : 'bad', d.exe ? 'DNCDPRG.EXE is beside it (new games)' : d.s0 ? 'DUNE37S0.SAV is beside it (new games)' : 'DNCDPRG.EXE is not beside it: New game will not work'));
+  }
+  ul.append(el('li', t.ffmpeg ? 'ok' : 'no', t.ffmpeg ? 'ffmpeg found: videos and HD sprites' : 'ffmpeg not found: no videos or HD sprites'));
+  ul.append(el('li', t.ffmpeg && t.adplay ? 'ok' : 'no', t.ffmpeg && t.adplay ? 'adplay found: music' : 'adplay not found: no music'));
+  $('buildMsg').textContent = p.running ? `Building: ${names[p.stage] ?? 'starting'}…` : p.error ? 'The build stopped.' : p.finished ? 'Built.' : S.built ? 'The game is built.' + (S.hd ? '' : ' HD sprites are not built yet.') : 'Not built yet.';
   const ol = $('stages'); ol.replaceChildren();
-  for (const s of list) ol.append(li(p.done.includes(s) ? 'done' : p.stage === s ? 'running' : 'pending', names[s] ?? s));
-  for (const [s, why] of Object.entries(p.skipped)) ol.append(li('skipped', `${names[s] ?? s}: skipped`));
-  const total = list.length || 1, done = list.filter(s => p.done.includes(s)).length;
-  $('barFill').style.width = (p.finished && !p.error ? 100 : 100 * done / total) + '%';
-  $('buildMsg').textContent = p.running ? `Building: ${names[p.stage] ?? 'starting'}… This takes a few minutes the first time.`
-    : p.error ? 'The build stopped.' : p.finished ? 'Built. You can play.' : S.built ? 'The game is built.' + (S.hd ? '' : ' HD sprites are not built yet.') : d.found ? 'Not built yet.' : 'Choose your DUNE.DAT first.';
-  $('buildHint').textContent = p.running && STAGE_HINT[p.stage] || '';
-  $('buildErr').textContent = p.error ?? '';
+  for (const s of list) ol.append(el('li', p.done.includes(s) ? 'done' : p.stage === s ? 'running' : 'pending', names[s] ?? s));
+  for (const s of Object.keys(p.skipped)) ol.append(el('li', 'skipped', `${names[s] ?? s}: skipped`));
   $('build').textContent = S.built ? 'Build again' : 'Build';
   $('build').disabled = p.running || !d.found;
-  const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4; log.textContent = p.log.join('\n'); if (atEnd) log.scrollTop = log.scrollHeight;
-  $('buildSec').querySelector('.bar').style.visibility = p.running || p.finished ? 'visible' : 'hidden';
-  // 3. options
-  const now = R.current();
-  for (const r of document.querySelectorAll('input[name=preset]')) r.checked = r.value === (now === 'classic' ? 'classic' : 'remastered');
-  $('hd').checked = R.on('hdSprites'); $('hd').disabled = !S.hd || now === 'classic';
-  $('hdNote').textContent = S.hd ? 'Talking heads and map figures redrawn at four times the resolution from your own files.' : 'Not built yet: needs ffmpeg, then Build again.';
-  // play
-  $('play').disabled = !S.built || p.running;
+  const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = p.log.join('\n'); log.style.display = p.log.length ? '' : 'none'; if (atEnd) log.scrollTop = log.scrollHeight;
+
   clearTimeout(timer); if (p.running) timer = setTimeout(refresh, 700);
 }
 async function refresh() { S = await api('state'); draw(); }
 // the first time (no DUNE.DAT chosen yet) the launcher looks for it; one found is taken at once, several are offered
 async function search() { searching = true; draw(); const r = await api('find'); found = r.found ?? []; S = r; searching = false; draw(); }
+async function pick() { for (const b of document.querySelectorAll('#files button')) b.disabled = true; $('fileMsg').textContent = 'A window has opened to choose the file.'; S = await api('pick', {}); draw(); }
+async function build() { const r = await api('build', {}); if (r.error) { $('note').className = 'note err'; $('note').textContent = r.error; return; } S = r; draw(); }
 
-$('pick').onclick = async () => { $('pick').disabled = true; $('pick').textContent = 'A window has opened…'; S = await api('pick', {}); draw(); };
-$('build').onclick = async () => { const r = await api('build', {}); if (r.error) { $('buildErr').textContent = r.error; return; } S = r; draw(); };
+$('play').onclick = () => { if (S.progress.running) return; if (S.built && !S.progress.error) location.href = 'game.html'; else build(); };
+$('build').onclick = build;
 for (const r of document.querySelectorAll('input[name=preset]')) r.onchange = () => { R.preset(r.value); draw(); };
 $('hd').onchange = () => { R.set('hdSprites', $('hd').checked); draw(); };
-$('play').onclick = () => { location.href = 'game.html'; };
 refresh().then(() => { if (!S.dat.found) search(); });
 </script>
 </body>

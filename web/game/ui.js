@@ -3433,12 +3433,12 @@ function notesPages() {
   const st = g.st, pages = [];
   { let t;
     if (!(st[0xbf] & 0x80)) t = 'The Emperor has not asked for spice yet.';
-    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice. Every day late angers him more.';
+    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice. The longer you wait, the angrier he gets.';
     else t = `The Emperor will call again in ${st[0xcf]} day${st[0xcf] === 1 ? '' : 's'}.`;
-    t += '\nHis appetite grows with every demand. Sending less than he asks only makes the next demand bigger. Sending more will not make him ask for less, but it buys time before he calls again. Fail him twice in a row and you lose his favour.';
+    t += '\nEach demand is bigger than the last. Sending less than he asks makes the next demand bigger still. Sending more does not make the next one smaller. It does give you more days before it comes. Sending too little twice in a row turns him against you.';
     pages.push({ title: 'The Emperor', text: t }); }
   { const rs = liveRumours(); if (rs.length) pages.push({ title: 'Rumours', text: rs.map(r => `At ${g.sietchByPtr(r.from)?.name ?? 'a sietch'}, a Fremen spoke of a sietch not far ${COMMAND1[0xd9 + r.dir].trim()}. The Dune Map shows the area.`).join('\n') }); }
-  pages.push({ title: 'Battles', text: 'A troop fights with its numbers, its training, its spirit and its weapons. Gather your troops before you strike: a lone troop is soon beaten back.' });
+  pages.push({ title: 'Battles', text: 'A troop\'s strength depends on how many men it has, their training, their motivation and their weapons. Attack with several troops together. One troop on its own is quickly beaten.' });
   { const log = (g.extra.notesLog ?? []).slice().reverse(); if (!log.length) pages.push({ title: 'Messages', text: 'Nothing yet.' });
     let cur = []; for (const e of log.slice(0, 12)) { const line = `${dayHour(e.t)}. ${e.text}`; if (cur.length && cur.join('\n').length + line.length > 230) { pages.push({ title: 'Messages', text: cur.join('\n') }); cur = []; } cur.push(line); }   // as many as fit the page's nine lines
     if (cur.length) pages.push({ title: 'Messages', text: cur.join('\n') }); }
@@ -3486,15 +3486,15 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
 // the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
 const LEGEND_HINT = {
-  'Atreides palace': 'Your home. Duncan and the comms room are here.', 'Harkonnen palace': 'The Baron\'s seat. The war ends there.',
-  'Sietch': 'A Fremen home. Its people may work for you.', 'Sietch out of reach': 'Too far for Paul to command from where he is.',
-  'Harkonnen fortress': 'Held by the Harkonnens. Learn its strength before you attack.', 'Village (smugglers)': 'Smugglers trade equipment there, for spice.',
+  'Atreides palace': 'Your home. Duncan and the comms room are here.', 'Harkonnen palace': 'The Harkonnens\' main base. Taking it wins the war.',
+  'Sietch': 'Where a Fremen group lives. You can ask them to work for you.', 'Sietch out of reach': 'Too far for Paul to command from where he is.',
+  'Harkonnen fortress': 'Held by the Harkonnens. Send spies first to see how strong it is.', 'Village (smugglers)': 'Smugglers sell equipment here for spice.',
   'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',
-  'Troop: ecology': 'Fremen tending water, trees and bulbs.', 'Plants': 'Green land. It changes Dune for good.',
-  'Rumoured sietch': 'A Fremen spoke of a sietch here. Fly over it with someone beside you.',
-  'Harvester': 'Mines spice far faster. Worms are drawn to it.', 'Ornithopter': 'A troop that has one keeps watch for worms, and travels faster between places.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
-  'Krys knives': 'A weapon: a troop fights better with it.', 'Laser guns': 'A stronger weapon than the krys.', 'Weirding modules': 'Stronger still.',
-  'Atomics': 'The most terrible weapon of all.', 'Bulbs': 'For the ecology troops to plant.' };
+  'Troop: ecology': 'Fremen looking after water, trees and bulbs.', 'Plants': 'Land where plants have taken hold.',
+  'Rumoured sietch': 'A Fremen mentioned a sietch near here. Fly over the area with someone on board to find it.',
+  'Harvester': 'Lets a troop mine much more spice. It also attracts worms.', 'Ornithopter': 'Protects a troop\'s harvester from worms and lets the troop travel faster.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
+  'Krys knives': 'A basic weapon that makes a troop stronger in battle.', 'Laser guns': 'A better weapon than krys knives.', 'Weirding modules': 'A better weapon than laser guns.',
+  'Atomics': 'The strongest weapon.', 'Bulbs': 'Ecology troops plant these to grow vegetation.' };
 async function mapLegend() {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of

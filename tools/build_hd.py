@@ -11,13 +11,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the web folder, like the other build tools: WEB in the environment when the launcher builds somewhere else (a test copy)
 SRC = os.path.join(os.environ.get('WEB') or os.path.join(ROOT, 'web'), 'assets', 'img')
 OUT = os.path.join(SRC, 'hd')
-# the Dune Map's sprites, and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
-SHEETS = ['ONMAP', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']
+# the Dune Map's sprites, the people standing in the rooms (PERS), and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
+SHEETS = ['ONMAP', 'PERS', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--prefix', nargs='*', default=SHEETS, help='which sprite sheets to redraw (default: the map sprites and the head sheets)')
+    ap.add_argument('--prefix', nargs='*', default=SHEETS, help='which sprite sheets to redraw (default: the map sprites, the room people and the head sheets)')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     names = sorted(n for n in os.listdir(SRC) if n.endswith('.png') and n.rsplit('_', 1)[0] in a.prefix)

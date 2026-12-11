@@ -1213,6 +1213,7 @@ document.addEventListener('click', e => {
 function drawSlots(sc, sheet, layout, slots, skip = null) {
   V.roomSpots = [];   // [47F8] filled again for this room seg000:3ae9 (the 23 person spots [47F8] cleared before a room is drawn)
   const markers = sheet.markers[layout] ?? [], n = markers.length;
+  const HDP = R.on('hdSprites');   // OURS (HD sprites): the people drawn from their 4x hqx versions (tools/build_hd.py, PERS), the original if one is missing
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; { const pid = w.slot ?? w.id; if (pid < 23) V.figPos[pid] = [m.x, m.y]; } (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
     if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
@@ -1223,7 +1224,7 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
     for (const q of w === skip ? [] : [sp, sp2].filter(x => x && x.w > 10))   // (the speaker of a close-up is not drawn in the zoomed room: his head is the picture of him)
-      sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${my / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+      sc.append(h('img', { class: 'pers', src: (HDP ? 'assets/img/hd/' : 'assets/img/') + q.f, onerror: HDP ? e => { const im = e.target; if (/\/hd\//.test(im.src)) { im.style.imageRendering = 'pixelated'; im.src = fresh('assets/img/' + q.f); } } : null, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${my / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:${HDP ? 'auto' : 'pixelated'};${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
@@ -2290,7 +2291,7 @@ async function render() {
     const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;
     const vis = V.notice.vision ? await visionCanvas(over, head, subs) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
-    else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
+    else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/(hd\/)?PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
       if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, w); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
     if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)

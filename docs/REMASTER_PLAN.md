@@ -106,6 +106,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Sprites redrawn at 4x by a pixel-art filter, made from the player's own game files at build time (the launcher), so the originals stay untouched and nothing new is shipped.
   - Tried on the spice-mining figure (source_assets/compare/hd_mining_sheet.png): **hqx** keeps the pixel-art character best; xBR looks smoother but invents rounded shapes. hqx suits compact sprites better than thin, one-pixel details.
   - First step: the Dune Map's troop figures, which have a layer of their own, drawn at 4x with hqx versions while the map ground stays as it is.
+  - Done: the map's troop figures and the talking heads (every head sheet).
+  - The room figures (PERS) were compared on 2026-12-11 (source_assets/compare/hd_filters_figures.png): hqx, xBR, and the original pixels with only the outline smoothed. The user chose hqx. At about 40 x 76 pixels no filter has enough to build a face from. xBR is sharper on the larger head pictures (hd_filters_heads.png) but drops transparency in ffmpeg.
 
 ## 7. Difficulty and length
 - **M · Difficulty levels:** Harkonnen strength, the size and pace of the Emperor's demands, and the battle swing.

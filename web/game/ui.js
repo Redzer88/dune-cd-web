@@ -3497,11 +3497,20 @@ async function mapLegend() {
   const far = g.w(0x1176) >= 2;   // before Paul's reach grows nearly every sietch is drawn with the brown icon (127: beyond the reach of 1), so that is 'Sietch'
   const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [far ? 122 : 127, 'Sietch', 122], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
     .filter(([k, , key]) => k === 123 || seen.has(key ?? k));
+  // page 2 (OURS): the equipment, by the troop and place windows' icons (KITSPR, DS:192F: slot k is bit 0x80 >> k of a troop's +19, and a place's
+  // +14 + k its stock); an item shows once one of your troops carries it or a known place stocks it
+  const kit = new Set(g.extra.legendKit ?? []);
+  for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (g.st[o + 3] >= 0x80 || g.st[o + 0x10] & 0x80) continue; for (let k = 0; k < 7; k++) if (g.st[o + 0x19] & (0x80 >> k)) kit.add(k); }
+  for (const q of S) for (let k = 0; k < 7; k++) if (g.st[q.o + 0x14 + k]) kit.add(k);
+  g.extra.legendKit = [...kit];
+  const KITNAME = ['Harvester', 'Ornithopter', 'Krys knives', 'Laser guns', 'Weirding modules', 'Atomics', 'Bulbs'];
+  const page = V.mp?.legend === 2 ? [...kit].sort().map(k => [KITSPR[k], KITNAME[k]]) : null;
+  if (page) { rows.length = 0; rows.push(...(page.length ? page : [[null, 'No equipment yet']])); }
   const X = 8, Y = 6, W = 132, RH = 12, H = 10 + RH * rows.length;
   x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
     if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
-    else { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
+    else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
     smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
   return cv;
 }
@@ -3792,7 +3801,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
-    if (!flight && R.aids()) cmds.push([mp.legend ? 'Hide legend' : 'Legend', () => { mp.legend = !mp.legend; render(); }]);   // OURS (with the Remastered preset)
+    if (!flight && R.aids()) cmds.push([!mp.legend ? 'Legend' : mp.legend === 1 ? 'Legend: equipment' : 'Hide legend', () => { mp.legend = ((mp.legend || 0) + 1) % 3; render(); }]);   // OURS (with the Remastered preset): places, then equipment, then off
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
   // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then

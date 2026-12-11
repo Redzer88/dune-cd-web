@@ -1278,7 +1278,7 @@ function callDuncan(open = false) {
 const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
 function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
 async function callEmperor(m, isNew) {
-  stopVoice(); const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
+  stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   // no card left over from an earlier talk to lower on his head const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
   if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
   st[0x24] = m.ax >> 8; const line = lineFor(st, sender, 4), text = line ? fmtText(line.text, st, placeNames()) : emperorText(m); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
@@ -1294,11 +1294,23 @@ async function callEmperor(m, isNew) {
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1: the caller announced (0x1A + the sender), 27a1: the glow fades in
   for (let n = 0; n < 13 && live(); n++) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
   if (!live()) return; await commVoiceDone(5000);
-  await lfsrDissolve(async () => { mail.o = { glow: commFade(12), tick: 0, flick: false, portrait: sender }; await render(); }, () => playSfx(10));   // 28b5: his picture (sprite 0x1E + sender), SN 0A
+  await insetDissolve(mail.o, { glow: commFade(12), tick: 0, flick: false, portrait: sender }, () => playSfx(10)); mail.o = { glow: commFade(12), tick: 0, flick: false, portrait: sender };   // 28b5: his picture (sprite 0x1E + sender), SN 0A - transition 8 inside the call's window only
   if (!live()) return; await commWait(600);   // as commPick: the picture stays, then the close-up at once
   mail.stage = 'show'; V.conv.last = line; if (line) startVoice(w, line); V.msg = `${w.name}: ${text}`; persist(); render();   // 296f -> 96f1: he speaks, the canister showing the amount
 }
-function emperorViewed() { stopVoice(); if (V.conv?.mail?.isNew) g.st[0xeb] = g.st[0xc9]; V.conv = null; V.talkTo = null; V.msg = ''; callDuncan(true); }   // 29b8 / 2999, then Duncan on the same call
+// Transition 8 (the LFSR dissolve, as lfsrDissolve: 15 bits, taps 0x4400, two pixels a step, 150 steps every 5 ms) inside the call's window only: the
+// console's picture without and with the caller. (lfsrDissolve snapshots the whole scene at 320 x 152, which blurred the rest of the view while it ran.)
+async function insetDissolve(o1, o2, sound) {
+  const mk = async o => { const c = h('canvas', { width: 320, height: 152 }); await commPaint(c, o); return c; };
+  const a = await mk(o1), b = await mk(o2), cv = document.querySelector('#scene canvas.callcomm'); if (!cv) return;
+  const ctx = cv.getContext('2d'), out = a.getContext('2d').getImageData(0, 0, 320, 152), now = b.getContext('2d').getImageData(0, 0, 320, 152), N = 320 * 152;
+  sound?.(); let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+  await new Promise(res => { const tick = () => { if (!cv.isConnected) return res();
+    const to = Math.floor((performance.now() - t0) / 5) * 150;
+    while (done < to && done < total) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; }
+    ctx.putImageData(out, 0, 0); if (done >= total) res(); else setTimeout(tick, 16); }; tick(); });
+}
+function emperorViewed() { stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   /* the canister is the Emperor's: Duncan's head starts with no card to lower (else his ledger, the bill, shows as it goes down) */ if (V.conv?.mail?.isNew) g.st[0xeb] = g.st[0xc9]; V.conv = null; V.talkTo = null; V.msg = ''; callDuncan(true); }   // 29b8 / 2999, then Duncan on the same call
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
   g.deliver(load); persist();

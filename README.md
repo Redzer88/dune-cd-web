@@ -63,14 +63,14 @@ Or, in a terminal from the project's folder:
 - **Mac or Linux:** `python3 -I tools/launch.py`
 - **Windows** (in PowerShell): `py -I tools\launch.py`
 
-The first time, it:
+This starts a small local server and opens the launcher page in your browser. The first time:
 
-1. asks where your `DUNE.DAT` is, in a normal file window (Dune CD, version 3.7). Keep `DNCDPRG.EXE` in the same folder, as it is on the CD: the new game and the cutscenes are made from it;
-2. downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it);
-3. builds the files the browser needs (about 5 to 10 minutes, mostly the videos and music);
-4. starts a small local server and opens the game in your browser.
+1. **Your game.** The launcher looks for `DUNE.DAT` (Dune CD, version 3.7) on your CDs and mounted disc images, in DOSBox and GOG folders, and in your Downloads, Desktop, Documents and Games folders. If it finds one, it uses it. If it finds several, it lists them so you can pick one. If it finds none, press **Choose file...** and pick it in your system's file window. Keep `DNCDPRG.EXE` in the same folder as `DUNE.DAT`, as it is on the CD, because the new game and the cutscenes are made from it.
+2. **Build.** Press **Build Dune**. The launcher downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it). Then it builds the files the browser needs from your copy of the game. This takes about 5 to 10 minutes, mostly for the videos. The page shows each stage as it runs, and **Advanced** has the full log.
+3. **Experience.** Choose **Classic**, the original game unchanged, or **Remastered**, which adds the remaster's changes and bug fixes. **Customise**, under Remastered, lists each change with a switch. In the game, Options, then Others..., then Remaster options... brings you back here, and Play returns you to the same game.
+4. **Play.** Press **Play Dune**.
 
-After that, the same command goes straight to step 4. Keep the window open while you play, and press Ctrl+C in it to stop. Your choices are kept in `launcher.json`; `--rebuild` builds again (for example after updating this project), and `--help` lists the other options.
+After that, the launcher page opens ready to play. Keep the terminal window open while you play, and press Ctrl+C in it to stop. Your choice of `DUNE.DAT` is kept in `launcher.json`. **Build again** under Advanced rebuilds, for example after you update this project. `--help` lists the command-line options, including `--build-only` to build without the page.
 
 **If your game is a disc image (`.iso`).** `DUNE.DAT` and `DNCDPRG.EXE` are in the top folder of the CD, so open the image first:
 
@@ -78,12 +78,12 @@ After that, the same command goes straight to step 4. Keep the window open while
 - **Windows:** right-click the `.iso` and choose **Mount**; it shows up as a new drive.
 - **Linux:** open it from your file manager, or `sudo mount -o loop Dune.iso /mnt`.
 
-Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it into any folder, and pick it there. Only the build reads them, so you can eject the image once it's done (mount it again if you use `--rebuild`). A `.bin` / `.cue` image needs converting to `.iso` first, for example with `bchunk`.
+Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it into any folder, and pick it there. Only the build reads them, so you can eject the image once it's done (mount it again before building again). A `.bin` / `.cue` image needs converting to `.iso` first, for example with `bchunk`.
 
 **What you need:**
 
-- **Python 3.** That's all you need to build and play. (If its file window isn't available, as with Homebrew's Python on a Mac, the launcher asks you to type or paste the path instead.)
-- **ffmpeg** and **adplay** (optional): without ffmpeg the game has no videos; without both, no music. The launcher says what it skipped.
+- **Python 3.** That's all you need to build and play. On Linux the file window also needs Tk (`python3-tk`). On a Mac and on Windows the launcher uses the system's own file window.
+- **ffmpeg** and **adplay** (optional). Without ffmpeg the game has no videos. Without both, it has no music. The launcher's Advanced section shows which ones it found.
   - **Mac:** `brew install python ffmpeg adplay`
   - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
   - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay is hard to find for Windows, so for the music either build it from [AdPlug](https://github.com/adplug/adplay-unix)'s source or run the launcher inside WSL.

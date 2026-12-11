@@ -115,6 +115,9 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 - **L · Amiga soundtrack (option).**
   - Some players prefer the Amiga version's MOD music. It needs a MOD player in the page, the tracks matched to the game's screens, and the player's own Amiga files.
 
+## Before the remaster is finished
+- **Review the notebook's hints and messages.** Once the other changes are in, read every page again: add hints for what the remaster changed, check each one is still true, and keep them hints rather than figures.
+
 ## Suggested order of work
 1. **Quick wins (all S):**
    - pay the Emperor from anywhere;

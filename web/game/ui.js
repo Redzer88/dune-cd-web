@@ -1262,13 +1262,13 @@ function talk(w, topic) {
     (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; sendAnywhere(); } }); }
 }
 // OURS, remaster switch 'sendAnywhere' (docs/REMASTER_PLAN.md 1): while the Emperor's demand is open ([BF] bit 0x10, 20d2 / 25b6; not in the war, [C2]) and
-// there is spice ([A0]), 'Send spice to the Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice
+// there is spice ([A0]), 'Answer message from Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice
 // shipment...', action 8 -> 2239 the four loads) with ARGUE / ACCEPT / REFUSE as in the palace (a244, 24ee). An accepted load ([C0], [1158]: 2510) is sent at
 // once (2566 deliver) with the send scene (25dd) shown in the palace's comms room, and the view goes back to where Paul is: he does not move.
 const canCallDuncan = () => R.on('sendAnywhere') && here()?.k !== 0 && !!(g.st[0xbf] & 0x10)   /* not in the palace: Duncan and the comms room are there */ && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
 function callDuncan(open = false) {
   stopVoice(); V.msg = ''; const w = { id: 3, name: PEOPLE[3] };
-  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = open; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start   (open: the call goes on from the Emperor's message, no new SN 0A)
+  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = open; V.conv.ptr = 6; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start   (open: the call goes on from the Emperor's message, no new SN 0A)   (ptr 6, OURS: the talk starts at 'The Emperor asked for a spice shipment didn't he?' (cond 175, action 8 -> 2239 the offers), not at line 0's stock card)
   talk(w);
 }
 // OURS (sendAnywhere): the call opens on the Emperor's latest demand (message 0x0B number 2-6: the demand, 20d2, or a late reminder, 20a4) in the
@@ -2899,7 +2899,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.notice && !V.script && !V.picture) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
     if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
-    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Send spice to the Emperor', fn: sendSpiceCall, dis: false, key: 1.5 });   // OURS (sendAnywhere)
+    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Answer message from Emperor', fn: sendSpiceCall, dis: false, key: 1.5 });   // OURS (sendAnywhere)
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)

@@ -4134,7 +4134,11 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   document.addEventListener('click', ev => { const d = edgeDir(ev); if (d) V.mapEdge.scroll(d[1], d[2]); }); }   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
 // seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
 // that click, then the intro runs (Esc: the story pages, Esc: the game). Every page load, as every start of the program.
-(() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
+// OURS: when the browser already allows sound (Chrome and Edge do after a click on this site, such as Play in the launcher), the intro starts at
+// once and CLICK TO START is not shown; otherwise (Safari, or a page opened directly) the screen waits for the click as before.
+(() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' });
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
-  gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
+  gate.onclick = go; addEventListener('keydown', key); document.body.append(gate);
+  let allowed = false; try { const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); allowed = ac.state === 'running'; ac.close(); } catch {}
+  if (allowed) go(); else gate.textContent = 'CLICK TO START'; })();
 window.dune = { panelSprite, storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };

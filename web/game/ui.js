@@ -3481,6 +3481,20 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
     c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, COMMAND1[67] + s.name, 85, TY, 'rgb(255,255,255)'); await voice; try { await pick(s); } catch (e) { busy = false; throw e; } });
   sc.append(tc);
 }
+// OURS (with the Remastered preset): the Dune Map's legend (the map menu's Legend row), a box like the map's own windows with the game's ONMAP icons
+// (mapIcon: 122 sietch, 127 one beyond your reach, 123 the Atreides palace, 124 a village, 125 a Harkonnen fortress, 126 the Harkonnen palace; the troop
+// figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
+async function mapLegend() {
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [122, 'Sietch'], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']];   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
+  const X = 8, Y = 6, W = 132, RH = 12, H = 10 + RH * rows.length;
+  x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+  for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
+    if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
+    else { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
+    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
+  return cv;
+}
 async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)
   const gen = renderGen; BOXES = [];
   if (!flight) { await map2Tex(); g.regionLand(); }   // 5584: opening the Dune Map hands the land of a region whose forts have all fallen to the Atreides (55c0)
@@ -3548,6 +3562,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   if (R.aids()) for (const r of liveRumours()) { const sx = g.w(r.s + 2), sy = g.sietchByPtr(r.s)?.y ?? 0, ox = ((r.s * 37) % 7) - 3, oy = ((r.s * 53) % 7) - 3;
     const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
     x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26, 22, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
+  if (!flight && mp.legend && R.aids()) sc.append(await mapLegend());
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
@@ -3767,6 +3782,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
+    if (!flight && R.aids()) cmds.push([mp.legend ? 'Hide legend' : 'Legend', () => { mp.legend = !mp.legend; render(); }]);   // OURS (with the Remastered preset)
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
   // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then

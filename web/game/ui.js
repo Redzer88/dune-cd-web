@@ -3256,7 +3256,13 @@ async function balloonCanvas(text, o = {}) {
   return cv;
 }
 // a0f1: with the Mixer on No Subtitles a line whose record has b2 bit 0x10 (a troop's figures: men, motivation, production) is still shown, in a balloon
-function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
+// OURS (remaster switch 'cardAmounts'): the amount on the card a speaker holds up (cardFor: line action 10, a25b, and the menus' 4 / 5; the number or text
+// the card prints, 9ae7 / 9b09) is added to the subtitle or balloon, and shown alone when subtitles are off - it is small on a small screen
+function cardCaption(w) { if (!R.on('cardAmounts')) return ''; const c = cardFor(w); if (!c) return ''; return c.text ? c.text.replace(/\s*\n\s*/g, ' ').trim() : `${fmt(c.n * 10)} kg`; }
+function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; const amt = msg ? cardCaption(w) : '';
+  if (!msg) return; if (sub === 2) { if (amt) sc.append(subtitleCanvas(amt)); return; }
+  const t = spokenText(msg, w) + (amt ? `  (${amt})` : '');
+  if (sub === 1) { const hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(t)); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)

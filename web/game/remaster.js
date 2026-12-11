@@ -5,6 +5,7 @@
 /** key: [label shown in the menu, on in the Remastered preset] */
 export const OPTIONS = {
   sendAnywhere: ['Send spice anywhere', true],   // 1. the Emperor's demand: Duncan's offers by call, the load sent at once (ui.js callDuncan)
+  cardAmounts: ['Amounts in subtitles', true],   // the amount on a held-up card (Duncan's, the Emperor's canister, the smuggler's) also in the subtitle, shown even with subtitles off (ui.js closeUpWords)
 };
 
 const KEY = 'dune.remaster';

@@ -1,6 +1,7 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
 import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
+import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
@@ -1255,6 +1256,25 @@ function talk(w, topic) {
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
+  if (V.conv?.remote && (g.w(0xc0) & g.w(0x1158))) { const c = V.conv, len = Math.max(2500, 60 * (V.msg || '').length);   // OURS (sendAnywhere): his line after ACCEPT, then the load goes
+    (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; sendAnywhere(); } }); }
+}
+// OURS, remaster switch 'sendAnywhere' (docs/REMASTER_PLAN.md 1): while the Emperor's demand is open ([BF] bit 0x10, 20d2 / 25b6; not in the war, [C2]) and
+// there is spice ([A0]), 'Send spice to the Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice
+// shipment...', action 8 -> 2239 the four loads) with ARGUE / ACCEPT / REFUSE as in the palace (a244, 24ee). An accepted load ([C0], [1158]: 2510) is sent at
+// once (2566 deliver) with the send scene (25dd) shown in the palace's comms room, and the view goes back to where Paul is: he does not move.
+const canCallDuncan = () => R.on('sendAnywhere') && !!(g.st[0xbf] & 0x10) && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
+function callDuncan() {
+  stopVoice(); V.msg = ''; const w = { id: 3, name: PEOPLE[3] };
+  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start
+  talk(w);
+}
+async function sendAnywhere() {
+  const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
+  g.deliver(load); persist();
+  const back = { k: V.k, kind: V.kind, rec: V.rec, chamber: V.chamber, desert: V.desert };
+  V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0;
+  V.comm = { stage: 'send', portrait: null, unseen: null, back }; await render(); commSend();
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
 // seg000:2ccf (after Stilgar's action 8): [0A] bit 3; if the answer was ACCEPT ([9F] = 1): with charisma under 100 the Water of Life kills Paul (game over,
@@ -1323,6 +1343,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
       /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
+  if (V.conv?.remote) return [[`${w.name}: Talk to me`, () => talk(w)], ['What?', () => what(w)], ['Stop talking', stopTalk]];   // OURS (sendAnywhere): Duncan on a call cannot come along
   const c0 = V.conv?.come ?? comp;   // 90bd builds the talk menu once, when the talk starts: COME WITH ME stays COME WITH ME after he joins (the traced talk with Duncan)
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)],
     ['What?', () => what(w)],
@@ -1615,6 +1636,7 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; c.unseen = null; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
+  if (V.comm === c && c.back) { V.comm = null; V.msg = ''; V.conv = null; Object.assign(V, c.back); persist(); await render(); return; }   // OURS (sendAnywhere): back where Paul is
   if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
@@ -2151,7 +2173,7 @@ async function render() {
     // 36ee at a place's entrance (room 1, view 0): the people standing there who are not with Paul (someone told STAY HERE outside); 30a1 gives each
     // a row of the command list like in any room, and 3a21 draws them at room 1's markers
     const entry = at && V.view === 0 && s.k !== 0 && (held(s) || s.area < 0x20) && areaOf(s)?.rooms[0] ? peopleHere(s, areaOf(s).rooms[0], 1).filter(w => w.id < 16 && !w.troopO && !(g.st[0xfd8 + 16 * w.id + 15] & 0x40)) : [];
-    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come || companions().includes(V.conv.n) || entry.some(w => w.id === V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.remote || V.conv.come || companions().includes(V.conv.n) || entry.some(w => w.id === V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
     if (at && !battle && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
@@ -2229,7 +2251,8 @@ async function render() {
     // the next room with me', action 12 -> 11b3 moves him to room 5) stays the one talking, in close-up, until the talk ends
     { const key = V.conv ? (V.conv.slot ?? V.conv.n) : null, roomKey = `${V.k}:${V.rec}`;
       if (V.conv && !V.script && key != null) { if (who.some(w => (w.slot ?? w.id) === key)) V.conv.where = roomKey; else if (V.conv.where === roomKey && V.conv.n < 14) who.push({ id: V.conv.n, name: PEOPLE[V.conv.n], sprite: PERS[2 * V.conv.n] }); } }
-    const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
+    const callW = V.conv?.remote ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null;   // OURS (sendAnywhere): Duncan on a call, not standing in the room
+    const cuW = headWho() && (callW ?? who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
     const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id));   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
     if ((!cuW || cuCompanion) && V.comm?.stage !== 'show') { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, (cuCompanion ? who.filter(w => w !== cuW) : who).filter(w => w.troopO || w.id !== V.comm?.unseen), cuW); }   // (a companion told STAY HERE takes no spot until the talk ends and the room is drawn again)   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)   // (the caller's close-up, 96f1 -> 3af9: the room is drawn again with [47A4] | 0x80, no one at the markers, then zoomed at the portrait (28d6))
@@ -2253,7 +2276,7 @@ async function render() {
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
     if (s.k === 0 && V.rec === 8 && g.st[0xc8]) cmds.push(['View new messages', () => commView('new'), !g.st[0xc9]], ['Messages already seen', () => commView('old'), g.st[0xc9] >= g.st[0xc8]]);   // 2f62-2f97
-    const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
+    const partner = V.conv && (callW ?? who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)));
     if (V.conv && !partner) { talkEnd(); V.conv = null; }                              // walked away: the conversation is over (97cf)
     if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
     else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.talkTo = null; c[1](); }, c[2]]);   // (roomMove ends the talk: 97cf, with a companion left behind speaking first)   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
@@ -2317,8 +2340,14 @@ async function render() {
     const leave = () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; mix.menu = null; V.kind = V.back || 'outside'; render(); animateBust(10); };
     // choosing a music mode acts at once and returns to the game (seg000:aeaf, ac6e, ac90, ac97); CD-STYLE first asks SHUFFLE or STANDARD ORDER (ac7e)
     if (mix.menu === 'cd') cmds = [[COMMAND1[267], () => { mix.music = 2; mix.shuffle = true; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[268], () => { mix.music = 2; mix.shuffle = false; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
+    else if (mix.menu === 'remaster') {   // OURS: Classic (the original, every switch off) / Remastered (the recommended set), then each switch
+      const now = R.current(), back = () => { mix.menu = 'remaster'; render(); };
+      cmds = [['Classic: the original', () => { R.preset('classic'); back(); }, now === 'classic'], ['Remastered', () => { R.preset('remastered'); back(); }, now === 'remastered'],
+        ...Object.entries(R.OPTIONS).map(([k, [label]]) => [`${label}: ${R.on(k) ? 'on' : 'off'}`, () => { R.toggle(k); back(); }]),
+        [COMMAND1[160], () => { mix.menu = null; V.menuPage = 0; render(); }]];
+    }
     else if (mix.menu === 'exit') cmds = [[COMMAND1[183], () => { mixSave(); persist(); V.msg = 'Saved. Close this tab to leave the game.'; leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
-    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave]];
+    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave], ['Remaster options', () => { mix.menu = 'remaster'; V.menuPage = 0; render(); }]];   // OURS: the remaster's switches (remaster.js)
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
@@ -2797,6 +2826,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.notice && !V.script && !V.picture) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
     if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Send spice to the Emperor', fn: callDuncan, dis: false, key: 1.5 });   // OURS (sendAnywhere)
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)

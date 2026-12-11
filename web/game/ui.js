@@ -1263,7 +1263,7 @@ function talk(w, topic) {
 // there is spice ([A0]), 'Send spice to the Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice
 // shipment...', action 8 -> 2239 the four loads) with ARGUE / ACCEPT / REFUSE as in the palace (a244, 24ee). An accepted load ([C0], [1158]: 2510) is sent at
 // once (2566 deliver) with the send scene (25dd) shown in the palace's comms room, and the view goes back to where Paul is: he does not move.
-const canCallDuncan = () => R.on('sendAnywhere') && !!(g.st[0xbf] & 0x10) && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
+const canCallDuncan = () => R.on('sendAnywhere') && here()?.k !== 0 && !!(g.st[0xbf] & 0x10)   /* not in the palace: Duncan and the comms room are there */ && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
 function callDuncan() {
   stopVoice(); V.msg = ''; const w = { id: 3, name: PEOPLE[3] };
   V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start

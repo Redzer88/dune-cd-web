@@ -85,8 +85,9 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - The CD-version reports of a missed Harkonnen attack and a stuck Stilgar conversation.
   - Check whether the original really stalls there. If so, add a nudge in Remastered only.
 
-- **S · Explain the Emperor's demand.**
-  - Duncan says what the next demand depends on: the number of demands so far and how short the last load was (`20d2`).
+- **Explain the Emperor's demand: as a note in the hints (with "What now?").**
+  - The rule, from `20d2` and `2566`: each demand is 1,000 kg plus 1,500 kg for every demand before it, times 0.88-1.12. A short load makes the next one up to about twice as big. Sending more never lowers it, but it gives more days: 4 days for a short load, 5 for exact, 6 for more, 7 for one and a half times or more. Two short loads in a row anger the Emperor (game over).
+  - A written note, not speech: none of Duncan's recorded lines says this, and new lines would have no voice.
   - From the MobyGames reviews: "why does the emperor demand so much spice after you sent him double the amount just last week".
 - **M · A way through a dry late game.**
   - When the spice fields run dry and the demands still rise, give the player a way through (new fields found by prospecting, or demands that follow the stock), so a game doesn't stall and need reloading.

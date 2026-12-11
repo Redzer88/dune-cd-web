@@ -1266,11 +1266,28 @@ function talk(w, topic) {
 // shipment...', action 8 -> 2239 the four loads) with ARGUE / ACCEPT / REFUSE as in the palace (a244, 24ee). An accepted load ([C0], [1158]: 2510) is sent at
 // once (2566 deliver) with the send scene (25dd) shown in the palace's comms room, and the view goes back to where Paul is: he does not move.
 const canCallDuncan = () => R.on('sendAnywhere') && here()?.k !== 0 && !!(g.st[0xbf] & 0x10)   /* not in the palace: Duncan and the comms room are there */ && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
-function callDuncan() {
+function callDuncan(open = false) {
   stopVoice(); V.msg = ''; const w = { id: 3, name: PEOPLE[3] };
-  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start
+  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = open; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start   (open: the call goes on from the Emperor's message, no new SN 0A)
   talk(w);
 }
+// OURS (sendAnywhere): the call opens on the Emperor's latest demand (message 0x0B number 2-6: the demand, 20d2, or a late reminder, 20a4) in the
+// call's window, as the console shows it (290b-296f, commPick: his line said and its action run, [E9] the caller). Unread, it is VIEW NEW MESSAGES
+// (283a: marked read, [BF] bit 0x20 by 2945-2951, the comms notice dropped); already read, MESSAGES ALREADY SEEN (283e). VIEWED (29b8: [EB] = [C9])
+// then hands the call to Duncan's spice talk.
+const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
+function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
+function callEmperor(m, isNew) {
+  stopVoice(); const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
+  if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
+  st[0x24] = m.ax >> 8; const line = lineFor(st, sender, 4), text = line ? fmtText(line.text, st, placeNames()) : emperorText(m); st[0x24] = 0;
+  if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
+    speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // as commPick (9f9e -> a055)
+  st[0xe9] = sender;
+  V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.mail = { line, text, isNew }; V.conv.last = line; V.talkTo = w;
+  if (line) startVoice(w, line); V.msg = `${w.name}: ${text}`; persist(); render();
+}
+function emperorViewed() { stopVoice(); if (V.conv?.mail?.isNew) g.st[0xeb] = g.st[0xc9]; V.conv = null; V.talkTo = null; V.msg = ''; callDuncan(true); }   // 29b8 / 2999, then Duncan on the same call
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
   g.deliver(load); persist();
@@ -1356,6 +1373,7 @@ function overpower(w, captive) {
 }
 const stopTalk = () => { if (V.conv?.remote) playSfx(9); else talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
+  if (V.conv?.mail) { const c = V.conv; return [[COMMAND1[0xd8], emperorViewed], [COMMAND1[0x94], () => { if (c.mail.line) startVoice(w, c.mail.line); }]]; }   // OURS (sendAnywhere): the Emperor's message on the call - Viewed, WHAT ? (1FF2)
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
   // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03)
@@ -2861,7 +2879,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.notice && !V.script && !V.picture) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
     if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
-    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Send spice to the Emperor', fn: callDuncan, dis: false, key: 1.5 });   // OURS (sendAnywhere)
+    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Send spice to the Emperor', fn: sendSpiceCall, dis: false, key: 1.5 });   // OURS (sendAnywhere)
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)

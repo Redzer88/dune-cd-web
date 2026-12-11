@@ -3505,7 +3505,7 @@ const LEGEND_HINT = {   // descriptions, not instructions (the user's rule): wha
   'Krys knives': 'The Fremen\'s traditional blades.', 'Laser guns': 'Energy weapons, more powerful than knives.', 'Weirding modules': 'Sound weapons, more powerful than laser guns.',
   'Atomics': 'The most powerful weapons on Dune.', 'Bulbs': 'Plant bulbs for growing vegetation.' };
 async function mapLegend() {
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  const cv = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of
   // work, plants on the map (land flag 0x10), a rumour heard; the Atreides palace from the start
   const seen = new Set(g.extra.legendSeen ?? []), S = g.sietches.filter(q => q.discovered);
@@ -3541,7 +3541,7 @@ async function mapLegend() {
   hot.addEventListener('mousemove', ev => { const r = hot.getBoundingClientRect(), gy = Y + (ev.clientY - r.top) / r.height * H, i = Math.floor((gy - Y - 8) / RH), row = rows[i], text = row && LEGEND_HINT[row[1]];
     if (!text) return hide(); if (tip?.dataset.i === String(i)) return; hide();
     const tw = 160, words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (smallWidth(t) > tw - 9 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);   // wrapped by the font's own widths
-    const th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
+    const th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
     cx.fillStyle = 'rgb(140,156,222)'; cx.fillRect(X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
     lines.forEach((l, k) => smallText(cx, l, X + W + 7, ty + 3 + 7 * k, 'rgb(20,20,70)')); c.dataset.i = String(i); tip = c; hot.parentNode?.append(c); });
   hot.addEventListener('mouseleave', hide);
@@ -3639,7 +3639,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // OURS (with the Remastered preset): two small buttons in the map window's bottom-right corner, drawn like the legend's box: Legend (show / hide)
   // and the zoom (- close-up -> far, + far -> close-up); not while a troop's box, the density window or a move is up
   if (!flight && R.aids() && mp.mode === 'idle' && !V.overlay) {
-    const bc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
+    const bc = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
       metalFill(bx, X, Y, W, H);
       // a bevel, lit from the top-left, in the map frame's own four blues (mapFrame: ONMAP 0xF6-0xFC), lightest to darkest: the top and left edges light,
       // the bottom and right dark, two pixels each; a thin dark outline round it parts it from the sand
@@ -4013,7 +4013,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   if (!flight && !far && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
     const drop = () => { pop?.remove(); pop = null; popFor = null; };
     const POP = async (f) => { const t = f.troop, o = t.o, st = g.st; g.troopSummary(o);
-      const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');
+      const cv = h('canvas', { class: R.aids() ? 'pic crisp' : 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');   // (crisp: no CRT look on the text, with the Remastered preset)
       const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`, GOLDC = 'rgb(234,198,0)', GREYC = 'rgb(190,190,190)';
       let x1 = f.x + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = f.y - 50; if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
       c.fillStyle = pc(0xfb); c.fillRect(x1, y1, 0x6a, 0x64); c.fillStyle = pc(0xf0); c.fillRect(x1 + 1, y1 + 1, 0x6a - 2, 0x64 - 2);   // (as boxAt, without joining BOXES: the popup is not a window the clicks stop at)

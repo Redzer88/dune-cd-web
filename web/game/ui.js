@@ -3506,13 +3506,17 @@ async function mapLegend() {
   const KITNAME = ['Harvester', 'Ornithopter', 'Krys knives', 'Laser guns', 'Weirding modules', 'Atomics', 'Bulbs'];
   const page = V.mp?.legend === 2 ? [...kit].sort().map(k => [KITSPR[k], KITNAME[k]]) : null;
   if (page) { rows.length = 0; rows.push(...(page.length ? page : [[null, 'No equipment yet']])); }
-  const X = 8, Y = 6, W = 132, RH = 12, H = 10 + RH * rows.length;
+  const X = 8, Y = 6, W = 132, RH = 12, H = 20 + RH * rows.length;   // (+10: the line saying what a click shows)
   x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
     if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
     else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
     smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
-  return cv;
+  smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
+  // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
+  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { title: 'Places / equipment', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
+  hot.addEventListener('click', ev => { ev.stopPropagation(); V.mp.legend = V.mp.legend === 2 ? 1 : 2; render(); });
+  return [cv, hot];
 }
 async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)
   const gen = renderGen; BOXES = [];
@@ -3581,7 +3585,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   if (R.aids()) for (const r of liveRumours()) { const sx = g.w(r.s + 2), sy = g.sietchByPtr(r.s)?.y ?? 0, ox = ((r.s * 37) % 7) - 3, oy = ((r.s * 53) % 7) - 3;
     const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
     x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26, 22, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
-  if (!flight && mp.legend && R.aids()) sc.append(await mapLegend());
+  if (!flight && mp.legend && R.aids()) sc.append(...await mapLegend());
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
@@ -3801,7 +3805,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
-    if (!flight && R.aids()) cmds.push([!mp.legend ? 'Legend' : mp.legend === 1 ? 'Legend: equipment' : 'Hide legend', () => { mp.legend = ((mp.legend || 0) + 1) % 3; render(); }]);   // OURS (with the Remastered preset): places, then equipment, then off
+    if (!flight && R.aids()) cmds.push([mp.legend ? 'Hide legend' : 'Legend', () => { mp.legend = mp.legend ? 0 : 1; render(); }]);   // OURS (with the Remastered preset): shows / hides the legend; a click on its box turns the page (places / equipment)
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
   // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then

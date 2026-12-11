@@ -3486,7 +3486,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
 // the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
 const LEGEND_HINT = {   // descriptions, not instructions (the user's rule): what a thing is and how it behaves
-  'Atreides palace': 'House Atreides\' residence on Dune.', 'Harkonnen palace': 'House Harkonnen\'s residence on Dune.',
+  'Atreides palace': 'Residence of House Atreides on Dune.', 'Harkonnen palace': 'Residence of House Harkonnen on Dune.',
   'Sietch': 'A Fremen community living in the rock.', 'Sietch out of reach': 'A sietch too far away for Paul to command from where he is.',
   'Harkonnen fortress': 'A Harkonnen stronghold with its own troops.', 'Village (smugglers)': 'A village where smugglers sell equipment for spice.',
   'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',

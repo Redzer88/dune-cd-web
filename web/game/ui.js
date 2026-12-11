@@ -1277,15 +1277,26 @@ function callDuncan(open = false) {
 // then hands the call to Duncan's spice talk.
 const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
 function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
-function callEmperor(m, isNew) {
+async function callEmperor(m, isNew) {
   stopVoice(); const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
   if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
   st[0x24] = m.ax >> 8; const line = lineFor(st, sender, 4), text = line ? fmtText(line.text, st, placeNames()) : emperorText(m); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // as commPick (9f9e -> a055)
   st[0xe9] = sender;
-  V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.mail = { line, text, isNew }; V.conv.last = line; V.talkTo = w;
-  if (line) startVoice(w, line); V.msg = `${w.name}: ${text}`; persist(); render();
+  const mail = { line, text, isNew, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
+  V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
+  const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
+  await render();
+  playNoticeVoice(isNew ? 'PZ02AI' : 'PZ02BI'); const t0 = Date.now();   // 283a / 283e -> 2848: the voice 0x2A / 0x2B, then 2806: 20 pictures of static, 9 ticks apart
+  for (let n = 0; n < 20 && live(); n++) { await paint({ glow: 2, tick: n, flick: true, portrait: null }); await commWait(Math.max(0, t0 + (n + 1) * 45 - Date.now())); }
+  if (!live()) return; await commVoiceDone(5000);
+  playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1: the caller announced (0x1A + the sender), 27a1: the glow fades in
+  for (let n = 0; n < 13 && live(); n++) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
+  if (!live()) return; await commVoiceDone(5000);
+  await lfsrDissolve(async () => { mail.o = { glow: commFade(12), tick: 0, flick: false, portrait: sender }; await render(); }, () => playSfx(10));   // 28b5: his picture (sprite 0x1E + sender), SN 0A
+  if (!live()) return; await commWait(600);   // as commPick: the picture stays, then the close-up at once
+  mail.stage = 'show'; V.conv.last = line; if (line) startVoice(w, line); V.msg = `${w.name}: ${text}`; persist(); render();   // 296f -> 96f1: he speaks, the canister showing the amount
 }
 function emperorViewed() { stopVoice(); if (V.conv?.mail?.isNew) g.st[0xeb] = g.st[0xc9]; V.conv = null; V.talkTo = null; V.msg = ''; callDuncan(true); }   // 29b8 / 2999, then Duncan on the same call
 async function sendAnywhere() {
@@ -1313,17 +1324,26 @@ async function messageAnywhere() {
   if (!g.mail.inbox.length) { Object.assign(V, back); persist(); return render(); }
   commView('new'); if (V.comm) V.comm.back = back;
 }
-// OURS (sendAnywhere): Duncan on a call, in the window the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
-// the window (176, 32)-(288, 88), DS:22F4): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
+// OURS (sendAnywhere): Duncan on a call, in the frame the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
+// the window (176, 32)-(288, 88), DS:22F4), moved to the top right corner (frame at (190, 0), the window 8, 9 inside it as in the game): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
 // talking head over it, scaled to the window. The call opens with the console's call sound (SN 0A) and closes with SN 09.
 async function callInset(w) {
   const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7], file = r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null;
   const pc = (v, d) => `${v / d * 100}%`, box = h('div', { style: 'position:absolute;inset:0;z-index:5;pointer-events:none' });
-  const win = h('div', { style: `position:absolute;left:${pc(176, 320)};top:${pc(32, 152)};width:${pc(112, 320)};height:${pc(56, 152)};overflow:hidden;background:#000` });
+  const win = h('div', { style: `position:absolute;left:${pc(198, 320)};top:${pc(9, 152)};width:${pc(112, 320)};height:${pc(56, 152)};overflow:hidden;background:#000` });
   const inner = h('div', { style: `position:absolute;left:0;width:100%;top:${pc((56 - 112 * 152 / 320) / 2, 56)};height:${pc(112 * 152 / 320, 56)}` });   // the room's 320 x 152 at the window's width
-  if (file) inner.append(h('img', { src: 'assets/rooms/' + file, style: 'position:absolute;inset:0;width:100%;height:100%' }));
-  inner.append(await headCanvas(w)); win.append(inner);
-  const fr = await loadImg('assets/img/PALPLAN_007.png'); if (fr) box.append(win, h('img', { src: fr.src, style: `position:absolute;left:${pc(168, 320)};top:${pc(23, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
+  const room = () => file ? h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }) : null;   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
+  const mail = V.conv.mail;
+  if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
+    const cv = h('canvas', { class: 'callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);
+    inner.append(...[room(), cv].filter(Boolean));
+  } else if (mail) {   // 96f1 -> 3af9: the room again without the picture, blown up 4 times at the caller's spot (DS:225D, as in the comms room), his head over it
+    const [px] = COMM_PORTRAIT[w.id] ?? [157, 12], dx = Math.min(0xf0, px), by = 9;
+    const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, { ...mail.o, portrait: null, flick: false });
+    inner.append(h('div', { style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, ...[room(), cv].filter(Boolean)), await headCanvas(w));
+  } else inner.append(...[room(), await headCanvas(w)].filter(Boolean));
+  win.append(inner);
+  const fr = await loadImg('assets/img/PALPLAN_007.png'); if (fr) box.append(win, h('img', { src: fr.src, style: `position:absolute;left:${pc(190, 320)};top:${pc(0, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
   if (!V.conv.callOpen) { V.conv.callOpen = true; playSfx(10); }
   return box;
 }
@@ -1373,7 +1393,7 @@ function overpower(w, captive) {
 }
 const stopTalk = () => { if (V.conv?.remote) playSfx(9); else talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
-  if (V.conv?.mail) { const c = V.conv; return [[COMMAND1[0xd8], emperorViewed], [COMMAND1[0x94], () => { if (c.mail.line) startVoice(w, c.mail.line); }]]; }   // OURS (sendAnywhere): the Emperor's message on the call - Viewed, WHAT ? (1FF2)
+  if (V.conv?.mail) { const c = V.conv; if (c.mail.stage !== 'show') return []; return [[COMMAND1[0xd8], emperorViewed], [COMMAND1[0x94], () => { if (c.mail.line) startVoice(w, c.mail.line); }]]; }   // OURS (sendAnywhere): the Emperor's message on the call - Viewed, WHAT ? (1FF2)
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
   // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03)

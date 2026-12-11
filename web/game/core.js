@@ -630,6 +630,8 @@ export class Game {
     for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i, a = st[o + 3]; if (!(a & 0x40)) continue; if (((a & 3) === 3 ? this.w(o + 0xc) : this.w(o + 4)) === d) add(o); }
     st[0x91] = st[0x60] + st[0x7e] & 255; st[0x92] = st[0x61] + st[0x7f] & 255;
   }
+  /** 34a5's [60] for d alone: the Fremen troops listed at d, not out of the fight (+3 0x20), not walking (+3 0x40), not unrallied (+3 = 0x80). (For the remaster's fairBattles.) */
+  fremenAt(d) { const st = this.st; let n = 0; for (const o of this.listed(d)) { const a = st[o + 3]; if (a & 0x20 || st[o + 0x10] & 0x80 || a & 0x40 || a === 0x80) continue; n++; } return n & 255; }
   /** seg000:5098: [Harkonnen troops still fighting, Fremen attackers (job 6) still fighting] at d. */
   fighters(d) { const st = this.st; let h = 0, f = 0; for (const o of this.listed(d)) { if (st[o + 3] & 0x20) continue; if (st[o + 0x10] & 0x80) h++; else if (st[o + 3] === 6) f++; } return [h, f]; }
   /** seg000:758d: the men (in tens) a blow of force dx kills in troop o: dx x (255 - 2 x army skill) / 256, at most 255 and at most its men. */
@@ -682,7 +684,10 @@ export class Game {
   /** seg000:751d: the Harkonnens strike the attacking troop o back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e) (also 7516 for each attacker in a MASSIVE ATTACK). */
   harkonnenStrikes(o, d) {
     const st = this.st;
-    let dx = this.w(0x94); if (st[0x60]) dx = Math.floor(dx / st[0x60]);
+    // REMASTER (switch fairBattles, docs/REMASTER_FIXES.md 4): the original divides by [60], the Fremen count of the place last summarised (331e -> 34a5,
+    // usually where Paul is), so the blows land at full strength while he is away; fixed, the count is 34a5's [60] taken at the battle d itself
+    const n = this.fix?.fairBattles ? this.fremenAt(d) : st[0x60];
+    let dx = this.w(0x94); if (n) dx = Math.floor(dx / n);
     const k = this.blow(o, dx); this.setw(o + 0xe, this.w(o + 0xe) + k & 0xffff); st[o + 0x1a] -= k;
     if (st[o + 0x1a] > 0) return;
     st[o + 0x1a] = (this.randMasked(0x7f) & 255) + 0x1e;  // the troop falls back with what is left (30-157 men) and is out of the fight

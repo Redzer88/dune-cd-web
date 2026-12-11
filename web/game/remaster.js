@@ -5,6 +5,7 @@
 /** key: [label shown in the menu, on in the Remastered preset] */
 export const OPTIONS = {
   sendAnywhere: ['Send spice anywhere', true],   // 1. the Emperor's demand: Duncan's offers by call, the load sent at once (ui.js callDuncan)
+  fairBattles: ['Fair battle odds', true],    // docs/REMASTER_FIXES.md 4: the Harkonnens' blow (751d) shared over the Fremen at the battle, wherever Paul is (core.js harkonnenStrikes)
 };
 
 const KEY = 'dune.remaster';

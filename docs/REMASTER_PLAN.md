@@ -40,9 +40,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - `travelHours` exists already.
 
 ## 3. Combat: less of a coin flip, more choices
-- **S · Check the reported bug first.**
-  - Report: skipping time during a battle makes you lose it.
-  - Read `attackHour` / `massiveAttack` (7317) against the original. If it is real, it goes into REMASTER_FIXES.
+- **S · Check the reported bug first. Done (switch: Fair battle odds).**
+  - The report was right: the Harkonnens' blows depended on where Paul was (docs/REMASTER_FIXES.md 4). Fixed in Remastered.
 - **M · Show the odds.**
   - Before an attack, show your strength against theirs: men, kit, skill, motivation.
   - The numbers already exist in the troop records, so no rule changes are needed.

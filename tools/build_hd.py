@@ -8,7 +8,8 @@ usage: python3 tools/build_hd.py [--prefix ONMAP ...]   (default: the map sprite
 import argparse, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'web', 'assets', 'img')
+# the web folder, like the other build tools: WEB in the environment when the launcher builds somewhere else (a test copy)
+SRC = os.path.join(os.environ.get('WEB') or os.path.join(ROOT, 'web'), 'assets', 'img')
 OUT = os.path.join(SRC, 'hd')
 # the Dune Map's sprites, and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
 SHEETS = ['ONMAP', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']

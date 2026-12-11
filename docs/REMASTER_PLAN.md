@@ -47,9 +47,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 - **M · Show the odds.**
   - Before an attack, show your strength against theirs: men, kit, skill, motivation.
   - The numbers already exist in the troop records, so no rule changes are needed.
-- **S · Battle report.**
-  - When a battle ends, one line on why it went that way: the strengths on each side, kit and skill.
-  - From the MobyGames reviews: "you try to figure out exactly why you lost this battle".
+- **S · Battle report. Dropped.**
+  - The notebook's Battles page gives a general hint instead (what makes a troop strong), not a report of each fight.
 - **M · Less randomness.**
   - Narrow the random swing in each battle hour, so the bigger, better-equipped force usually wins.
   - Kills the save-scumming.
@@ -85,6 +84,10 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - The CD-version reports of a missed Harkonnen attack and a stuck Stilgar conversation.
   - Check whether the original really stalls there. If so, add a nudge in Remastered only.
 
+- **M · Hints and notes: first version done (with the Remastered preset).**
+  - Options -> Notes opens Paul's notebook, drawn like the book's pages: The Emperor (how his demands behave), Battles (what makes a troop strong) and Messages (the notices and messages shown so far).
+  - The pages are hints in plain wording, not numbers or formulas. Their text has to be kept in step with any rule the remaster changes (see the comment above `notesPages` in ui.js).
+  - Still to come: "What now?" for the story's next step.
 - **Explain the Emperor's demand: as a note in the hints (with "What now?").**
   - The rule, from `20d2` and `2566`: each demand is 1,000 kg plus 1,500 kg for every demand before it, times 0.88-1.12. A short load makes the next one up to about twice as big. Sending more never lowers it, but it gives more days: 4 days for a short load, 5 for exact, 6 for more, 7 for one and a half times or more. Two short loads in a row anger the Emperor (game over).
   - A written note, not speech: none of Duncan's recorded lines says this, and new lines would have no voice.

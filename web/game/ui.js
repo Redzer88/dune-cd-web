@@ -1294,7 +1294,7 @@ async function callEmperor(m, isNew, last = false) {   // last: the reply, after
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // as commPick (9f9e -> a055)
   st[0xe9] = sender;
-  const mail = { line, text, isNew, last, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
+  noteLog(`${PEOPLE[sender]} (message): ${text}`); const mail = { line, text, isNew, last, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
   V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
   const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
   await render();
@@ -1682,7 +1682,7 @@ function noticeText() {
   if (!line) return null;
   let who = PEOPLE[n.who] ?? '';
   if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
-  return `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`;
+  const said = `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`; noteLog(said); return said;
 }
 const ctx = () => V.talkTo?.troopO ? { fields: true, days: g.jobDays } : { item: T.ITEMS[T.itemNow(g.st)] };   // a troop leader's lines read the words 31f6 set ([11F1]..)
 const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
@@ -1774,7 +1774,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);   // the book collects it (a05e-a08d: its log)
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
-  Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; persist(); await render();
+  Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; noteLog(`${PEOPLE[sender]} (message): ${text}`); persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
@@ -2454,6 +2454,10 @@ async function render() {
       sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
     } else V.plan = false;
     info = infoSietch(s);
+  } else if (V.kind === 'notes') {   // OURS: Paul's notebook (notesPages), drawn as the book's pages
+    sc.className = 'room'; await loadBookArt(); const pages = notesPages(), n = pages.length, k = Math.max(0, Math.min(V.notesPage ?? 0, n - 1)); V.notesPage = k;
+    const p = pages[k]; sc.append(drawBookPage(p.text, -1, k + 1, crt, p.title));
+    cmds = [['Next page', () => { V.notesPage = k + 1; render(); }, k >= n - 1], ['Previous page', () => { V.notesPage = k - 1; render(); }, k <= 0], ['Done', () => { V.kind = V.notesFrom ?? 'outside'; V.notesFrom = null; render(); }]];
   } else if (V.kind === 'book') {   // the book: the cover, then the pages (story pages and lines heard), turned with the book or the arrows
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
@@ -2515,7 +2519,7 @@ async function render() {
     else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave], ['Remaster options', () => { mix.menu = 'remaster'; V.menuPage = 0; render(); }]];   // OURS: the remaster's switches (remaster.js)
     // OURS (with the Remastered preset): SAVE GAME / LOAD GAME here too, the lists the mirror and the globe open (b28c / b29e, slotMenu) - so a game can be
     // saved from any room; on the first page with EXIT GAME and CANCEL, the music rows after them
-    if (!mix.menu && R.aids()) { const [off, onM, cd, exit, cancel, rem] = cmds; cmds = [[COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], exit, cancel, off, onM, cd, rem]; }
+    if (!mix.menu && R.aids()) { const [off, onM, cd, exit, cancel, rem] = cmds; cmds = [[COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], ['Notes', () => { V.notesFrom = V.back; V.notesPage = 0; V.kind = 'notes'; V.menuPage = 0; render(); }], exit, cancel, off, onM, cd, rem]; }
     if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { return await renderMap(sc); }
@@ -2814,7 +2818,7 @@ function panelPal() {
   // a vision: VIS defines colours 240-254 (and 0, 128-191), so the panel turns light blue; the colours it leaves (239, 255: the compass window)
   // keep the scene's
   if (V.notice?.vision) { const vis = PANELDATA.sheets.VIS, n = V.notice; V.notice = null; const base = panelPal(); V.notice = n; return base.map((c, i) => i >= 1 && i <= 15 ? vis[i] : c); }
-  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
+  if (V.kind === 'book' || V.kind === 'notes') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
@@ -2994,7 +2998,7 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside' && !V.notice && !V.script && !V.picture) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
-    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: R.aids() ? 'Options' : COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'notes' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: R.aids() ? 'Options' : COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
     if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Answer the Emperor', fn: sendSpiceCall, dis: false, key: 1.5 });   // OURS (sendAnywhere)
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
@@ -3408,6 +3412,28 @@ async function cockpit(S, cu, crow, worm = false) {
 // (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
 // directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
 // set by any palette ours has; the recording shows it white
+// ---- OURS (with the Remastered preset): Paul's notebook (Options -> Notes), pages drawn like the book's (drawBookPage, b039). Read-only notes on the
+// game's rules and what has happened. KEEP IN STEP WITH THE RULES: each page's text describes routines named beside it; when the remaster changes one
+// of them (a fix, a difficulty level), change its page too. The Emperor: 20d2 (the next demand), 2566 (the days a load buys). Battles: 33be
+// (a troop's strength) and 751d (the Harkonnens' blow shared over the troops). Messages: the notices (2c4a) and the messages read (290b).
+function noteLog(text) { if (!g || !text) return; const log = g.extra.notesLog ??= []; const t = g.w(2); if (log.at(-1)?.text === text) return; log.push({ t, text }); if (log.length > 80) log.shift(); }
+const dayHour = t => `Day ${(t >> 4) + 1}, ${HOURNAME(t & 15)}`;
+function notesPages() {
+  // hints, not formulas: what tends to happen and what helps, in the game's own terms; no ranges or percentages (the user's rule). The days to the next
+  // demand are said because the game itself says them (the Emperor's reply, Duncan's 'The next demand from the Emperor will be in N days').
+  const st = g.st, pages = [];
+  { let t;
+    if (!(st[0xbf] & 0x80)) t = 'The Emperor has not asked for spice yet.';
+    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice. Every day late angers him more.';
+    else t = `The Emperor will call again in ${st[0xcf]} day${st[0xcf] === 1 ? '' : 's'}.`;
+    t += '\nHis appetite grows with every demand. Sending less than he asks only makes the next demand bigger. Sending more will not make him ask for less, but it buys time before he calls again. Fail him twice in a row and you lose his favour.';
+    pages.push({ title: 'The Emperor', text: t }); }
+  pages.push({ title: 'Battles', text: 'A troop fights with its numbers, its training, its spirit and its weapons. Gather your troops before you strike: a lone troop is soon beaten back.' });
+  { const log = (g.extra.notesLog ?? []).slice().reverse(); if (!log.length) pages.push({ title: 'Messages', text: 'Nothing yet.' });
+    let cur = []; for (const e of log.slice(0, 12)) { const line = `${dayHour(e.t)}. ${e.text}`; if (cur.length && cur.join('\n').length + line.length > 230) { pages.push({ title: 'Messages', text: cur.join('\n') }); cur = []; } cur.push(line); }   // as many as fit the page's nine lines
+    if (cur.length) pages.push({ title: 'Messages', text: cur.join('\n') }); }
+  return pages;
+}
 // OURS (with the Remastered preset): the hours a flight to s takes, from the path it would fly (flyPath, 4944 -> 5119) from where Paul is or the ornithopter
 // now is, one hour every 16 steps (4b3b); null for a worm ride or Paul's own place
 const hoursCache = new Map();

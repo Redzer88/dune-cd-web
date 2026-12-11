@@ -3433,12 +3433,12 @@ function notesPages() {
   const st = g.st, pages = [];
   { let t;
     if (!(st[0xbf] & 0x80)) t = 'The Emperor has not asked for spice yet.';
-    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice. The longer you wait, the angrier he gets.';
+    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice, and grows angrier each day it is late.';
     else t = `The Emperor will call again in ${st[0xcf]} day${st[0xcf] === 1 ? '' : 's'}.`;
-    t += '\nEach demand is bigger than the last. Sending less than he asks makes the next demand bigger still. Sending more does not make the next one smaller. It does give you more days before it comes. Sending too little twice in a row turns him against you.';
+    t += '\nThe Emperor\'s demands grow with each shipment. A shipment smaller than his demand makes the next one larger. A larger shipment does not lower the next demand. It does make it come later. Two short shipments in a row turn him against the Atreides.';
     pages.push({ title: 'The Emperor', text: t }); }
-  { const rs = liveRumours(); if (rs.length) pages.push({ title: 'Rumours', text: rs.map(r => `At ${g.sietchByPtr(r.from)?.name ?? 'a sietch'}, a Fremen spoke of a sietch not far ${COMMAND1[0xd9 + r.dir].trim()}. The Dune Map shows the area.`).join('\n') }); }
-  pages.push({ title: 'Battles', text: 'A troop\'s strength depends on how many men it has, their training, their motivation and their weapons. Attack with several troops together. One troop on its own is quickly beaten.' });
+  { const rs = liveRumours(); if (rs.length) pages.push({ title: 'Rumours', text: rs.map(r => `At ${g.sietchByPtr(r.from)?.name ?? 'a sietch'}, a Fremen spoke of a sietch not far ${COMMAND1[0xd9 + r.dir].trim()}. The area is marked on the Dune Map.`).join('\n') }); }
+  pages.push({ title: 'Battles', text: 'A troop\'s strength comes from its numbers, its training, its motivation and its weapons. Troops attacking together share the enemy\'s blows between them.' });
   { const log = (g.extra.notesLog ?? []).slice().reverse(); if (!log.length) pages.push({ title: 'Messages', text: 'Nothing yet.' });
     let cur = []; for (const e of log.slice(0, 12)) { const line = `${dayHour(e.t)}. ${e.text}`; if (cur.length && cur.join('\n').length + line.length > 230) { pages.push({ title: 'Messages', text: cur.join('\n') }); cur = []; } cur.push(line); }   // as many as fit the page's nine lines
     if (cur.length) pages.push({ title: 'Messages', text: cur.join('\n') }); }
@@ -3485,16 +3485,16 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // (mapIcon: 122 sietch, 127 one beyond your reach, 123 the Atreides palace, 124 a village, 125 a Harkonnen fortress, 126 the Harkonnen palace; the troop
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
 // the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
-const LEGEND_HINT = {
-  'Atreides palace': 'Your home. Duncan and the comms room are here.', 'Harkonnen palace': 'The Harkonnens\' main base. Taking it wins the war.',
-  'Sietch': 'Where a Fremen group lives. You can ask them to work for you.', 'Sietch out of reach': 'Too far for Paul to command from where he is.',
-  'Harkonnen fortress': 'Held by the Harkonnens. Send spies first to see how strong it is.', 'Village (smugglers)': 'Smugglers sell equipment here for spice.',
+const LEGEND_HINT = {   // descriptions, not instructions (the user's rule): what a thing is and how it behaves
+  'Atreides palace': 'The Atreides palace, where Duncan and the comms room are.', 'Harkonnen palace': 'The Harkonnens\' main base on Dune.',
+  'Sietch': 'A Fremen community living in the rock.', 'Sietch out of reach': 'A sietch too far away for Paul to command from where he is.',
+  'Harkonnen fortress': 'A Harkonnen stronghold with its own troops.', 'Village (smugglers)': 'A village where smugglers sell equipment for spice.',
   'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',
   'Troop: ecology': 'Fremen looking after water, trees and bulbs.', 'Plants': 'Land where plants have taken hold.',
-  'Rumoured sietch': 'A Fremen mentioned a sietch near here. Fly over the area with someone on board to find it.',
-  'Harvester': 'Lets a troop mine much more spice. It also attracts worms.', 'Ornithopter': 'Protects a troop\'s harvester from worms and lets the troop travel faster.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
-  'Krys knives': 'A basic weapon that makes a troop stronger in battle.', 'Laser guns': 'A better weapon than krys knives.', 'Weirding modules': 'A better weapon than laser guns.',
-  'Atomics': 'The strongest weapon.', 'Bulbs': 'Ecology troops plant these to grow vegetation.' };
+  'Rumoured sietch': 'The area where a Fremen said a sietch lies.',
+  'Harvester': 'A machine that mines spice much faster. Worms are attracted to it.', 'Ornithopter': 'A flying craft. A troop that has one travels faster and sees worms coming.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
+  'Krys knives': 'The Fremen\'s traditional blades.', 'Laser guns': 'Energy weapons, more powerful than knives.', 'Weirding modules': 'Sound weapons, more powerful than laser guns.',
+  'Atomics': 'The most powerful weapons on Dune.', 'Bulbs': 'Plant bulbs for growing vegetation.' };
 async function mapLegend() {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of

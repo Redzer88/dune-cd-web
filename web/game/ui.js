@@ -3494,8 +3494,9 @@ async function mapLegend() {
   for (let i = 0; i < 67; i++) { const j = g.st[0x8aa + 27 * i + 3]; if (j >= 0x80 || (j & 0x20)) continue; const n = j & 15; if (n <= 2) seen.add(0); else if (n >= 4 && n <= 6) seen.add(1); else if (n === 8 || n === 9) seen.add(2); }
   if (!seen.has(120) && g.plane) for (let i = 0; i < 0xc5f9; i++) if (g.mapFlag(i) === 0x10) { seen.add(120); break; }
   if (liveRumours().length) seen.add('ring'); g.extra.legendSeen = [...seen];
-  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [122, 'Sietch'], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
-    .filter(([k]) => k === 123 || seen.has(k));
+  const far = g.w(0x1176) >= 2;   // before Paul's reach grows nearly every sietch is drawn with the brown icon (127: beyond the reach of 1), so that is 'Sietch'
+  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [far ? 122 : 127, 'Sietch', 122], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
+    .filter(([k, , key]) => k === 123 || seen.has(key ?? k));
   const X = 8, Y = 6, W = 132, RH = 12, H = 10 + RH * rows.length;
   x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;

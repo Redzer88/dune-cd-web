@@ -1276,6 +1276,20 @@ async function sendAnywhere() {
   V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0;
   V.comm = { stage: 'send', portrait: null, unseen: null, back }; await render(); commSend();
 }
+// OURS (sendAnywhere): Duncan on a call, in the window the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
+// the window (176, 32)-(288, 88), DS:22F4): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
+// talking head over it, scaled to the window. The call opens with the console's call sound (SN 0A) and closes with SN 09.
+async function callInset(w) {
+  const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7], file = r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null;
+  const pc = (v, d) => `${v / d * 100}%`, box = h('div', { style: 'position:absolute;inset:0;z-index:5;pointer-events:none' });
+  const win = h('div', { style: `position:absolute;left:${pc(176, 320)};top:${pc(32, 152)};width:${pc(112, 320)};height:${pc(56, 152)};overflow:hidden;background:#000` });
+  const inner = h('div', { style: `position:absolute;left:0;width:100%;top:${pc((56 - 112 * 152 / 320) / 2, 56)};height:${pc(112 * 152 / 320, 56)}` });   // the room's 320 x 152 at the window's width
+  if (file) inner.append(h('img', { src: 'assets/rooms/' + file, style: 'position:absolute;inset:0;width:100%;height:100%' }));
+  inner.append(await headCanvas(w)); win.append(inner);
+  const fr = await loadImg('assets/img/PALPLAN_007.png'); if (fr) box.append(win, h('img', { src: fr.src, style: `position:absolute;left:${pc(168, 320)};top:${pc(23, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
+  if (!V.conv.callOpen) { V.conv.callOpen = true; playSfx(10); }
+  return box;
+}
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
 // seg000:2ccf (after Stilgar's action 8): [0A] bit 3; if the answer was ACCEPT ([9F] = 1): with charisma under 100 the Water of Life kills Paul (game over,
 // event 3); otherwise [0A] bit 1 (Paul's reach without limit from now on), [D5] = FF, the picture fades to black (driver effect 0x38: 26b0), 1000 ticks
@@ -1320,7 +1334,7 @@ function overpower(w, captive) {
   const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
   persist(); render();
 }
-const stopTalk = () => { talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
+const stopTalk = () => { if (V.conv?.remote) playSfx(9); else talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
@@ -2215,7 +2229,7 @@ async function render() {
         zone.addEventListener('click', ev => { const [gx, gy] = gxy(ev); if (onOrni(gx, gy)) { if (freeOrni(here()) > 0) go('flight'); return; } if (!village(s) && canEnter(s)) enter(s); });
         sc.append(zone); }
     }
-    if (cuW) sc.append(await headCanvas(cuW));
+    if (cuW) sc.append(V.conv?.remote ? await callInset(cuW) : await headCanvas(cuW));   // OURS (sendAnywhere): Duncan's call in the window
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
     // 9fec -> 1803: with the Mixer on Subtitles ([28E7] = 0) a line said in close-up brings Paul's bust down step by step ([E8] to 0, 181e);
     // it comes up again when the talk is over (ui_head_animate_up)
@@ -2254,10 +2268,10 @@ async function render() {
     const callW = V.conv?.remote ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null;   // OURS (sendAnywhere): Duncan on a call, not standing in the room
     const cuW = headWho() && (callW ?? who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
-    const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id));   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
+    const cuCompanion = cuW && (V.conv?.remote || cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id)));   // (OURS, a call: the room's people stay, no zoom)   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
     if ((!cuW || cuCompanion) && V.comm?.stage !== 'show') { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, (cuCompanion ? who.filter(w => w !== cuW) : who).filter(w => w.troopO || w.id !== V.comm?.unseen), cuW); }   // (a companion told STAY HERE takes no spot until the talk ends and the room is drawn again)   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)   // (the caller's close-up, 96f1 -> 3af9: the room is drawn again with [47A4] | 0x80, no one at the markers, then zoomed at the portrait (28d6))
     if (cuW && prevSpot && !V.roomSpots?.[cuKey]) (V.roomSpots ??= [])[cuKey] = prevSpot;
-    if (cuW) { if (!cuCompanion) zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }   // 3af9: no position for one who was a companion when the talk opened, so no zoom (also after STAY HERE: the room is not drawn again until 97cf)
+    if (cuW) { if (!cuCompanion) zoomBack(sc, cuW); sc.append(V.conv?.remote ? await callInset(cuW) : await headCanvas(cuW)); }   // 3af9: no position for one who was a companion when the talk opened, so no zoom (also after STAY HERE: the room is not drawn again until 97cf)
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }

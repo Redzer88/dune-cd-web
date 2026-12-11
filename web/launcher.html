@@ -4,17 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dune Launcher</title>
-<!-- The launcher page (tools/launch.py serves it). Its look is our own CSS, no art from the game: the game's files are only ever used on the
-     player's own machine. -->
+<!-- The launcher page (tools/launch.py serves it). Its look is our own: CSS and a sand texture made for the project (launcher/sand.webp),
+     no art from the game. The game's files are only ever used on the player's own machine. -->
 <style>
 :root { --bg: #140d08; --panel: #22160d; --line: #4a3220; --sand: #e8c48a; --spice: #d9752b; --dim: #a8906e; --ok: #9cc46a; --bad: #e0614a; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% -10%, #5a3518 0%, var(--bg) 60%) fixed, var(--bg); color: var(--sand);
+body { margin: 0; min-height: 100vh; color: var(--sand);
+  background: radial-gradient(ellipse at 50% 30%, rgba(20,13,8,0) 35%, rgba(20,13,8,.55) 100%) fixed, url(launcher/sand.webp) center top / 627px repeat, #c98a45;
   font: 15px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
 main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
-h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: .35em; font-weight: 400; text-transform: uppercase; color: #f2d7a6; }
-.sub { color: var(--dim); margin: 0 0 32px; letter-spacing: .05em; }
-section { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.15)), var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 0 0 16px; }
+h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: .35em; font-weight: 400; text-transform: uppercase; color: #3a1f0c; text-shadow: 0 1px 0 rgba(255,225,170,.45); }
+.sub { color: #4f2d14; margin: 0 0 32px; letter-spacing: .05em; text-shadow: 0 1px 0 rgba(255,225,170,.35); }
+section { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.15)), rgba(34,22,13,.94); border: 1px solid #5c3c22; border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(60,30,8,.35), inset 0 1px 0 rgba(255,220,160,.06); padding: 18px 20px; margin: 0 0 16px; }
 h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .25em; text-transform: uppercase; color: var(--spice); font-weight: 600; }
 p { margin: 6px 0; }
 .path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--sand); word-break: break-all; }
@@ -44,7 +46,7 @@ pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid 
 label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
 label.opt input { margin-top: 4px; accent-color: var(--spice); }
 label.opt span small { display: block; color: var(--dim); }
-.play { display: block; width: 100%; padding: 14px; font-size: 20px; letter-spacing: .3em; text-transform: uppercase; margin-top: 6px; }
+.play { box-shadow: 0 6px 18px rgba(60,30,8,.35); display: block; width: 100%; padding: 14px; font-size: 20px; letter-spacing: .3em; text-transform: uppercase; margin-top: 6px; }
 @media (max-width: 560px) { ol.stages { columns: 1; } h1 { font-size: 34px; } }
 </style>
 </head>

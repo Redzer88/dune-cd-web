@@ -3492,7 +3492,7 @@ const LEGEND_HINT = {
   'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',
   'Troop: ecology': 'Fremen tending water, trees and bulbs.', 'Plants': 'Green land. It changes Dune for good.',
   'Rumoured sietch': 'A Fremen spoke of a sietch here. Fly over it with someone beside you.',
-  'Harvester': 'Mines spice far faster. Worms are drawn to it.', 'Ornithopter': 'Faster travel, and a troop that has one keeps watch for worms.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms
+  'Harvester': 'Mines spice far faster. Worms are drawn to it.', 'Ornithopter': 'A troop that has one keeps watch for worms, and travels faster between places.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
   'Krys knives': 'A weapon: a troop fights better with it.', 'Laser guns': 'A stronger weapon than the krys.', 'Weirding modules': 'Stronger still.',
   'Atomics': 'The most terrible weapon of all.', 'Bulbs': 'For the ecology troops to plant.' };
 async function mapLegend() {

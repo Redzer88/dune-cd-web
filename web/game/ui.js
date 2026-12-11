@@ -3588,7 +3588,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]];
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), hds = R.on('hdSprites') ? await Promise.all(frames.map(f => onmapHD(f[0]))) : null;
-    figs.push({ frames, ims, x: px - (ims[0].width * FS) / 2, y: py - (ims[0].height * FS) / 2, s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop, hds }); };
+    figs.push({ frames, ims, x: Math.round(px - (ims[0].width * FS) / 2), y: Math.round(py - (ims[0].height * FS) / 2), s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop, hds }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' });
   // 5c76: a click on the map goes first to the window it falls in - the front one ([DBE0]: the density window 4710, a troop's box 18E9, a place's
   // box 1668), then the second ([DBE2]) - and only that window acts; nothing under it on the map is reached. Outside them: MODIFY EQUIPMENT ends
@@ -4015,7 +4015,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const POP = async (f) => { const t = f.troop, o = t.o, st = g.st; g.troopSummary(o);
       const cv = h('canvas', { class: R.aids() ? 'pic crisp' : 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');   // (crisp: no CRT look on the text, with the Remastered preset)
       const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`, GOLDC = 'rgb(234,198,0)', GREYC = 'rgb(190,190,190)';
-      let x1 = f.x + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = f.y - 50; if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
+      let x1 = Math.round(f.x) + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = Math.round(f.y) - 50;   // (whole pixels: text drawn at a fraction of a pixel is smoothed by the browser) if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
       c.fillStyle = pc(0xfb); c.fillRect(x1, y1, 0x6a, 0x64); c.fillStyle = pc(0xf0); c.fillRect(x1 + 1, y1 + 1, 0x6a - 2, 0x64 - 2);   // (as boxAt, without joining BOXES: the popup is not a window the clicks stop at)
       const job = st[o + 3], f10 = g.w(o + 0x10), f12 = g.w(o + 0x12), d = g.w(o + 4), words = s2 => fmtText(s2, st, ['', ''], { fields: true, days: g.jobDays }), lines = (t2, X, Y, col) => words(t2).split('\n').forEach((ln, k) => smallText(c, ln, X, Y + 7 * k, col));
       let y = y1 + 4; smallText(c, COMMAND1[(job & 0x40) ? 0x3a : 0x39], x1 + 12, y, GOLDC);

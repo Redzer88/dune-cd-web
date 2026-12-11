@@ -2783,7 +2783,7 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
 }
 // the arrow keys scroll the Dune Map like the compass
 if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
-  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else if (V.mp.view) { const v = V.mp.view; if (d[0]) v.xw = (v.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(d[1]) * 12)); } render(); }); }
+  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else if (V.mp.view) { const v = V.mp.view, m = V.mp.far ? 4 : 1; if (d[0]) v.xw = (v.xw + Math.sign(d[0]) * 4098 * m) & 0xffff; if (d[1]) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(d[1]) * 12 * m)); } render(); }); }   // (zoomed out, steps 4 times as far)
 // seg000:4340 -> ab4f: opening the cockpit plays voice 0x2BC of system speaker 0x19, the file PZ2BC (name by a8bc: 'P' + letter + 3 hex digits + 'I'
 // on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
 function cockpitVoice() { playFile('PZ2BCI'); }
@@ -3546,15 +3546,22 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)
   if (!mp.view) mp.view = paulMapPos(); mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
+  // OURS (with the Remastered preset): the zoomed-out view, mp.far - the map at its own scale (the driver's flat blit b714, as the map inset draws it)
+  // instead of 4 times blown up; only while nothing else is open on the map (no troop's box, no density window, not in the cockpit)
+  if (mp.far && (flight || mp.mode !== 'idle' || V.overlay || !R.aids())) mp.far = false;
+  const far = !!mp.far, K = far ? 1 : 4, FS = far ? 0.5 : 1;   // K: screen pixels per map row (b647's zoom shift 2 -> 4); FS: the icons and figures half size when far
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
-  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
+  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * K / 65536), 76 + (row - mp.view.row) * K];
   // 79ee-7a1b: with a troop's box up the box goes at the top (5,5) when the troop is in the lower half of the map (its y >= 0x4C), else at the
   // bottom (y 0x50), and the density window right under or over it at (0x5C, 0x1E) or (0x5C, 0x0E) - not where it was dragged
   let TBY = 0; { const tr = mp.troop != null && (mp.mode === 'troop' || mp.mode === 'move') ? g.troop(mp.troop) : null; if (tr?.at && !flight) { const [, ty] = SP(g.w(tr.at.o + 2), tr.at.y); const top = ty >= 0x4c; TBY = top ? 0 : 0x50 - 5; ODX = 0x5c - 75; ODY = (top ? 0x1e : 0x0e) - 15; } }
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
-  const sprite = async (k, px, py) => { const im = await onmap(k); x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); x.restore(); };   // inside the map's window (4,4)-(316,148)
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  if (!far) drawZoomed(x, mp.view.row, mp.view.xw);
+  else { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const fm = flatMap(MAPTEX.d, MAPTEX.t, 312, 144, mp.view.row, mp.view.xw), im = x.createImageData(312, 144);   // b714 -> 23EB, as mapInset
+    for (let i = 0; i < 312 * 144; i++) { const c = ZCOL[fm.idx[i]] ?? [0, 0, 0], o = 4 * i; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } x.putImageData(im, 4, 4); }
+  const sprite = async (k, px, py) => { const im = await onmap(k), w = im.width * FS, hh = im.height * FS; x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - w / 2), Math.round(py - hh / 2), w, hh); x.restore(); };   // inside the map's window (4,4)-(316,148)
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
   // its place's screen position plus the offset of its slot (+2) from the table at DS:1672 (the two rows swapped while the place is under
@@ -3564,7 +3571,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]];
   const figs = [];
   const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
-    figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
+    figs.push({ frames, ims, x: px - (ims[0].width * FS) / 2, y: py - (ims[0].height * FS) / 2, s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' });
   // 5c76: a click on the map goes first to the window it falls in - the front one ([DBE0]: the density window 4710, a troop's box 18E9, a place's
   // box 1668), then the second ([DBE2]) - and only that window acts; nothing under it on the map is reached. Outside them: MODIFY EQUIPMENT ends
@@ -3573,6 +3580,12 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const myWins = BOXES, inWindow = (gx, gy) => myWins.some(([x, y, w, hh]) => gx >= x && gx < x + w && gy >= y && gy < y + hh);
   hot.addEventListener('click', ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     ev.inWindow = inWindow(gx, gy); if (ev.inWindow && (ev.target === hot || ev.target.dataset?.layer === 'map')) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
+  // OURS (with the Remastered preset): the wheel zooms the map out and in; zoomed out, a click on the open map zooms in on that point (a place's own spot
+  // zooms in on the place)
+  if (!flight && R.aids()) {
+    hot.addEventListener('wheel', ev => { ev.preventDefault(); const want = ev.deltaY > 0; if (want === far || mp.mode !== 'idle' || V.overlay) return; mp.far = want; render(); }, { passive: false });
+    if (far) hot.addEventListener('click', ev => { if (ev.target !== hot || ev.inWindow) return; const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+      const row = Math.max(-75, Math.min(75, Math.round(mp.view.row + (gy - 76)))); mp.view = { xw: (mp.view.xw + Math.round((gx - 160) * 65536 / (2 * wOf(row)))) & 0xffff, row }; mp.far = false; ev.stopImmediatePropagation(); render(); }, true); }
   const hs = (px, py, w, hh, title, fn, layer = 'map') => layer === 'map' && (flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY)) || hot.append(h('div', { 'data-layer': layer, 'data-gx': px, 'data-gy': py, title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
@@ -3582,7 +3595,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // (4,4)-(316,148)), the cells from the one at the view's x word to the right (+4 pixels a cell, up to x 316) and to the left (up to x 4), the row wrapping round: a cell whose flags (bits 4-5)
   // are 0x10 is a plant, drawn as ONMAP 0x78 (120), or 0x79 (121) when the next cell is a plant too, at the cell's place + (map index & 3) down and ((row length + index) >> 2 & 3) across
   // (63d6-63e6), the sprite centred as c343 does. They come under the places' icons and the troops.
-  if (MAPTEX.d && MAPTEX.t) { const M = MAPTEX.d, cellFlag = i => (g.mapFlag(i) ?? (M[i] & 0x30)) & 0x30;
+  if (MAPTEX.d && MAPTEX.t && !far) { const M = MAPTEX.d, cellFlag = i => (g.mapFlag(i) ?? (M[i] & 0x30)) & 0x30;
     for (let r = mp.view.row - 18; r < mp.view.row + 18; r++) { const py = 76 + (r - mp.view.row) * 4; if (py < 4 || py >= 148 || Math.abs(r) > 98) continue;
       const [i0, n] = mapIndex(mp.view.xw & 0xffff, r), base = mapIndex(0, r)[0], col0 = i0 - base; if (!(n > 0) || col0 < 0 || col0 >= n) continue;
       const plant = async (px, col) => { const i = base + col; if (cellFlag(i) !== 0x10) return; const next = cellFlag(base + (col + 1) % n) === 0x10;   // (the word at the cell: the next byte in memory)
@@ -3597,14 +3610,14 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const icon = mapIcon(s);
     await sprite(icon, px, py);
     for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
-      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
-    hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
+      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox * FS, py + oy * FS, q); }
+    hs(px, py, far ? 12 : 24, far ? 8 : 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, far ? () => { mp.far = false; mp.view = { xw: g.w(s.o + 2), row: s.y }; render(); } : () => choose(s));   // (far: a click on a place zooms in on it)
   }   // (the troops are clicked on their figures as drawn: 6946, below)
   // OURS (with the Remastered preset): each rumoured sietch (noteRumour) as a faint ring over a rough area: centred near it, not on it (an offset of up to
   // 3 map units fixed per sietch), 6 units across - a place to look, not the place
   if (R.aids()) for (const r of liveRumours()) { const sx = g.w(r.s + 2), sy = g.sietchByPtr(r.s)?.y ?? 0, ox = ((r.s * 37) % 7) - 3, oy = ((r.s * 53) % 7) - 3;
     const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
-    x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26, 22, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
+    x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26 * K / 4, 22 * K / 4, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
   if (!flight && mp.legend && R.aids()) sc.append(...await mapLegend());
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
@@ -3825,6 +3838,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
+    if (!flight && R.aids() && !V.overlay) cmds.push([far ? 'Zoom in' : 'Zoom out', () => { mp.far = !far; render(); }]);   // OURS (with the Remastered preset): the far view
     if (!flight && R.aids()) cmds.push([mp.legend ? 'Hide legend' : 'Legend', () => { mp.legend = mp.legend ? 0 : 1; render(); }]);   // OURS (with the Remastered preset): shows / hides the legend; a click on its box turns the page (places / equipment)
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
@@ -3848,7 +3862,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // ui_click_map_left/right/up/down (881f-8831, the compass DS:1CE4-1D0E): 4098 across or 12 rows ([145E]-[146A]); with the density window open
   // ([46EB] & 0x40) the same steps move the window's own view ([1980] / [1982], 8858) and only the window is drawn again (542f)
   const mapScroll = (dx, dy) => { if ((V.overlay || mp.mode === 'move') && !flight && mp.dens) { if (dx) mp.dens.u += Math.sign(dx) * 4098 / 256; if (dy) mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + Math.sign(dy) * 12)); return render(); }
-    const v = mp.view; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12)); render(); };
+    const v = mp.view, m = far ? 4 : 1; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098 * m) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12 * m)); render(); };
   if (!flight) { const st = (dx, dy) => () => mapScroll(dx, dy);   // the compass scrolls the map
     if (mp.view.row > -75) cmds.push(['Forward', st(0, -1)]); cmds.push(['Right', st(1, 0)]); if (mp.view.row < 75) cmds.push(['Back', st(0, 1)]); cmds.push(['Left', st(-1, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
@@ -3933,7 +3947,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // ([4752]): contacting a troop (697c) puts animation DS:18FD (ONMAP 133-140, the blue rings) on its figure's spot, or DS:1916 (133-136, each
   // twice) when it is out of reach (7c24); it goes when the contact ends (69a3). They move on a layer of their own, which leaves the boxes clear.
   const drawFigs = c => { for (const f of figs) c.drawImage(f.ims[f.cur], f.x, f.y); };
-  const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; };
+  const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1] * (f.s ?? 1); f.y += f.frames[k][2] * (f.s ?? 1); f.next = (k + 1) % f.frames.length; };
   clearInterval(mapAnimTimer);
   if (animFigs) {
     const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
@@ -3945,13 +3959,13 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const all = ring ? [...figs, ring] : figs;
     // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
     const myBoxes = BOXES;   // this drawing's boxes (BOXES is emptied when the next drawing starts, while this layer may still be painting)
-    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
+    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) { const im = f.ims[f.cur], k = f.s ?? 1; lx.drawImage(im, f.x, f.y, im.width * k, im.height * k); } lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0, seen = false; const born = Date.now(), mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) { if (seen || Date.now() - born > 10000) clearInterval(mine); return; } seen = true; run = run + 1 & 255;   // (the drawing is attached only once its pictures have loaded, up to 300 ms later: a first tick before that must not end the timer)
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0
   // x1 y1), from the last drawn back, strictly inside; the first one found decides: a troop of ours (+3 under 0x80) is taken (872c), anything else
   // goes on to the places (5cb7: the nearest, 5e6d)
-  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {
+  if (!flight && !far && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {   // (not zoomed out: there a click zooms in)
     const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (ev.inWindow || (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY)) return;   // (5c7c-5ca2: a window takes the click first; the troop's box covers the map there)
     for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (!(f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height)) continue;
@@ -3962,7 +3976,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // pointer leaves it (79de). Its words (small font, 31f6 first): 'Settled in' / 'Going to' (+0x40), the place's name, then 'Captured' / 'Freed Prisoner' for a troop out of the fight, else
   // its job, men and motivation (COMMAND1 0x3B); the skill name ([11F7 + (job >> 1 & 6)]) unless it is on job 2; and, if it is not walking, a state line: 'Repairing' (+10 0x200), 'Inactive' (not working:
   // +10 0x100 clear, or +12 0x30), the miners' output, the prospectors' covered area, the attackers' tally; then 'Equipment:' and its kit (7e3d).
-  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
+  if (!flight && !far && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
     const drop = () => { pop?.remove(); pop = null; popFor = null; };
     const POP = async (f) => { const t = f.troop, o = t.o, st = g.st; g.troopSummary(o);
       const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');

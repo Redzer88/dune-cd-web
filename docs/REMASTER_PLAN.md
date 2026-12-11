@@ -102,6 +102,10 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - a troop list sorted by job;
   - a hover summary of each place.
 - **M · Widescreen or a larger playfield (option),** with the original 320x200 art kept sharp.
+- **L · HD sprites (option).**
+  - Sprites redrawn at 4x by a pixel-art filter, made from the player's own game files at build time (the launcher), so the originals stay untouched and nothing new is shipped.
+  - Tried on the spice-mining figure (source_assets/compare/hd_mining_sheet.png): **hqx** keeps the pixel-art character best; xBR looks smoother but invents rounded shapes. hqx suits compact sprites better than thin, one-pixel details.
+  - First step: the Dune Map's troop figures, which have a layer of their own, drawn at 4x with hqx versions while the map ground stays as it is.
 
 ## 7. Difficulty and length
 - **M · Difficulty levels:** Harkonnen strength, the size and pace of the Emperor's demands, and the battle swing.

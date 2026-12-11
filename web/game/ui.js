@@ -17,7 +17,7 @@ const HNM_TICKS = { DFL2: 18, MNT1: 16, MNT2: 16, MNT3: 16, MNT4: 16, SIET: 16, 
 const hnmRate = src => { const n = /([A-Z0-9]+)\.mp4/.exec(src)?.[1]; return HNM_TICKS[n] ? 200 / HNM_TICKS[n] / 12 : 1; };
 function playFull(src, sc, { sound = true, onEnd, rate = hnmRate(src), keep = false } = {}) {
   bookOverlay?.remove();
-  const v = h('video', { src, autoplay: true, muted: !sound, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:none' });
+  const v = h('video', { src, autoplay: true, muted: !sound || muted, style: 'position:absolute;left:0;top:0;width:100%;height:131.58%;object-fit:fill;background:#000;z-index:2;cursor:none' });
   if (rate !== 1) v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; });
   const end = () => { v.pause(); if (!keep) v.remove(); if (bookOverlay === v) bookOverlay = null; onEnd?.(v); }; v.onended = end; v.onclick = end; bookOverlay = v; sc.append(v); v.play().catch(() => {}); return v;
 }
@@ -917,7 +917,7 @@ async function openingIntro() {
   // the clips 06f3 / 0711 load are drawn 24 rows down ([DBDA] += 0x1E0 paragraphs): their pictures are the top 152 rows of our files; IRULAN's sits 5 rows
   // higher in the game than in ours (rows 5-185 in your recording, its subtitles below at 190)
   const VY = { MTG1: 24, MTG2: 24, MTG3: 24, PLANT: 24, VER: 24, IRULAN: -5 };
-  const video = (name, { subs, fadeIn } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN', playsinline: true, style: 'object-fit:fill;background:transparent' }), 0); v.style.top = (VY[name] ?? 0) / 2 + '%';
+  const video = (name, { subs, fadeIn } = {}) => new Promise(r => { skip = false; const v = at(h('video', { src: `assets/video/${name}.mp4`, autoplay: true, muted: name !== 'IRULAN' || muted, playsinline: true, style: 'object-fit:fill;background:transparent' }), 0); v.style.top = (VY[name] ?? 0) / 2 + '%';
     v.addEventListener('loadedmetadata', () => { v.playbackRate = hnmRate(name + '.mp4'); });
     const kids = [v]; let tm = 0; if (subs) { const sc = at(h('canvas', { width: 320, height: 18 }), 0); sc.style.top = '95%'; sc.style.height = '9%'; kids.push(sc); const sx = sc.getContext('2d'); let shown = -1;
       tm = setInterval(async () => { if (!v.duration) return; const f = v.currentTime / v.duration * subs.frames; let k = -1; for (let i = 0; i + 1 < subs.at.length; i += 2) if (f >= subs.at[i] && f < subs.at[i + 1]) k = i >> 1; if (k === shown) return; shown = k; sx.clearRect(0, 0, 320, 18); if (k >= 0) { const im = await introImg(`IRUL1_${String(k).padStart(3, '0')}`); if (shown !== k) return; sx.drawImage(im, 0, 0); const c = subs.pal?.[118], id = sx.getImageData(0, 0, 320, 18); if (c) for (let i = 0; i < id.data.length; i += 4) { const on = id.data[i + 3] > 128 && id.data[i] + id.data[i + 1] + id.data[i + 2] > 0; id.data[i] = c[0]; id.data[i + 1] = c[1]; id.data[i + 2] = c[2]; id.data[i + 3] = on ? 255 : 0; } sx.putImageData(id, 0, 0); } }, 40); }   // the letters are colour 118, in IRULAN.HNM's palette

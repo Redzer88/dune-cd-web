@@ -1239,6 +1239,7 @@ function talk(w, topic) {
   if (topic === 5) st[0x23] = 0;   // 95f2: the answer to COME WITH ME said, [23] back to 0 (for everyone: 95c1 and 95e2 both reach it)
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) g.noteSaid(r.off, whoSays(r.off));   // the book collects it (a05e-a08d: its log)
+    if (r.tag === 622) noteRumour();   // OURS: 'There is a sietch not far from here {89}' (person 15, list 2: cond 622, [D6] 10-19 away) - remembered for the notebook and the map
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
     st[0x0b] = roomWas;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // a244 / a248: offers and bills alike get the list DS:1FFE (ARGUE / ACCEPT / REFUSE / WHAT ?), [476D] telling them apart   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
@@ -3416,6 +3417,12 @@ async function cockpit(S, cu, crow, worm = false) {
 // game's rules and what has happened. KEEP IN STEP WITH THE RULES: each page's text describes routines named beside it; when the remaster changes one
 // of them (a fix, a difficulty level), change its page too. The Emperor: 20d2 (the next demand), 2566 (the days a load buys). Battles: 33be
 // (a troop's strength) and 751d (the Harkonnens' blow shared over the troops). Messages: the notices (2c4a) and the messages read (290b).
+// OURS (with the Remastered preset): a Fremen's 'There is a sietch not far from here {89}' is remembered: the hidden sietch 5274 found ([D8], the nearest
+// one the story has reached, [D6] its distance) and the direction said ([11FD] - 0xDA, the word {89}). Shown in the notebook and as a faint area on the
+// Dune Map until the sietch is found (+0A bit 0x80 cleared, 425b).
+function noteRumour() { if (!g) return; const s = g.w(0xd8), dir = (g.w(0x11fd) - 0xda) & 7; if (s < 0x100 || !(g.st[s + 10] & 0x80)) return;
+  const list = g.extra.rumours ??= []; if (list.some(r => r.s === s)) return; list.push({ s, from: here()?.o, dir, t: g.w(2) }); }
+const liveRumours = () => (g?.extra.rumours ?? []).filter(r => g.st[r.s + 10] & 0x80);
 function noteLog(text) { if (!g || !text) return; const log = g.extra.notesLog ??= []; const t = g.w(2); if (log.at(-1)?.text === text) return; log.push({ t, text }); if (log.length > 80) log.shift(); }
 const dayHour = t => `Day ${(t >> 4) + 1}, ${HOURNAME(t & 15)}`;
 function notesPages() {
@@ -3428,6 +3435,7 @@ function notesPages() {
     else t = `The Emperor will call again in ${st[0xcf]} day${st[0xcf] === 1 ? '' : 's'}.`;
     t += '\nHis appetite grows with every demand. Sending less than he asks only makes the next demand bigger. Sending more will not make him ask for less, but it buys time before he calls again. Fail him twice in a row and you lose his favour.';
     pages.push({ title: 'The Emperor', text: t }); }
+  { const rs = liveRumours(); if (rs.length) pages.push({ title: 'Rumours', text: rs.map(r => `At ${g.sietchByPtr(r.from)?.name ?? 'a sietch'}, a Fremen spoke of a sietch not far ${COMMAND1[0xd9 + r.dir].trim()}. The Dune Map shows the area.`).join('\n') }); }
   pages.push({ title: 'Battles', text: 'A troop fights with its numbers, its training, its spirit and its weapons. Gather your troops before you strike: a lone troop is soon beaten back.' });
   { const log = (g.extra.notesLog ?? []).slice().reverse(); if (!log.length) pages.push({ title: 'Messages', text: 'Nothing yet.' });
     let cur = []; for (const e of log.slice(0, 12)) { const line = `${dayHour(e.t)}. ${e.text}`; if (cur.length && cur.join('\n').length + line.length > 230) { pages.push({ title: 'Messages', text: cur.join('\n') }); cur = []; } cur.push(line); }   // as many as fit the page's nine lines
@@ -3533,6 +3541,11 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
       const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
     hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
   }   // (the troops are clicked on their figures as drawn: 6946, below)
+  // OURS (with the Remastered preset): each rumoured sietch (noteRumour) as a faint ring over a rough area: centred near it, not on it (an offset of up to
+  // 3 map units fixed per sietch), 6 units across - a place to look, not the place
+  if (R.aids()) for (const r of liveRumours()) { const sx = g.w(r.s + 2), sy = g.sietchByPtr(r.s)?.y ?? 0, ox = ((r.s * 37) % 7) - 3, oy = ((r.s * 53) % 7) - 3;
+    const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
+    x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26, 22, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;

@@ -31,9 +31,9 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 ## 2. Travel and finding sietches
 - **S · Skip or speed up flights. Already in the original.**
   - The flight menu has SKIP TO DESTINATION (`4ffb`): the remaining steps run at once with their hours, no approach video. It is greyed over Harkonnen land. Players may not have noticed it.
-- **M · Better ways to find sietches.**
-  - Fremen chiefs, prospectors and the book give rumours that mark a rough area on the Dune Map ("a sietch lies east of Tuono").
-  - Uses `reveal` (seg000:105b / 425b) for the found ones, plus a new "rumoured" mark.
+- **M · Better ways to find sietches. Done (with the Remastered preset).**
+  - The original already has the rumour: a Fremen troop leader's line "There is a sietch not far from here {89}" (person 15, list 2, cond 622), said when the nearest hidden sietch the story has reached is 10-19 away (`5274`: [D6], the direction in [11FD]). It is easy to miss and never written down.
+  - The remaster remembers it: a Rumours page in the notebook, and a dashed ring on the Dune Map over the rough area (offset from the real place) until the sietch is found. Nothing new is spoken.
 - **M · Flights worth watching (option).**
   - Keep the CD's flight videos as the default: some players prefer them to the floppy version's sprites (MobyGames reviews).
   - The floppy version's in-engine flight: day and night colours, and destinations on the horizon.

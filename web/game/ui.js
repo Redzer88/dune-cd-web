@@ -3484,6 +3484,17 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // OURS (with the Remastered preset): the Dune Map's legend (the map menu's Legend row), a box like the map's own windows with the game's ONMAP icons
 // (mapIcon: 122 sietch, 127 one beyond your reach, 123 the Atreides palace, 124 a village, 125 a Harkonnen fortress, 126 the Harkonnen palace; the troop
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
+// the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
+const LEGEND_HINT = {
+  'Atreides palace': 'Your home. Duncan and the comms room are here.', 'Harkonnen palace': 'The Baron\'s seat. The war ends there.',
+  'Sietch': 'A Fremen home. Its people may work for you.', 'Sietch out of reach': 'Too far for Paul to command from where he is.',
+  'Harkonnen fortress': 'Held by the Harkonnens. Learn its strength before you attack.', 'Village (smugglers)': 'Smugglers trade equipment there, for spice.',
+  'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',
+  'Troop: ecology': 'Fremen tending water, trees and bulbs.', 'Plants': 'Green land. It changes Dune for good.',
+  'Rumoured sietch': 'A Fremen spoke of a sietch here. Fly over it with someone beside you.',
+  'Harvester': 'Mines spice far faster. Worms are drawn to it.', 'Ornithopter': 'Faster travel across the desert.',
+  'Krys knives': 'A weapon: a troop fights better with it.', 'Laser guns': 'A stronger weapon than the krys.', 'Weirding modules': 'Stronger still.',
+  'Atomics': 'The most terrible weapon of all.', 'Bulbs': 'For the ecology troops to plant.' };
 async function mapLegend() {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of
@@ -3511,11 +3522,21 @@ async function mapLegend() {
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
     if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
     else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
-    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
+    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)');
+    if (LEGEND_HINT[label]) { x.beginPath(); x.arc(X + W - 9, cy, 4, 0, Math.PI * 2); x.strokeStyle = 'rgb(60,60,130)'; x.lineWidth = 1; x.stroke(); smallText(x, '?', X + W - 10, cy - 3, 'rgb(60,60,130)'); } }
   smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
   // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
   const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { title: 'Places / equipment', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
   hot.addEventListener('click', ev => { ev.stopPropagation(); V.mp.legend = V.mp.legend === 2 ? 1 : 2; render(); });
+  // pointing at a line shows its hint in a small box beside the legend (drawn like it, in the map's small font)
+  let tip = null; const hide = () => { tip?.remove(); tip = null; };
+  hot.addEventListener('mousemove', ev => { const r = hot.getBoundingClientRect(), gy = Y + (ev.clientY - r.top) / r.height * H, i = Math.floor((gy - Y - 8) / RH), row = rows[i], text = row && LEGEND_HINT[row[1]];
+    if (!text) return hide(); if (tip?.dataset.i === String(i)) return; hide();
+    const words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (t.length > 26 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);
+    const tw = 112, th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
+    cx.fillStyle = 'rgb(140,156,222)'; cx.fillRect(X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
+    lines.forEach((l, k) => smallText(cx, l, X + W + 7, ty + 3 + 7 * k, 'rgb(20,20,70)')); c.dataset.i = String(i); tip = c; hot.parentNode?.append(c); });
+  hot.addEventListener('mouseleave', hide);
   return [cv, hot];
 }
 async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)

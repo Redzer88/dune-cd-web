@@ -14,8 +14,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - The Emperor's demand plays there as on the comms console. Duncan's offers follow (Argue / Accept / Refuse), then the shipment, his reaction and the Emperor's reply.
   - The amount on a held-up card is also shown in the subtitle.
   - Built on the ported routines: the console (283a, 290b, 29b8), Duncan's spice talk (script 26), the send (2566, 25dd) and the reply (24b0). See `callEmperor` / `sendAnywhere` in ui.js.
-- **S · Standing order for shipments.**
-  - An option to send each demand automatically when the stock covers it, with a notice telling you it went.
+- **S · Standing order for shipments. Dropped.**
+  - Answering the Emperor by call from anywhere already makes a shipment quick, and sending automatically would skip Duncan's haggling.
 - **M · Fewer repeated voice lines.**
   - A line already heard plays as text only, or shortened.
   - Fixes "the voice lines repeat in the second half".

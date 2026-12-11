@@ -97,10 +97,41 @@ def ask_file_mac(title, kind):
     return p.rstrip("/") if r.returncode == 0 and p else None
 
 
+def ask_file_windows(title, kind):
+    """Windows: the system's own file window, through PowerShell (Windows Forms), owned by an always-on-top form so it opens in front of
+    the browser. Cancel gives "" (None here); a failure to run gives False, and Tk is tried instead."""
+    t = title.replace("'", "''")
+    if kind == "dir":
+        ps = ("Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+              f"$d.Description = '{t}'; ")
+        get = "$d.SelectedPath"
+    else:
+        ps = ("Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; "
+              f"$d.Title = '{t}'; $d.Filter = 'DUNE.DAT|DUNE.DAT;dune.dat|All files|*.*'; ")
+        get = "$d.FileName"
+    ps += ("$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true; ShowInTaskbar = $false}; "
+           f"if ($d.ShowDialog($o) -eq [System.Windows.Forms.DialogResult]::OK) {{ [Console]::Out.Write({get}) }}")
+    exe = shutil.which("powershell") or shutil.which("pwsh")
+    if not exe:
+        return False
+    try:
+        r = subprocess.run([exe, "-NoProfile", "-STA", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        return False
+    if r.returncode != 0:
+        return False
+    return r.stdout.strip() or None
+
+
 def ask_file(title, kind):
-    """A normal file window: the system's own on macOS, Tk's elsewhere when tkinter is there, otherwise a typed path."""
+    """A normal file window: the system's own on macOS and Windows, Tk's elsewhere when tkinter is there, otherwise a typed path."""
     if sys.platform == "darwin" and shutil.which("osascript"):
         return ask_file_mac(title, kind)
+    if sys.platform == "win32":
+        p = ask_file_windows(title, kind)
+        if p is not False:
+            return p
     try:
         import tkinter
         from tkinter import filedialog

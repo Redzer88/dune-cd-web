@@ -107,7 +107,7 @@ pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid 
 <main>
   <header>
     <h1>Dune</h1>
-    <p class="sub">The CD version, in your browser.</p>
+    <p class="sub">Cryo's Dune, CD version</p>
   </header>
 
   <div class="playrow">
@@ -124,14 +124,14 @@ pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid 
 
   <section>
     <h2>Experience</h2>
-    <label class="opt"><input type="radio" name="preset" value="classic"><span class="name">Classic</span><span class="desc">The original game, as it was.</span></label>
-    <label class="opt"><input type="radio" name="preset" value="remastered"><span class="name">Remastered</span><span class="desc">The remaster's changes and fixes.</span></label>
+    <label class="opt"><input type="radio" name="preset" value="classic"><span class="name">Classic</span><span class="desc">The original game, unchanged.</span></label>
+    <label class="opt"><input type="radio" name="preset" value="remastered"><span class="name">Remastered</span><span class="desc">The original with the remaster's changes and bug fixes.</span></label>
     <details class="custom" id="custom"><summary>Customise <small id="customNote"></small></summary><div id="switches"></div></details>
   </section>
 
   <section class="adv">
     <details id="adv">
-      <summary><h2>Advanced</h2><span class="desc">Build options · Diagnostics</span></summary>
+      <summary><h2>Advanced</h2><span class="desc">Build details and file checks</span></summary>
       <div class="advbody">
         <h3>Game file</h3>
         <p class="path" id="fullPath"></p>
@@ -151,11 +151,11 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dune-Launcher': '1' }, body: JSON.stringify(body) }).then(r => r.json());
 // a note under the play bar for the stages that take a while
-const STAGE_HINT = { video: 'The videos take the longest, often several minutes. The progress line under Play stays where it is until they are all done.' };
+const STAGE_HINT = { video: 'The videos take longest, usually several minutes. The progress line under Play does not move until they are all done.' };
 const CHECK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 13.5 L11.5 17 L18.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let S = null, timer = 0, found = [], searching = false;
 // switches that need something the build makes: the reason they cannot be on yet, or nothing
-const NEEDS = { hdSprites: () => S.hd ? null : 'Not built yet: it needs ffmpeg, then Build again (under Advanced).' };
+const NEEDS = { hdSprites: () => S.hd ? null : 'Not built yet. It needs ffmpeg, then Build again under Advanced.' };
 
 // the last few folders of a path: Games / Dune / DUNE.DAT (the full path is under Advanced)
 const shortPath = p => p.split(/[\\/]/).filter(Boolean).slice(-3).join(' / ');
@@ -183,24 +183,24 @@ function draw() {
   $('play').disabled = !can; $('play').classList.toggle('building', p.running); $('fill').style.width = pct + '%';
   const note = $('note');
   note.className = 'note' + (p.error ? ' err' : '');
-  note.textContent = p.error ? p.error + ' (Advanced has the details.)' : p.running ? (STAGE_HINT[p.stage] ?? 'The first build takes a few minutes. It is made from your own copy of the game, on this computer.')
-    : d.found && !S.built ? 'The first build takes a few minutes. It is made from your own copy of the game, on this computer.' : '';
+  note.textContent = p.error ? p.error + ' (Advanced has the details.)' : p.running ? (STAGE_HINT[p.stage] ?? 'The first build takes a few minutes.')
+    : d.found && !S.built ? 'The first build takes a few minutes.' : '';
 
   // the game file
   const files = $('files'); files.replaceChildren();
   $('fileMsg').textContent = '';
-  if (S.offline) { files.append(fileRow('The launcher is not running', null, true)); $('fileMsg').textContent = 'Start it with tools/launch.py to choose the game file or build. The settings below still work.'; }
+  if (S.offline) { files.append(fileRow('The launcher is not running', null, true)); $('fileMsg').textContent = 'Start it with tools/launch.py to choose the game file or build. You can still change the settings below.'; }
   else if (!d.found && searching) files.append(fileRow('Looking for DUNE.DAT on your CDs, disk images and usual folders…', null, true));
   else if (!d.found && found.length > 1) {
-    $('fileMsg').textContent = 'More than one DUNE.DAT was found. Choose the one to use.';
+    $('fileMsg').textContent = 'More than one DUNE.DAT was found. Choose one.';
     for (const f of found) files.append(fileRow(shortPath(f), button('Use this', async () => { S = await api('use', { path: f }); draw(); }, p.running)));
     files.append(fileRow('Somewhere else', button('Choose file…', pick, p.running), true));
   }
-  else if (!d.found) { files.append(fileRow('Not found yet', button('Choose file…', pick, p.running), true)); $('fileMsg').textContent = 'DUNE.DAT is on the Dune CD (version 3.7), a mounted disk image of it, or the folder where the game is installed.'; }
+  else if (!d.found) { files.append(fileRow('Not found yet', button('Choose file…', pick, p.running), true)); $('fileMsg').textContent = 'DUNE.DAT is on the Dune CD (version 3.7), on a disk image of the CD, or in the folder where the game is installed.'; }
   else {
     files.append(fileRow(shortPath(d.path), button('Change file', pick, p.running)));
     if (!d.cd) $('fileMsg').textContent = 'This DUNE.DAT looks smaller than the CD version\'s.';
-    else if (!d.exe && !d.s0) $('fileMsg').textContent = 'DNCDPRG.EXE is not beside it, so New game will not work.';
+    else if (!d.exe && !d.s0) $('fileMsg').textContent = 'DNCDPRG.EXE is not in the same folder, so New game will not work.';
   }
 
   // the experience
@@ -223,10 +223,10 @@ function draw() {
   const ul = $('checks'); ul.replaceChildren();
   if (d.found) {
     ul.append(el('li', d.cd ? 'ok' : 'bad', d.cd ? 'The CD version' : 'Smaller than the CD version\'s DUNE.DAT'));
-    ul.append(el('li', d.exe || d.s0 ? 'ok' : 'bad', d.exe ? 'DNCDPRG.EXE is beside it (new games)' : d.s0 ? 'DUNE37S0.SAV is beside it (new games)' : 'DNCDPRG.EXE is not beside it: New game will not work'));
+    ul.append(el('li', d.exe || d.s0 ? 'ok' : 'bad', d.exe ? 'DNCDPRG.EXE is in the same folder (needed for New game)' : d.s0 ? 'DUNE37S0.SAV is in the same folder (needed for New game)' : 'DNCDPRG.EXE is not in the same folder, so New game will not work'));
   }
-  ul.append(el('li', t.ffmpeg ? 'ok' : 'no', t.ffmpeg ? 'ffmpeg found: videos and HD sprites' : 'ffmpeg not found: no videos or HD sprites'));
-  ul.append(el('li', t.ffmpeg && t.adplay ? 'ok' : 'no', t.ffmpeg && t.adplay ? 'adplay found: music' : 'adplay not found: no music'));
+  ul.append(el('li', t.ffmpeg ? 'ok' : 'no', t.ffmpeg ? 'ffmpeg found (videos and HD sprites)' : 'ffmpeg not found, so no videos or HD sprites'));
+  ul.append(el('li', t.ffmpeg && t.adplay ? 'ok' : 'no', t.ffmpeg && t.adplay ? 'adplay found (music)' : 'adplay not found, so no music'));
   $('buildMsg').textContent = p.running ? `Building: ${names[p.stage] ?? 'starting'}…` : p.error ? 'The build stopped.' : p.finished ? 'Built.' : S.built ? 'The game is built.' + (S.hd ? '' : ' HD sprites are not built yet.') : 'Not built yet.';
   const ol = $('stages'); ol.replaceChildren();
   for (const s of list) ol.append(el('li', p.done.includes(s) ? 'done' : p.stage === s ? 'running' : 'pending', names[s] ?? s));
@@ -243,7 +243,7 @@ const OFFLINE = { offline: true, dat: { found: false }, tools: {}, built: true, 
 async function refresh() { try { S = await api('state'); } catch { S = OFFLINE; } draw(); }
 // the first time (no DUNE.DAT chosen yet) the launcher looks for it; one found is taken at once, several are offered
 async function search() { searching = true; draw(); const r = await api('find'); found = r.found ?? []; S = r; searching = false; draw(); }
-async function pick() { for (const b of document.querySelectorAll('#files button')) b.disabled = true; $('fileMsg').textContent = 'A window has opened to choose the file.'; S = await api('pick', {}); draw(); }
+async function pick() { for (const b of document.querySelectorAll('#files button')) b.disabled = true; $('fileMsg').textContent = 'Choose the file in the window that has opened.'; S = await api('pick', {}); draw(); }
 async function build() { const r = await api('build', {}); if (r.error) { $('note').className = 'note err'; $('note').textContent = r.error; return; } S = r; draw(); }
 
 $('play').onclick = () => { if (S.progress.running) return; if (S.built && !S.progress.error) location.href = 'game.html'; else build(); };

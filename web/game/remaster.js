@@ -9,7 +9,7 @@
 /** key: [label, on in the Remastered preset, one line for the launcher] */
 export const OPTIONS = {
   sendAnywhere: ['Send spice anywhere', true, 'When the Emperor asks for spice and Paul is away from the palace, he can answer by call and Duncan sends the shipment.'],   // 1. the Emperor's demand: Duncan's offers by call, the load sent at once (ui.js callDuncan)
-  hdSprites: ['HD sprites (test)', true, 'Talking heads and the Dune Map\'s figures at four times the resolution, redrawn from your own files.'],     // docs/REMASTER_PLAN.md HD sprites: hqx 4x versions (tools/build_hd.py; ui.js onmapHD, headPicHD)
+  hdSprites: ['HD sprites (test)', true, 'Draws the talking heads and the Dune Map\'s figures at four times the resolution, from your own game files.'],     // docs/REMASTER_PLAN.md HD sprites: hqx 4x versions (tools/build_hd.py; ui.js onmapHD, headPicHD)
 };
 
 const KEY = 'dune.remaster';

@@ -69,9 +69,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Smothering Harkonnen forts in green weakens them over time, as some players already do. It becomes a real, signposted strategy that ties into the story's ending.
 
 ## 5. Knowing what to do next
-- **S · Find the save.**
-  - Save and Load are already in the globe's menu (Dune Map → globe), but players didn't find them.
-  - Add them to the panel's menu in any room as well.
+- **S · Find the save. Done (with the Remastered preset).**
+  - The room menu's Mixer Panel row is called Options, and its menu starts with SAVE GAME and LOAD GAME (the mirror's and the globe's lists, `b28c` / `b29e`), then EXIT GAME and Done. The music rows are on its second page.
 - **M · A "What now?" hint.**
   - Duncan, Gurney or the book gives one line pointing at the next story step.
   - Written from the story's own conditions (the phase handlers), so it never spoils further than the next step.

@@ -512,6 +512,9 @@ function startVoice(w, r) {
 const HEADSHEET = { 0x2d: 'PAUL', 0: 'LETO', 1: 'JESS', 2: 'HAWA', 3: 'IDAH', 4: 'GURN', 5: 'STIL', 6: 'KYNE', 7: 'CHAN', 8: 'HARA', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 13: 'SMUG' };
 const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
 const headPics = {};
+// OURS (switch hdSprites): a head piece's hqx 4x version (tools/build_hd.py -> assets/img/hd), or null when it has not been built
+const headPicsHD = {};
+async function headPicHD(sheet, i) { const k = sheet + i; if (!(k in headPicsHD)) { const im = new Image(); im.src = fresh(`assets/img/hd/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); headPicsHD[k] = im; } catch { headPicsHD[k] = null; } } return headPicsHD[k]; }
 async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
 // frames that replace the mouth while the person speaks (single-sprite frames in the sheet): SMUG per head, IDAH replaces frame 3
 const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 13, 14, 15], [32, 34, 35, 33], [32, 34, 35, 33]] };
@@ -568,16 +571,19 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
   // 91a6-91b2: for the Harkonnen captain (person 0x0C) once held ([10A7] bit 0x10) [0F0] = 0x0A, and 995f / 9aa2 add it to the sequence's word index: the sheet's
   // second set of sequences (5-9: the handcuffed captain) is used instead of the first (0-4)
   const heldOff = () => sheet === 'HARK' && (g.st[0x10a7] & 0x10) && H.seqs.length > 9 ? 5 : 0, lists = H.seqs[seq + heldOff()];
-  await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
-  const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
-  const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const pieces = [...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  // HD sprites (switch): the head drawn at 4x from the hqx pieces - not for a vision's head (raw), which is drawn into its own 320 x 152 picture
+  const HDH = !raw && R.on('hdSprites') ? 4 : 1;
+  await Promise.all(pieces.map(i => headPic(sheet, i))); if (HDH > 1) await Promise.all(pieces.map(i => headPicHD(sheet, i)));
+  const src = document.createElement('canvas'); src.width = 320 * HDH; src.height = 152 * HDH; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false; sx.setTransform(HDH, 0, 0, HDH, 0, 0);
+  const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320 * HDH, height: 152 * HDH, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
   const fixedSeq = sheet === 'SMUG' || w.face != null || w.seq != null;
   // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
   // so a troop leader only ever uses his own four mouths
   const faceMouths = w.face != null && sheet !== 'SMUG' ? H.seqs[H.seqs.length - 1].slice(4 * seq, 4 * seq + 4) : null, faceMouthIds = faceMouths?.flat();
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   let dropN = null; if (V.cardDrop) { V.cardDrop = false; dropN = last.n; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // 9b49: the card held over from the last line goes down first (talk)
-  const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
+  const put = (k, x, y) => { const im = headPics[k]; if (!im?.naturalWidth) return; const hd = HDH > 1 ? headPicsHD[k] : null; if (hd?.naturalWidth) sx.drawImage(hd, x, y, im.width, im.height); else sx.drawImage(im, x, y); };   // (the HD piece in the original's place and size)
   const paint = () => {
     const vo = still ? null : voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
@@ -614,7 +620,7 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
       sx.restore(); }
     if ((purple && cardOn && ids.includes(37)) || (sheet === 'EMPR' && cardOn && ids.includes(45))) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
       c.text.split('\n').forEach((t, k) => smallText(sx, t, c.x, c.y + 7 * k, col(cw & 255), col(cw >> 8))); } }   // 9afb: the card's text at (x, y) in the small font (d075), colours from the record's 4th word (DS:1984 table: 0x462C for 0x30-0x36, 0x3338 for 0x37): low byte the glyph, high byte the cell (DNVGA 1bf5); a new line goes back to x and 7 rows down (d1d1)
-    dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+    dx.clearRect(0, 0, shown.width, shown.height); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   // (the timer stops when the head leaves the page, not before it is put there: the intro builds the next head while the screen fades)
   paint(); clearInterval(headTimer);

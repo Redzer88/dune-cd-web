@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
-"""The remaster's HD sprites (option, docs/REMASTER_PLAN.md): each map sprite (ONMAP) redrawn at 4x by the hqx pixel-art filter, from the
+"""The remaster's HD sprites (option, docs/REMASTER_PLAN.md): the map sprites (ONMAP) and the talking heads' pieces redrawn at 4x by the hqx pixel-art filter, from the
 pictures already exported from the player's own game files (web/assets/img). The originals stay as they are; the 4x versions go to
 web/assets/img/hd/ under the same names. Needs ffmpeg (its hqx filter).
 
-usage: python3 tools/build_hd.py [--prefix ONMAP]
+usage: python3 tools/build_hd.py [--prefix ONMAP ...]   (default: the map sprites and every head sheet)
 """
 import argparse, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'web', 'assets', 'img')
 OUT = os.path.join(SRC, 'hd')
+# the Dune Map's sprites, and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
+SHEETS = ['ONMAP', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--prefix', default='ONMAP', help='which sprite sheet to redraw (default ONMAP, the Dune Map)')
+    ap.add_argument('--prefix', nargs='*', default=SHEETS, help='which sprite sheets to redraw (default: the map sprites and the head sheets)')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
-    names = sorted(n for n in os.listdir(SRC) if n.startswith(a.prefix + '_') and n.endswith('.png'))
+    names = sorted(n for n in os.listdir(SRC) if n.endswith('.png') and n.rsplit('_', 1)[0] in a.prefix)
     if not names:
-        sys.exit(f'no {a.prefix}_*.png in {SRC}: build the web assets first')
+        sys.exit(f'no {a.prefix} pictures in {SRC}: build the web assets first')
     done = 0
     for n in names:
         src, dst = os.path.join(SRC, n), os.path.join(OUT, n)
@@ -31,7 +33,7 @@ def main():
             print(f'{n}: {r.stderr.strip()[:200]}')
             continue
         done += 1
-    print(f'{done} of {len(names)} {a.prefix} sprites redrawn at 4x in {OUT}')
+    print(f'{done} of {len(names)} sprites redrawn at 4x in {OUT}')
 
 
 if __name__ == '__main__':

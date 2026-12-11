@@ -3522,8 +3522,7 @@ async function mapLegend() {
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
     if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
     else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
-    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)');
-    if (LEGEND_HINT[label]) { x.beginPath(); x.arc(X + W - 9, cy, 4, 0, Math.PI * 2); x.strokeStyle = 'rgb(60,60,130)'; x.lineWidth = 1; x.stroke(); smallText(x, '?', X + W - 10, cy - 3, 'rgb(60,60,130)'); } }
+    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
   smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
   // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
   const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { title: 'Places / equipment', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });

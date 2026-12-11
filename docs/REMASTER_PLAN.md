@@ -21,6 +21,9 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Fixes "the voice lines repeat in the second half".
 - **M · Batch troop orders.**
   - Re-task several troops at once from the Dune Map: all miners at a place, all soldiers to a fort.
+- **M · While you were away.**
+  - After a flight or a long wait, a short list of what happened meanwhile: raids, battles, messages, troops done with their work.
+  - From the MobyGames reviews: players land to find "too many things have happened".
 - **L · Late-game events.**
   - Give the second half story and pressure beats so it isn't pure management. Examples: Harkonnen counter-raids that target your best spice fields, smuggler offers that come and go, Fremen requests.
   - Each event is built on existing mechanics, so nothing new has to be invented for the story.
@@ -32,6 +35,7 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Fremen chiefs, prospectors and the book give rumours that mark a rough area on the Dune Map ("a sietch lies east of Tuono").
   - Uses `reveal` (seg000:105b / 425b) for the found ones, plus a new "rumoured" mark.
 - **M · Flights worth watching (option).**
+  - Keep the CD's flight videos as the default: some players prefer them to the floppy version's sprites (MobyGames reviews).
   - The floppy version's in-engine flight: day and night colours, and destinations on the horizon.
   - Players in the research prefer it to the CD clip. Our cockpit view already draws the ground.
 - **S · Travel time shown before you go. Done (with the Remastered preset).**
@@ -43,6 +47,9 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 - **M · Show the odds.**
   - Before an attack, show your strength against theirs: men, kit, skill, motivation.
   - The numbers already exist in the troop records, so no rule changes are needed.
+- **S · Battle report.**
+  - When a battle ends, one line on why it went that way: the strengths on each side, kit and skill.
+  - From the MobyGames reviews: "you try to figure out exactly why you lost this battle".
 - **M · Less randomness.**
   - Narrow the random swing in each battle hour, so the bigger, better-equipped force usually wins.
   - Kills the save-scumming.
@@ -78,6 +85,11 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - The CD-version reports of a missed Harkonnen attack and a stuck Stilgar conversation.
   - Check whether the original really stalls there. If so, add a nudge in Remastered only.
 
+- **S · Explain the Emperor's demand.**
+  - Duncan says what the next demand depends on: the number of demands so far and how short the last load was (`20d2`).
+  - From the MobyGames reviews: "why does the emperor demand so much spice after you sent him double the amount just last week".
+- **M · A way through a dry late game.**
+  - When the spice fields run dry and the demands still rise, give the player a way through (new fields found by prospecting, or demands that follow the stock), so a game doesn't stall and need reloading.
 ## 6. Interface
 - **S · Fewer clicks for repeated actions:** shortcut keys for the menus, and the last-used menu entry remembered.
 - **S · Notices and messages kept in a log** you can reread.

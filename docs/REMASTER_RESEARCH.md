@@ -59,6 +59,28 @@ Coverage is thin in places. Search found no Reddit threads on the 1992 game (res
 
 [HG, FF, GA, IR, KKP, GOG]
 
+## More player reviews (MobyGames user reviews, added 2026-12-11)
+
+Eleven user reviews (DOS and Sega CD, 1999-2019). Most of them back up the points above; a few add new ones. [MBU]
+
+**New points**
+- **Time while you're away.** Long flights come back to "too many things have happened", and you work hard to restore order. Waiting for orders to be carried out is the dull part.
+- **Battles happen without you.** Armies ordered to attack had finished the battle by the time Paul arrived, and there is little to do during a fight.
+- **Hidden rules.** It's hard to tell why a battle was lost, or why the Emperor demands so much after you sent him double last time.
+- **The late game can stall.** As the good spice fields dry up, the Emperor's demands keep rising, and one reviewer had nothing left to do but reload an earlier save.
+- **Worms eat harvesters,** which annoys at least one player.
+- **The ending feels thin:** "Scooby-Doo", "could have been more juicy".
+
+**Backing up earlier points**
+- Searching for sietches by ornithopter is "rather annoying". (see 2)
+- The story is linear, with no different paths, so a second play has little new. (see 7)
+- It does everything a bit, so it can feel light, yet overwhelming for newcomers. It takes a while to work out what the goal is. (see 5)
+- The dialogue and Paul's relationships are thin compared with the book. (see 8)
+
+**Loved, as before:** Stéphane Picq's music above all; the art, the day and night cycle and the sunsets; the CD's lip-sync and voices; the book of Dune; the mix of adventure and strategy. Also mentioned: switching languages, and the Fremen of the north and south not working side by side for long.
+
+**On travel:** one reviewer prefers the CD's terrain-following flight videos to the floppy's sprites, against the earlier GOG comments. Keep the CD flight as the default, with the floppy-style flight only as an option.
+
 ## How this lines up with my plan
 - **Pacing (1, 2, 7):** automate or shorten the Emperor's spice round trip; give better ways to find sietches, such as hints and rumours that put places on the map; make the flights skippable or worth watching; and add pressure or variety to the late game so it isn't only management.
 - **Interface (6, 1):** save from anywhere; fewer clicks for things done over and over (paying the Emperor, re-tasking troops); clearer signals about what to do next (5).
@@ -66,7 +88,13 @@ Coverage is thin in places. Search found no Reddit threads on the 1992 game (res
   - Ecology needs a payoff that arrives sooner and feeds back into the war and the story.
   - Combat needs fewer coin flips and more reasons to split forces.
   - The Harkonnen need to push back harder late on, so the economy matters to the end.
-- **Check first:** the "time-skip during a battle loses it" bug. If the original does it, it's a candidate for docs/REMASTER_FIXES.md.
+- **Checked:** the "time-skip during a battle loses it" bug was real (docs/REMASTER_FIXES.md 4) and is fixed in Remastered.
+- **From the MobyGames reviews:**
+  - a summary of what happened while you were away (after a flight or a long wait);
+  - a battle report that says why a fight was won or lost;
+  - a line explaining the Emperor's next demand;
+  - a way through the late game when the spice fields run dry;
+  - keeping the CD flight video as the default.
 
 ## Sources
 - [HG] Hardcore Gaming 101, Dune: https://www.hardcoregaming101.net/dune/
@@ -81,3 +109,4 @@ Coverage is thin in places. Search found no Reddit threads on the 1992 game (res
 - [TV] TV Tropes, Dune (1992), quoted in search results: https://tvtropes.org/pmwiki/pmwiki.php/VideoGame/Dune1992
 - [WP] Wikipedia, Dune (video game): https://en.wikipedia.org/wiki/Dune_(video_game)
 - PC Gamer, "It's hard not to feel sorry for the overshadowed 1992 Dune game": https://www.pcgamer.com/saturday-crapshoot-dune/
+- [MBU] MobyGames user reviews, Dune (DOS and Sega CD, 1999-2019): https://www.mobygames.com/game/380/dune/ (the user reviews)

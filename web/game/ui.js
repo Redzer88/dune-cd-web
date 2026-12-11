@@ -2309,6 +2309,8 @@ async function render() {
     let drag = -1; const setVol = (i, y) => { mix.vol[i] = Math.max(0, Math.min(1, 1 - (y - 2.5 - MIXER.top) / MIXER.span)); if (i === 0) { mix.voice = mix.vol[0] > 0.02; if (!mix.voice) stopVoice(); } if (musicAudio) musicAudio.volume = musicVol(); refresh(); };
     const hot = h('div', { style: 'position:absolute;inset:0;z-index:4;cursor:default' });
     hot.addEventListener('mousedown', e => { const [x, y] = pt(e);
+      { const ax = Math.floor(x + MIXER.x), ay = Math.floor(y + MIXER.y), inBox = ax >= 0 && ay >= 0 && ax < 320 && ay < 152 && cur.getContext('2d').getImageData(ax, ay, 1, 1).data[3] > 0;
+        if (!inBox) { V.globeMenu = null; leave(); return; } }   // OURS (both Classic and Remastered, the user's request): a click outside the Mixer's box (on the scene behind it) closes it, as Done does
       MIXER.tracks.forEach((tx, i) => { if (x >= tx - 4 && x < tx + 26 && y >= 22 && y < 100) { drag = i; setVol(i, y); } });
       if (x >= MIXER.labelX && x < MIXER.labelX + 65) { MIXER.langs.forEach(([, , ly], i) => { if (y >= ly && y < ly + 7) { mix.lang = i; mixSave(); setLanguage(i).then(() => render()); } }); MIXER.subs.forEach(([, , sy], i) => { if (y >= sy && y < sy + 7) { mix.sub = i; mix.subs = i !== 2; mixSave(); refresh(); } }); }
       const [tx0, ty0, tw, th] = MIXER.test; if (x >= tx0 && x < tx0 + tw && y >= ty0 && y < ty0 + th) { if (testAudio && !testAudio.paused && !testAudio.ended) return;   // one test at a time

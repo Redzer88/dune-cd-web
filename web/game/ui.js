@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth } from './panel.js';
 import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -3531,8 +3531,8 @@ async function mapLegend() {
   let tip = null; const hide = () => { tip?.remove(); tip = null; };
   hot.addEventListener('mousemove', ev => { const r = hot.getBoundingClientRect(), gy = Y + (ev.clientY - r.top) / r.height * H, i = Math.floor((gy - Y - 8) / RH), row = rows[i], text = row && LEGEND_HINT[row[1]];
     if (!text) return hide(); if (tip?.dataset.i === String(i)) return; hide();
-    const words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (t.length > 26 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);
-    const tw = 112, th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
+    const tw = 160, words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (smallWidth(t) > tw - 9 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);   // wrapped by the font's own widths
+    const th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
     cx.fillStyle = 'rgb(140,156,222)'; cx.fillRect(X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
     lines.forEach((l, k) => smallText(cx, l, X + W + 7, ty + 3 + 7 * k, 'rgb(20,20,70)')); c.dataset.i = String(i); tip = c; hot.parentNode?.append(c); });
   hot.addEventListener('mouseleave', hide);

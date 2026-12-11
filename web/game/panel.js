@@ -43,6 +43,8 @@ function text(ctx, s, x, y, col, bg = null) {
 }
 /** The compact font the menu and the results screen use (7 rows: a blank row, five rows of letter, a blank row). */
 export const smallText = (ctx, s, x, y, col, bg) => text(ctx, s, x, y, col, bg);
+/** The width of s in that compact font (the glyph advances GW). */
+export const smallWidth = s => { let n = 0; for (const ch of s) { const c = ch.charCodeAt(0) & 127; n += GW[c] ?? (FONT[c] || 4); } return n; };
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 /** Where the four compass arrows (11x11 sprites 29-32) go, as [x, y] in panel pixels. Outdoors the dotted ring (sprite 34: its dots are at x 7-31, y 9-20 of the sprite) is drawn

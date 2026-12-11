@@ -1,5 +1,5 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, lineRec, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
 import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
@@ -1246,16 +1246,19 @@ function talk(w, topic) {
       if (nw) { (V.roomSpots ??= [])[nw.slot] = V.roomSpots[w.slot ?? w.id] ?? V.roomSpots[nw.slot]; /* the figure stays where he stood: the close-up's zoom (3d3c: [47F8] by person) goes on with the chief's number, the room is not drawn again in the middle of the talk */ if (V.figPos && V.figPos[w.slot ?? w.id]) V.figPos[nw.slot] = V.figPos[w.slot ?? w.id]; V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
     else if (topic === 5 && g.answeredYes) { companionOn(w.id); ev.push(w.name + ' comes with you'); }   // 9608-9616 (the box when the talk ends: talkEnd)   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { g.chaniStays(w.id); companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
-    const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
+    // OURS (sendAnywhere): on a call Duncan's reply to ACCEPT is said as line 34, 'OK that'll be done.' (cond 203, his answer to a bill paid), not line 23's
+    // 'let's go to the communication room at once...' (cond 192); line 23's own action (9 -> 2510: the load booked, [C0] / [1158]) has run above as it does
+    const said = V.conv.remote && w.id === 3 && r.tag === 192 ? lineRec(26, 203) ?? r : r;
+    const pages = (said.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0;
     // 949f -> 9b49: before the next line of a talk (TALK TO ME, and the replies after ACCEPT / ARGUE / REFUSE: 2496 -> 24a0 -> 9472) a card held up
     // ([47E1] = 0x80) is lowered first, and the line waits for that (9b6e); the line's own action raises it again (a25b). MODEL: the subtitle shows at once
     if (topic == null && V.cardUp && HEADS) { const H = HEADS[w.headSheet ?? HEADSHEET[w.id]]; const sheet = w.headSheet ?? HEADSHEET[w.id], [, l] = CARDSEQ(sheet, headSeq(w), !!V.cardLast?.purple), ms = 80 * (H?.seqs[l]?.length ?? 0);
-      V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === r) { startVoice(w, r); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
-    else startVoice(w, r);
+      V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === said) { startVoice(w, said); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
+    else startVoice(w, said);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
       (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { if (c.remote) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; return messageAnywhere(); } talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }   // (OURS, a call: the message is read at once)
-    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
+    V.conv.last = said; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
@@ -1450,7 +1453,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
       /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
-  if (V.conv?.remote) return [[`${w.name}: Talk to me`, () => talk(w)], ['What?', () => what(w)], ['Stop talking', stopTalk]];   // OURS (sendAnywhere): Duncan on a call cannot come along
+  if (V.conv?.remote) return [[`${w.name}: Talk to me`, () => talk(w)], ['What?', () => what(w)], ['Disconnect', stopTalk]];   // (OURS: a call ends with DISCONNECT)   // OURS (sendAnywhere): Duncan on a call cannot come along
   const c0 = V.conv?.come ?? comp;   // 90bd builds the talk menu once, when the talk starts: COME WITH ME stays COME WITH ME after he joins (the traced talk with Duncan)
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)],
     ['What?', () => what(w)],

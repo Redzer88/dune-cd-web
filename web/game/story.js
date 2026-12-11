@@ -6,6 +6,8 @@ export const PHRASE12 = text.PHRASE12, PHRASE11 = text.PHRASE11, COMMAND1 = text
 // the first phrase number of a person's scripts: voice file number = phrase - this + 1 (seg000:a6e6, table at DS:D7F4)
 export const phraseBase = n => { let m = Infinity; for (let k = 8 * n; k < 8 * n + 8; k++) for (const r of dialogue[k] ?? []) if (r.text && r.phrase < m) m = r.phrase; return m; };
 export const lineByTag = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag)?.text ?? '';
+/** The line record of `script` with condition tag `tag` (its text, phrase and voice), or null. */
+export const lineRec = (script, tag) => (dialogue[script] ?? []).find(r => r.tag === tag) ?? null;
 export const lineStarting = (script, start) => (dialogue[script] ?? []).find(r => (r.text ?? '').startsWith(start))?.text ?? '';
 
 /** Turn the game's text control codes into plain text (docs/FORMATS.md): {06}..{08} an aside (the codes go, the words stay),

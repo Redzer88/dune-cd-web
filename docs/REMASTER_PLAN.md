@@ -26,18 +26,16 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Each event is built on existing mechanics, so nothing new has to be invented for the story.
 
 ## 2. Travel and finding sietches
-- **S · Skip or speed up flights.**
-  - Any trip can be skipped straight to arrival, with time still passing as now.
-  - Touches `flyTo` and the flight clips.
+- **S · Skip or speed up flights. Already in the original.**
+  - The flight menu has SKIP TO DESTINATION (`4ffb`): the remaining steps run at once with their hours, no approach video. It is greyed over Harkonnen land. Players may not have noticed it.
 - **M · Better ways to find sietches.**
   - Fremen chiefs, prospectors and the book give rumours that mark a rough area on the Dune Map ("a sietch lies east of Tuono").
   - Uses `reveal` (seg000:105b / 425b) for the found ones, plus a new "rumoured" mark.
 - **M · Flights worth watching (option).**
   - The floppy version's in-engine flight: day and night colours, and destinations on the horizon.
   - Players in the research prefer it to the CD clip. Our cockpit view already draws the ground.
-- **S · Travel time shown before you go.**
-  - "4 hours by ornithopter" on the map before you commit.
-  - `travelHours` exists already.
+- **S · Travel time shown before you go. Done (with the Remastered preset).**
+  - In the cockpit, pointing at a place shows the flight's hours after its name ("Sietch: Ergsun-Tabr  1 h"), from the path the flight would take: one hour every 16 steps (`4b3b`).
 
 ## 3. Combat: less of a coin flip, more choices
 - **S · Check the reported bug first. Done (fixed with the Remastered preset).**

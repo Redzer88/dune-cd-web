@@ -24,6 +24,8 @@ export function toggle(key) { set(key, !on(key)); }
 export function preset(name) { state = {}; if (name === 'remastered') { for (const [k, [, rec]] of Object.entries(OPTIONS)) if (rec) state[k] = true; state.fixes = true; } save(); }
 /** The original game's bugs fixed in the remaster (docs/REMASTER_FIXES.md): no switch of their own, they come with the Remastered preset and are off in Classic. */
 export const fixes = () => !!state.fixes;
+/** The small aids that come with the Remastered preset, as the fixes do (no switch): the flight's hours in the cockpit (ui.js flightHours). */
+export const aids = () => !!state.fixes;
 /** The preset the switches match now, or 'custom'. */
 export function current() {
   const keys = Object.keys(OPTIONS);

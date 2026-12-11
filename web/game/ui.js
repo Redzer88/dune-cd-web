@@ -3404,6 +3404,11 @@ async function cockpit(S, cu, crow, worm = false) {
 // (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
 // directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
 // set by any palette ours has; the recording shows it white
+// OURS (with the Remastered preset): the hours a flight to s takes, from the path it would fly (flyPath, 4944 -> 5119) from where Paul is or the ornithopter
+// now is, one hour every 16 steps (4b3b); null for a worm ride or Paul's own place
+const hoursCache = new Map();
+function flightHours(s) { if (V.mode === 'worm') return null; const p0 = V.fly ? flyPos(V.fly) : (here().k === s.k ? null : { xw: g.w(here().o + 2), row: here().y }); if (!p0) return null;
+  const key = `${s.k}:${p0.xw}:${Math.round(p0.row)}`; if (!hoursCache.has(key)) { if (hoursCache.size > 200) hoursCache.clear(); hoursCache.set(key, Math.floor(flyPath(p0, s).steps / 16)); } return hoursCache.get(key); }
 function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
   const TY = worm ? 0x22 : 0x26;   // 45eb-45fe: y 0x22, 4 lower in the cockpit
   const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, TY - 1, 158, 8);
@@ -3416,7 +3421,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
   say(COMMAND1[86], typeCol, true); hot.style.cursor = gameCursor('arrow');   // the game's large white arrow until the pointer is over the map
   hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) { hot.style.cursor = gameCursor('arrow'); return say(COMMAND1[86], typeCol, true); }
     hot.style.cursor = gameCursor('hand');   // the pointing finger over the whole map window: a place or the open desert can be picked
-    if (ic) { say(COMMAND1[67] + ic.s.name, 'rgb(255,255,255)'); return; }
+    if (ic) { const hrs = R.aids() ? flightHours(ic.s) : null; say(COMMAND1[67] + ic.s.name + (hrs != null ? `  ${hrs < 1 ? '< 1' : hrs} h` : ''), 'rgb(255,255,255)'); return; }   // (OURS, with the Remastered preset: the flight's hours after the name)
     const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1);
     say(COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : ''), 'rgb(255,255,255)'); });
   hot.addEventListener('mouseleave', () => say(COMMAND1[86], typeCol, true));

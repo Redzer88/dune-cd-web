@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth } from './panel.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth, panelSprite } from './panel.js';
 import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -3484,6 +3484,12 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // OURS (with the Remastered preset): the Dune Map's legend (the map menu's Legend row), a box like the map's own windows with the game's ONMAP icons
 // (mapIcon: 122 sietch, 127 one beyond your reach, 123 the Atreides palace, 124 a village, 125 a Harkonnen fortress, 126 the Harkonnen palace; the troop
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
+// OURS: the remaster's map boxes (the legend, its hints, the zoom and Legend buttons) are filled with the control panel's own metal - a patch of
+// panel sprite 0 (ICONES) in the map's colours, repeated - under a light wash so the dark letters stay readable
+let metalTile = null;
+function metalFill(x, X, Y, W, H) {
+  if (!metalTile) { const sp = panelSprite(0, 'map'), t = document.createElement('canvas'); t.width = 20; t.height = 14; t.getContext('2d').drawImage(sp, 4, 3, 20, 14, 0, 0, 20, 14); metalTile = t; }
+  x.save(); x.fillStyle = x.createPattern(metalTile, 'repeat'); x.fillRect(X, Y, W, H); x.fillStyle = 'rgba(200,214,255,0.45)'; x.fillRect(X, Y, W, H); x.restore(); }
 // the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
 const LEGEND_HINT = {   // descriptions, not instructions (the user's rule): what a thing is and how it behaves
   'Atreides palace': 'Residence of House Atreides on Dune.', 'Harkonnen palace': 'Residence of House Harkonnen on Dune.',
@@ -3518,7 +3524,7 @@ async function mapLegend() {
   const page = V.mp?.legend === 2 ? [...kit].sort().map(k => [KITSPR[k], KITNAME[k]]) : null;
   if (page) { rows.length = 0; rows.push(...(page.length ? page : [[null, 'No equipment yet']])); }
   const X = 8, Y = 6, W = 132, RH = 12, H = 20 + RH * rows.length;   // (+10: the line saying what a click shows)
-  x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+  metalFill(x, X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
     if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
     else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
@@ -3533,7 +3539,7 @@ async function mapLegend() {
     if (!text) return hide(); if (tip?.dataset.i === String(i)) return; hide();
     const tw = 160, words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (smallWidth(t) > tw - 9 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);   // wrapped by the font's own widths
     const th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
-    cx.fillStyle = 'rgb(140,156,222)'; cx.fillRect(X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
+    metalFill(cx, X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
     lines.forEach((l, k) => smallText(cx, l, X + W + 7, ty + 3 + 7 * k, 'rgb(20,20,70)')); c.dataset.i = String(i); tip = c; hot.parentNode?.append(c); });
   hot.addEventListener('mouseleave', hide);
   return [cv, hot];
@@ -3631,7 +3637,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // and the zoom (- close-up -> far, + far -> close-up); not while a troop's box, the density window or a move is up
   if (!flight && R.aids() && mp.mode === 'idle' && !V.overlay) {
     const bc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
-      bx.fillStyle = 'rgb(140,156,222)'; bx.fillRect(X, Y, W, H); bx.strokeStyle = 'rgb(28,28,92)'; bx.lineWidth = 1; bx.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+      metalFill(bx, X, Y, W, H); bx.strokeStyle = 'rgb(28,28,92)'; bx.lineWidth = 1; bx.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
       smallText(bx, label, X + Math.round((W - smallWidth(label)) / 2), Y + Math.round((H - 7) / 2), 'rgb(20,20,70)'); };
     const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
     const lab = mp.legend ? 'Hide legend' : 'Legend', lw = smallWidth(lab) + 5, lx = 290 - lw;   // the Legend button sized to its word, right-aligned to the zoom button
@@ -4116,4 +4122,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
 (() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };
+window.dune = { panelSprite, storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };

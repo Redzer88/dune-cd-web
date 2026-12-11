@@ -56,6 +56,8 @@ export function compassArrows(room) {
 
 /** Draws the panel into a 320x64 canvas (48 rows of panel + 16 above for the ornament).
  *  o = { theme, rows: [labels], sel, day, icons: [portrait sprite numbers or null], bust: 0..10 }. Returns the row rectangles in panel pixels. */
+/** OURS: panel sprite k (ICONES) drawn in a theme's colours on its own canvas - the remaster's map buttons take their metal texture from it. */
+export function panelSprite(k, theme = 'map') { const [w, h] = P.sizes[k]; const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; put(x, k, 0, 0, P.themes[theme] || P.themes.map, 239); return c; }
 export function drawPanel(cv, o) {
   const p3 = o.crt && P3_OK, src = document.createElement('canvas'); src.width = PANEL.w; src.height = PANEL.h;
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;

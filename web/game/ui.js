@@ -3552,15 +3552,22 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const far = !!mp.far, K = far ? 1 : 4, FS = far ? 0.5 : 1;   // K: screen pixels per map row (b647's zoom shift 2 -> 4); FS: the icons and figures half size when far
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
-  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * K / 65536), 76 + (row - mp.view.row) * K];
+  // (far: every row stretched to the full width - the same longitude in the same column on every row, the equator's cells 1 pixel wide - so the planet
+  // fills the window instead of the flat blit's oval)
+  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(far ? 0 : row) * K / 65536), 76 + (row - mp.view.row) * K];
   // 79ee-7a1b: with a troop's box up the box goes at the top (5,5) when the troop is in the lower half of the map (its y >= 0x4C), else at the
   // bottom (y 0x50), and the density window right under or over it at (0x5C, 0x1E) or (0x5C, 0x0E) - not where it was dragged
   let TBY = 0; { const tr = mp.troop != null && (mp.mode === 'troop' || mp.mode === 'move') ? g.troop(mp.troop) : null; if (tr?.at && !flight) { const [, ty] = SP(g.w(tr.at.o + 2), tr.at.y); const top = ty >= 0x4c; TBY = top ? 0 : 0x50 - 5; ODX = 0x5c - 75; ODY = (top ? 0x1e : 0x0e) - 15; } }
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
   const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   if (!far) drawZoomed(x, mp.view.row, mp.view.xw);
-  else { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const fm = flatMap(MAPTEX.d, MAPTEX.t, 312, 144, mp.view.row, mp.view.xw), im = x.createImageData(312, 144);   // b714 -> 23EB, as mapInset
-    for (let i = 0; i < 312 * 144; i++) { const c = ZCOL[fm.idx[i]] ?? [0, 0, 0], o = 4 * i; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } x.putImageData(im, 4, 4); }
+  else { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const M = MAPTEX.d, T = MAPTEX.t, im = x.createImageData(312, 144), e0 = 2 * T.getUint16(2);
+    // the flat blit's colours (b714 -> 23EB: palette 16 + the cell's low nibble), each row's cells (2 x its width, from TABLAT at 25340 +- its offset)
+    // spread over the whole width
+    for (let wy = 0; wy < 144; wy++) { const R = mp.view.row + (wy + 4 - 76), e = Math.abs(R); if (e > 98) continue; const bx = 2 * T.getUint16(e * 8 + 2), si = 25340 + (R < 0 ? -T.getUint16(e * 8) : T.getUint16(e * 8));
+      for (let wx = 0; wx < 312; wx++) { const xw = (mp.view.xw + Math.round((wx + 4 - 160) * 65536 / e0)) & 0xffff, col = Math.floor(xw * bx / 65536) % bx, c = ZCOL[0x10 + ((M[si + col] ?? 0) & 15)] ?? [0, 0, 0], o = 4 * (wy * 312 + wx);
+        im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } }
+    x.putImageData(im, 4, 4); }
   const sprite = async (k, px, py) => { const im = await onmap(k), w = im.width * FS, hh = im.height * FS; x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - w / 2), Math.round(py - hh / 2), w, hh); x.restore(); };   // inside the map's window (4,4)-(316,148)
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
@@ -3585,7 +3592,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   if (!flight && R.aids()) {
     hot.addEventListener('wheel', ev => { ev.preventDefault(); const want = ev.deltaY > 0; if (want === far || mp.mode !== 'idle' || V.overlay) return; mp.far = want; render(); }, { passive: false });
     if (far) hot.addEventListener('click', ev => { if (ev.target !== hot || ev.inWindow) return; const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
-      const row = Math.max(-75, Math.min(75, Math.round(mp.view.row + (gy - 76)))); mp.view = { xw: (mp.view.xw + Math.round((gx - 160) * 65536 / (2 * wOf(row)))) & 0xffff, row }; mp.far = false; ev.stopImmediatePropagation(); render(); }, true); }
+      const row = Math.max(-75, Math.min(75, Math.round(mp.view.row + (gy - 76)))); mp.view = { xw: (mp.view.xw + Math.round((gx - 160) * 65536 / (2 * wOf(0)))) & 0xffff, row }; mp.far = false; ev.stopImmediatePropagation(); render(); }, true); }
   const hs = (px, py, w, hh, title, fn, layer = 'map') => layer === 'map' && (flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY)) || hot.append(h('div', { 'data-layer': layer, 'data-gx': px, 'data-gy': py, title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks

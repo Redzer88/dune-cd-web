@@ -1332,8 +1332,8 @@ async function sendAnywhere() {
 // ('The spice has been shipped. Now let's wait for the Emperor's reaction.'), the talk then open from his first list as in the palace, so his
 // 'Ah! The answer has just come' (action 15 -> 24b0: the Emperor's message posted) comes on a later TALK TO ME.
 function callAfterSend() {
-  const st = g.st, w = { id: 3, name: PEOPLE[3] }; st[0x23] = 5; prep(st, 3);
-  const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, 3, 4)?.line; if (!r) { persist(); return render(); }
+  const st = g.st, w = { id: 3, name: PEOPLE[3] }, room = st[0x0b]; st[0x23] = 5; prep(st, 3);
+  st[0x0b] = 8; const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, 3, 4)?.line; st[0x0b] = room; if (!r) { persist(); return render(); }   // the send was seen in the comms room: his reaction is the one for Paul there ([0B] = 8: cond 155, 'The spice has been shipped...'), not cond 208's 'we have to go together to the communication room'
   const ev = []; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.talkTo = w; st[0x19] = 0; st[0x1b] = 0;
   speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
   V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; persist(); render();
@@ -1349,6 +1349,18 @@ async function messageAnywhere() {
 // OURS (sendAnywhere): Duncan on a call, in the frame the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
 // the window (176, 32)-(288, 88), DS:22F4), moved to the top right corner (frame at (190, 0), the window 8, 9 inside it as in the game): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
 // talking head over it, scaled to the window. The call opens with the console's call sound (SN 0A) and closes with SN 09.
+// OURS (sendAnywhere): the call's frame is PALPLAN sprite 7 (the map inset's) in the control panel's colours, as the palace plan draws the PALPLAN sprites
+// (18ee: entries 240-254 are the panel's 15 colours, panel.js drawPlan) - so it matches the panel at any hour and in any room. (The map inset takes the
+// screen's own 240-254, black and one purple outdoors.)
+let frameBin = null; const frameCache = {};
+async function callFrame() {
+  frameBin ??= new Uint8Array(await fetch(fresh('assets/panel/PALPLAN_007.bin')).then(r => r.arrayBuffer()).catch(() => new ArrayBuffer(0)));
+  if (frameBin.length !== 130 * 74) return null;
+  const pal = panelPal(), key = JSON.stringify(pal); if (frameCache[key]) return frameCache[key];
+  const c = h('canvas', { width: 130, height: 74 }), x = c.getContext('2d'), im = x.createImageData(130, 74);
+  for (let i = 0; i < frameBin.length; i++) { const v = frameBin[i]; if (!v) continue; const col = pal[v - 239] ?? [0, 0, 0]; im.data.set([col[0], col[1], col[2], 255], 4 * i); }
+  x.putImageData(im, 0, 0); return frameCache[key] = c.toDataURL();
+}
 async function callInset(w) {
   const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7], file = r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null;
   const pc = (v, d) => `${v / d * 100}%`, box = h('div', { style: 'position:absolute;inset:0;z-index:5;pointer-events:none' });
@@ -1365,7 +1377,7 @@ async function callInset(w) {
     inner.append(h('div', { style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, ...[room(), cv].filter(Boolean)), await headCanvas(w));
   } else inner.append(...[room(), await headCanvas(w)].filter(Boolean));
   win.append(inner);
-  const fr = await loadImg('assets/img/PALPLAN_007.png'); if (fr) box.append(win, h('img', { src: fr.src, style: `position:absolute;left:${pc(190, 320)};top:${pc(0, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
+  const fr = await callFrame(); if (fr) box.append(win, h('img', { src: fr, style: `position:absolute;left:${pc(190, 320)};top:${pc(0, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
   if (!V.conv.callOpen) { V.conv.callOpen = true; playSfx(10); }
   return box;
 }

@@ -43,6 +43,8 @@ ol.stages li.skipped::before { content: "–"; }
 details { margin-top: 10px; } summary { cursor: pointer; color: var(--dim); }
 pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; color: #cdb38c; white-space: pre-wrap; }
 .err { color: var(--bad); }
+.hint { color: var(--spice); font-style: italic; margin: 0; }
+.hint:empty { display: none; }
 label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
 label.opt input { margin-top: 4px; accent-color: var(--spice); }
 label.opt span small { display: block; color: var(--dim); }
@@ -64,6 +66,7 @@ label.opt span small { display: block; color: var(--dim); }
   <section id="buildSec">
     <h2>2 · Build</h2>
     <p id="buildMsg" class="muted"></p>
+    <p id="buildHint" class="hint"></p>
     <div class="bar"><div id="barFill"></div></div>
     <ol class="stages" id="stages"></ol>
     <p id="buildErr" class="err"></p>
@@ -84,6 +87,8 @@ label.opt span small { display: block; color: var(--dim); }
 import * as R from './game/remaster.js';
 const $ = id => document.getElementById(id);
 const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dune-Launcher': '1' }, body: JSON.stringify(body) }).then(r => r.json());
+// a note under the progress for the stages that take a while
+const STAGE_HINT = { video: 'The videos take the longest, often several minutes. The bar stays where it is until they are all done.' };
 let S = null, timer = 0, found = [], searching = false;
 
 function li(cls, text) { const e = document.createElement('li'); e.className = cls; e.textContent = text; return e; }
@@ -118,6 +123,7 @@ function draw() {
   $('barFill').style.width = (p.finished && !p.error ? 100 : 100 * done / total) + '%';
   $('buildMsg').textContent = p.running ? `Building: ${names[p.stage] ?? 'starting'}… This takes a few minutes the first time.`
     : p.error ? 'The build stopped.' : p.finished ? 'Built. You can play.' : S.built ? 'The game is built.' + (S.hd ? '' : ' HD sprites are not built yet.') : d.found ? 'Not built yet.' : 'Choose your DUNE.DAT first.';
+  $('buildHint').textContent = p.running && STAGE_HINT[p.stage] || '';
   $('buildErr').textContent = p.error ?? '';
   $('build').textContent = S.built ? 'Build again' : 'Build';
   $('build').disabled = p.running || !d.found;

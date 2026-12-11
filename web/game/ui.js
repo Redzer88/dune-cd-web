@@ -1233,12 +1233,14 @@ function talk(w, topic) {
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
+  const roomWas = st[0x0b]; if (V.conv?.remote) st[0x0b] = 8;   // OURS (sendAnywhere): on a call Duncan's lines are picked as if Paul were in the comms room, where the call's console is (cond 155's answer line, not 193's 'let's go to the communication room')
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (topic === 5 || topic === 6) st[0x1b] = st[0x1b] + 1 & 255;   // 95ee / 953f: after the reply is picked, [1B] counts the request (Leto's "THAT'S ENOUGH!", Gurney's "as you insist")
   if (topic === 5) st[0x23] = 0;   // 95f2: the answer to COME WITH ME said, [23] back to 0 (for everyone: 95c1 and 95e2 both reach it)
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) g.noteSaid(r.off, whoSays(r.off));   // the book collects it (a05e-a08d: its log)
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
+    st[0x0b] = roomWas;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // a244 / a248: offers and bills alike get the list DS:1FFE (ARGUE / ACCEPT / REFUSE / WHAT ?), [476D] telling them apart   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
     if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
@@ -1260,7 +1262,7 @@ function talk(w, topic) {
       (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { if (c.remote) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; return messageAnywhere(); } talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }   // (OURS, a call: the message is read at once)
     V.conv.last = said; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
+  } else { st[0x0b] = roomWas; talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
   if (V.conv?.remote && (g.w(0xc0) & g.w(0x1158))) { const c = V.conv, v0 = voice, len = Math.max(2500, 60 * (V.msg || '').length);   // OURS (sendAnywhere): his line after ACCEPT, then the load goes
     // (his reply's voice starts only once the offer card is down, 9b49: wait for that voice to begin, then to end - not the last line's, already over)
@@ -1284,7 +1286,7 @@ function callDuncan(open = false) {
 // then hands the call to Duncan's spice talk.
 const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
 function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
-async function callEmperor(m, isNew) {
+async function callEmperor(m, isNew, last = false) {   // last: the reply, after which the call ends
   stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   // no card left over from an earlier talk to lower on his head
   const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
   if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
@@ -1292,7 +1294,7 @@ async function callEmperor(m, isNew) {
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // as commPick (9f9e -> a055)
   st[0xe9] = sender;
-  const mail = { line, text, isNew, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
+  const mail = { line, text, isNew, last, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
   V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
   const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
   await render();
@@ -1326,7 +1328,7 @@ async function emperorViewed() {   // 29b8 (Viewed) as commEnd: 29b2 his picture
   mail.stage = 'call'; c.last = null; V.msg = ''; mail.o = { glow, tick: 0, flick: false, portrait: c.n }; await render(); playSfx(10); await commWait(300);
   if (!live()) return; await insetDissolve(mail.o, { glow, tick: 0, flick: false, portrait: null }); mail.o = { glow, tick: 0, flick: false, portrait: null };
   playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
-  if (!live()) return; V.conv = null; V.talkTo = null; callDuncan(true);   // then Duncan in the window, without SN 0A (2.5 s, it ran under his first line)
+  if (!live()) return; V.conv = null; V.talkTo = null; if (mail.last) { V.msg = ''; persist(); return render(); } callDuncan(true);   // then Duncan in the window, without SN 0A (2.5 s, it ran under his first line)
 }
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
@@ -1344,14 +1346,15 @@ function callAfterSend() {
   const ev = []; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.talkTo = w; st[0x19] = 0; st[0x1b] = 0;
   speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
   V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; persist(); render();
+  // then at once his answer line (list 1 line 5, cond 155: 'Ah! The answer has just come...', action 15 -> 24b0 posts the Emperor's reply), read on the
+  // call (messageAnywhere) - in the palace it comes on the next TALK TO ME; on a call his other lines would come between
+  const c = V.conv, readMs = Math.min(4000, 50 * V.msg.length); (async () => { await Promise.all([commVoiceDone(8000), commWait(readMs)]); await commWait(400); if (V.conv !== c) return; c.script = 25; c.ptr = 5; V.talkUntil = 0; talk(w); })();
 }
 // OURS (sendAnywhere): after 'Ah! The answer has just come. Let's have a look at this message!' on a call, the console's VIEW NEW MESSAGES (283a) in the
 // palace's comms room, as Paul would there; when it is closed (29b8 / 29d4) the view goes back to where Paul is.
-async function messageAnywhere() {
-  const back = { k: V.k, kind: V.kind, rec: V.rec, chamber: V.chamber, desert: V.desert };
-  V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0; room8Pic(true);
-  if (!g.mail.inbox.length) { Object.assign(V, back); persist(); return render(); }
-  commView('new'); if (V.comm) V.comm.back = back;
+async function messageAnywhere() {   // the Emperor's reply (posted by 24b0) in the call's window, as his demand: VIEWED ends the call
+  const m = g.mail.inbox.filter(m => (m.ax & 0x3f) === 0x0b).pop(); if (!m) { persist(); return render(); }
+  callEmperor(m, true, true);
 }
 // OURS (sendAnywhere): Duncan on a call, in the frame the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
 // the window (176, 32)-(288, 88), DS:22F4), moved to the top right corner (frame at (190, 0), the window 8, 9 inside it as in the game): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
@@ -3256,9 +3259,9 @@ async function balloonCanvas(text, o = {}) {
   return cv;
 }
 // a0f1: with the Mixer on No Subtitles a line whose record has b2 bit 0x10 (a troop's figures: men, motivation, production) is still shown, in a balloon
-// OURS (remaster switch 'cardAmounts'): the amount on the card a speaker holds up (cardFor: line action 10, a25b, and the menus' 4 / 5; the number or text
+// OURS (part of the remaster, with 'sendAnywhere'): the amount on the card a speaker holds up (cardFor: line action 10, a25b, and the menus' 4 / 5; the number or text
 // the card prints, 9ae7 / 9b09) is added to the subtitle or balloon, and shown alone when subtitles are off - it is small on a small screen
-function cardCaption(w) { if (!R.on('cardAmounts')) return ''; const c = cardFor(w); if (!c) return ''; return c.text ? c.text.replace(/\s*\n\s*/g, ' ').trim() : `${fmt(c.n * 10)} kg`; }
+function cardCaption(w) { if (!R.on('sendAnywhere')) return ''; const c = cardFor(w); if (!c) return ''; return c.text ? c.text.replace(/\s*\n\s*/g, ' ').trim() : `${fmt(c.n * 10)} kg`; }
 function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; const amt = msg ? cardCaption(w) : '';
   if (!msg) return; if (sub === 2) { if (amt) sc.append(subtitleCanvas(amt)); return; }
   const t = spokenText(msg, w) + (amt ? `  (${amt})` : '');

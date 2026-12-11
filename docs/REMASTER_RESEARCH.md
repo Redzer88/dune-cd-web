@@ -79,6 +79,12 @@ Eleven user reviews (DOS and Sega CD, 1999-2019). Most of them back up the point
 
 **Loved, as before:** Stéphane Picq's music above all; the art, the day and night cycle and the sunsets; the CD's lip-sync and voices; the book of Dune; the mix of adventure and strategy. Also mentioned: switching languages, and the Fremen of the north and south not working side by side for long.
 
+**Also in these reviews**
+- **The Amiga soundtrack:** two reviewers call the Amiga version's music the best. It uses MOD tracks, with different tracks at different times.
+- **Tactics you only learn from the manual:** "there are some very interesting tactical elements, not easily apparent".
+- **Too many events at once:** "sometimes we are overwhelmed with events and swift determination of priorities is needed".
+- **Rules players liked finding out:** larger Fremen groups only work for Paul once his charisma is high enough, and the northern and southern Fremen don't work side by side for long. Neither is explained in the game.
+
 **On travel:** one reviewer prefers the CD's terrain-following flight videos to the floppy's sprites, against the earlier GOG comments. Keep the CD flight as the default, with the floppy-style flight only as an option.
 
 ## How this lines up with my plan

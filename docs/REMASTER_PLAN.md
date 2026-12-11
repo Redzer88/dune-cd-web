@@ -105,6 +105,11 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 - **L · Replay variety:**
   - sietch positions, spice fields or the starting troops varied per game (a seed);
   - optional starting conditions.
+- **Later, with the game's dynamics and difficulty: charisma and the Fremen.**
+  - Larger Fremen groups only work for Paul once his charisma is high enough, and the northern and southern Fremen don't work side by side for long. Players liked finding these out (MobyGames reviews), but the game never explains them.
+  - Read their rules in the code first, then decide whether to make them clearer, give them more weight, or tie them into the difficulty levels.
+- **L · Amiga soundtrack (option).**
+  - Some players prefer the Amiga version's MOD music. It needs a MOD player in the page, the tracks matched to the game's screens, and the player's own Amiga files.
 
 ## Suggested order of work
 1. **Quick wins (all S):**

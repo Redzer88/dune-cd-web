@@ -241,6 +241,9 @@ function loadSaveFile() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sav,.SAV'; inp.style.display = 'none';
   inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return; try { V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; await start(f.name, await f.arrayBuffer()); } catch { V.globeMenu = { note: COMMAND1[0x113].trim() }; render(); } };
   document.body.append(inp); inp.click(); }
+// OURS: the Mixer's "Remaster options…" opens the launcher, where the remaster's switches are chosen. The game is saved first (persist) and the
+// marker for loading it on the next page load is set (dune.loadOnBoot, as a load from the menus does), so Play brings the same game back.
+function toLauncher() { mixSave(); persist(); try { sessionStorage.setItem('dune.loadOnBoot', '1'); } catch {} location.href = 'launcher.html'; }
 function persist() { persistView(V.comm?.back ? { ...V, ...V.comm.back } : V); }   // OURS (sendAnywhere): while a call shows the palace, the view saved is where Paul is
 function persistView(V) { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
@@ -2518,14 +2521,8 @@ async function render() {
     const leave = () => { try { testAudio?.pause(); } catch {} window.onmousemove = window.onmouseup = null; mix.menu = null; V.kind = V.back || 'outside'; render(); animateBust(10); };
     // choosing a music mode acts at once and returns to the game (seg000:aeaf, ac6e, ac90, ac97); CD-STYLE first asks SHUFFLE or STANDARD ORDER (ac7e)
     if (mix.menu === 'cd') cmds = [[COMMAND1[267], () => { mix.music = 2; mix.shuffle = true; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[268], () => { mix.music = 2; mix.shuffle = false; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
-    else if (mix.menu === 'remaster') {   // OURS: Classic (the original, every switch off) / Remastered (the recommended set), then each switch
-      const now = R.current(), back = () => { mix.menu = 'remaster'; render(); };
-      cmds = [['Classic: the original', () => { R.preset('classic'); back(); }, now === 'classic'], ['Remastered', () => { R.preset('remastered'); back(); }, now === 'remastered'],
-        ...Object.entries(R.OPTIONS).map(([k, [label]]) => [`${label}: ${R.on(k) ? 'on' : 'off'}`, () => { R.toggle(k); back(); }]),
-        [COMMAND1[160], () => { mix.menu = null; V.menuPage = 0; render(); }]];
-    }
     else if (mix.menu === 'exit') cmds = [[COMMAND1[183], () => { mixSave(); persist(); V.msg = 'Saved. Close this tab to leave the game.'; leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
-    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave], ['Remaster options', () => { mix.menu = 'remaster'; V.menuPage = 0; render(); }]];   // OURS: the remaster's switches (remaster.js)
+    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave], ['Remaster options...', toLauncher]];   // OURS: the remaster's switches are chosen in the launcher (web/launcher.html): the game is kept, and comes back when Play is pressed there
     // OURS (with the Remastered preset): SAVE GAME / LOAD GAME here too, the lists the mirror and the globe open (b28c / b29e, slotMenu) - so a game can be
     // saved from any room; on the first page with EXIT GAME and CANCEL, the music rows after them
     if (!mix.menu && R.aids()) { const [off, onM, cd, exit, cancel, rem] = cmds; cmds = [[COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], ['Notes', () => { V.notesFrom = V.back; V.notesPage = 0; V.kind = 'notes'; V.menuPage = 0; render(); }], exit, cancel, off, onM, cd, rem]; }

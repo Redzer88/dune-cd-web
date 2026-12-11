@@ -3,7 +3,7 @@
 Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority order agreed there.
 
 ## Ground rules
-- **The baseline stays playable.** Each improvement is a switch, grouped in a Remaster options screen, with a preset at New game: **Classic** (all off, the baseline exactly) or **Remastered** (the recommended set). Saves stay in the original's format, and the switches live in our own storage.
+- **The baseline stays playable.** Each improvement is a switch, chosen in the launcher (web/launcher.html, Experience): **Classic** (all off, the baseline exactly) or **Remastered** (the recommended set), with a Customise list under Remastered. The game's Options menu has a Remaster options... row that saves the game and opens the launcher; Play brings the same game back. What is kept is the choice plus only the switches the player changed, so a switch added later comes on for Remastered players by itself. Saves stay in the original's format, and the switches live in our own storage.
 - **Change rules through the ported routines,** not around them. Every change names the routine it alters (as the baseline does), so Classic mode is just the untouched routine.
 - **Original-game bugs** are fixed only in Remastered and listed in docs/REMASTER_FIXES.md. They have no switches of their own: they come with the Remastered preset.
 - **Each item is ranked by size**, from **S** (a few hours) to **L** (needs design and play-testing), and goes small to large inside its section.
@@ -130,7 +130,7 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
    - save from anywhere;
    - check the battle bug;
    - the message log.
-2. **The Remaster options screen and the Classic / Remastered presets.** Everything after this is a switch in it.
+2. **The Classic / Remastered presets and the switches, chosen in the launcher** (at first an in-game screen; moved to the launcher on 2026-12-11). Everything after this is a switch there.
 3. **Pacing and clarity (M):**
    - rumours for sietches;
    - batch orders;

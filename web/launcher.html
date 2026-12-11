@@ -11,16 +11,16 @@
 :root { --ink: #2e1708; --line: rgba(224,163,86,.38); --sand: #eed3a3; --gold: #e0a356; --spice: #d9752b; --dim: #b39a76; --ok: #e8c48a; --bad: #ef7a5e;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; color: var(--sand);
+body { margin: 0; min-height: 100vh; overflow-x: hidden; color: var(--sand);
   background: radial-gradient(ellipse at 50% 35%, rgba(20,10,4,0) 40%, rgba(20,10,4,.4) 100%) fixed, url(launcher/sand.webp) center top / 627px repeat, #c98a45;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 main { max-width: 720px; margin: 0 auto; padding: 0 20px 40px; }
 
 /* the banner: the desert picture, shallow, fading into the sand */
-header { position: relative; height: 150px; margin: 0 -20px 14px; padding: 44px 26px 0; }
-header::before { content: ""; position: absolute; inset: 0 -40px; background: url(launcher/header.webp) right bottom / auto 100% no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, #000 75%, transparent), linear-gradient(90deg, transparent 48%, #000 72%, #000 94%, transparent); -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(180deg, #000 75%, transparent), linear-gradient(90deg, transparent 48%, #000 72%, #000 94%, transparent); mask-composite: intersect; }
+header { position: relative; height: clamp(180px, 22vw, 270px); margin: 0 -20px 6px; padding: clamp(54px, 7vw, 86px) 26px 0; }
+header::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); background: url(launcher/header.webp) right 28% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent), linear-gradient(90deg, #000, #000); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(180deg, #000 78%, transparent), linear-gradient(90deg, #000, #000); mask-composite: intersect; }
 h1 { position: relative; margin: 0; font: 600 40px/1.05 var(--serif); letter-spacing: .4em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 0 rgba(255,228,180,.45); }
 .sub { position: relative; margin: 4px 0 0; font: italic 16px var(--serif); color: #3d200c; letter-spacing: .02em; }
 
@@ -69,10 +69,17 @@ details > summary .desc { color: var(--dim); font-size: 14px; }
 .advbody { margin-top: 10px; padding-top: 6px; border-top: 1px solid rgba(224,163,86,.2); }
 h3 { margin: 12px 0 4px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
 .path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; margin: 0; }
-label.hd { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
-label.hd input { accent-color: var(--spice); margin: 0; transform: translateY(2px); }
-label.hd small { color: var(--dim); font-size: 13px; }
-label.hd.off { opacity: .55; cursor: default; }
+/* the remaster's switches, under Remastered (built from OPTIONS in game/remaster.js) */
+details.custom { margin: 6px 12px 0 38px; }
+details.custom > summary { cursor: pointer; color: var(--gold); font-size: 14px; }
+details.custom > summary small { color: var(--dim); margin-left: 6px; }
+label.sw { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 6px 0; cursor: pointer; }
+label.sw + label.sw { border-top: 1px solid rgba(224,163,86,.12); }
+label.sw input { accent-color: var(--spice); margin: 3px 0 0; }
+label.sw b { font-weight: 600; }
+label.sw small { grid-column: 2; color: var(--dim); font-size: 13px; }
+label.sw.off { opacity: .55; cursor: default; }
+.reset { margin-top: 6px; font-size: 13px; color: var(--dim); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; font-family: inherit; }
 ul.checks { list-style: none; padding: 0; margin: 6px 0 0; }
 ul.checks li { padding: 1px 0 1px 22px; position: relative; }
 ul.checks li::before { position: absolute; left: 0; width: 16px; text-align: center; }
@@ -119,14 +126,13 @@ pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid 
     <h2>Experience</h2>
     <label class="opt"><input type="radio" name="preset" value="classic"><span class="name">Classic</span><span class="desc">The original game, as it was.</span></label>
     <label class="opt"><input type="radio" name="preset" value="remastered"><span class="name">Remastered</span><span class="desc">The remaster's changes and fixes.</span></label>
+    <details class="custom" id="custom"><summary>Customise <small id="customNote"></small></summary><div id="switches"></div></details>
   </section>
 
   <section class="adv">
     <details id="adv">
       <summary><h2>Advanced</h2><span class="desc">Build options · Diagnostics</span></summary>
       <div class="advbody">
-        <h3>Options</h3>
-        <label class="hd" id="hdRow"><input type="checkbox" id="hd"><span>HD sprites (test) <small id="hdNote"></small></span></label>
         <h3>Game file</h3>
         <p class="path" id="fullPath"></p>
         <ul class="checks" id="checks"></ul>
@@ -148,6 +154,8 @@ const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? 
 const STAGE_HINT = { video: 'The videos take the longest, often several minutes. The progress line under Play stays where it is until they are all done.' };
 const CHECK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 13.5 L11.5 17 L18.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let S = null, timer = 0, found = [], searching = false;
+// switches that need something the build makes: the reason they cannot be on yet, or nothing
+const NEEDS = { hdSprites: () => S.hd ? null : 'Not built yet: it needs ffmpeg, then Build again (under Advanced).' };
 
 // the last few folders of a path: Games / Dune / DUNE.DAT (the full path is under Advanced)
 const shortPath = p => p.split(/[\\/]/).filter(Boolean).slice(-3).join(' / ');
@@ -165,6 +173,7 @@ function draw() {
   // the play bar: it builds first when needed, then plays
   let label = 'Play Dune', st = '', can = false, ready = false;
   if (p.running) { label = 'Building…'; st = (names[p.stage] ?? 'Starting') + ` · ${Math.round(pct)}%`; }
+  else if (S.offline) { st = 'Back to the game'; can = true; }
   else if (!d.found) st = searching ? 'Looking for the game…' : 'Choose the game file';
   else if (p.error) { label = 'Build Dune'; st = 'The build stopped'; can = true; }
   else if (!S.built) { label = 'Build Dune'; st = 'Needs a first build'; can = true; }
@@ -180,7 +189,8 @@ function draw() {
   // the game file
   const files = $('files'); files.replaceChildren();
   $('fileMsg').textContent = '';
-  if (!d.found && searching) files.append(fileRow('Looking for DUNE.DAT on your CDs, disk images and usual folders…', null, true));
+  if (S.offline) { files.append(fileRow('The launcher is not running', null, true)); $('fileMsg').textContent = 'Start it with tools/launch.py to choose the game file or build. The settings below still work.'; }
+  else if (!d.found && searching) files.append(fileRow('Looking for DUNE.DAT on your CDs, disk images and usual folders…', null, true));
   else if (!d.found && found.length > 1) {
     $('fileMsg').textContent = 'More than one DUNE.DAT was found. Choose the one to use.';
     for (const f of found) files.append(fileRow(shortPath(f), button('Use this', async () => { S = await api('use', { path: f }); draw(); }, p.running)));
@@ -196,9 +206,17 @@ function draw() {
   // the experience
   const now = R.current();
   for (const r of document.querySelectorAll('input[name=preset]')) { r.checked = r.value === (now === 'classic' ? 'classic' : 'remastered'); r.closest('label').classList.toggle('on', r.checked); }
-  const hdOff = !S.hd || now === 'classic';
-  $('hd').checked = R.on('hdSprites'); $('hd').disabled = hdOff; $('hdRow').classList.toggle('off', hdOff);
-  $('hdNote').textContent = !S.hd ? 'not built yet (needs ffmpeg)' : now === 'classic' ? 'with Remastered only' : 'talking heads and map figures at four times the resolution, with Remastered';
+  // the switches, under Remastered only (Classic is the original exactly); a new entry in OPTIONS shows here by itself
+  $('custom').hidden = now !== 'remastered';
+  const changed = Object.keys(R.OPTIONS).filter(k => R.on(k) !== R.preferred(k)).length;
+  $('customNote').textContent = changed ? `${changed} changed` : '';
+  const sw = $('switches'); sw.replaceChildren();
+  for (const [k, [label, , desc]] of Object.entries(R.OPTIONS)) {
+    const why = NEEDS[k]?.(), row = el('label', 'sw' + (why ? ' off' : '')), box = el('input'); box.type = 'checkbox';
+    box.checked = R.on(k) && !why; box.disabled = !!why; box.onchange = () => { R.set(k, box.checked); draw(); };
+    row.append(box, el('b', '', label), el('small', '', why ?? desc ?? '')); sw.append(row);
+  }
+  if (changed) { const b = el('button', 'reset', 'Back to the Remastered settings'); b.onclick = () => { R.preset('remastered'); draw(); }; sw.append(b); }
 
   // advanced: the checks, the build's stages and its log
   $('fullPath').textContent = d.found ? d.path : 'No DUNE.DAT chosen.';
@@ -220,7 +238,9 @@ function draw() {
 
   clearTimeout(timer); if (p.running) timer = setTimeout(refresh, 700);
 }
-async function refresh() { S = await api('state'); draw(); }
+// the page can also be opened from a game served without the launcher's helper (tools/serve_web.py): then only the settings work here
+const OFFLINE = { offline: true, dat: { found: false }, tools: {}, built: true, hd: true, stageNames: {}, progress: { running: false, stages: [], done: [], skipped: {}, log: [], error: null, finished: false } };
+async function refresh() { try { S = await api('state'); } catch { S = OFFLINE; } draw(); }
 // the first time (no DUNE.DAT chosen yet) the launcher looks for it; one found is taken at once, several are offered
 async function search() { searching = true; draw(); const r = await api('find'); found = r.found ?? []; S = r; searching = false; draw(); }
 async function pick() { for (const b of document.querySelectorAll('#files button')) b.disabled = true; $('fileMsg').textContent = 'A window has opened to choose the file.'; S = await api('pick', {}); draw(); }
@@ -229,8 +249,7 @@ async function build() { const r = await api('build', {}); if (r.error) { $('not
 $('play').onclick = () => { if (S.progress.running) return; if (S.built && !S.progress.error) location.href = 'game.html'; else build(); };
 $('build').onclick = build;
 for (const r of document.querySelectorAll('input[name=preset]')) r.onchange = () => { R.preset(r.value); draw(); };
-$('hd').onchange = () => { R.set('hdSprites', $('hd').checked); draw(); };
-refresh().then(() => { if (!S.dat.found) search(); });
+refresh().then(() => { if (!S.dat.found && !S.offline) search(); });
 </script>
 </body>
 </html>

@@ -3627,6 +3627,16 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
     x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26 * K / 4, 22 * K / 4, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
   if (!flight && mp.legend && R.aids()) sc.append(...await mapLegend());
+  // OURS (with the Remastered preset): two small buttons in the map window's bottom-right corner, drawn like the legend's box: Legend (show / hide)
+  // and the zoom (- close-up -> far, + far -> close-up); not while a troop's box, the density window or a move is up
+  if (!flight && R.aids() && mp.mode === 'idle' && !V.overlay) {
+    const bc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
+      bx.fillStyle = 'rgb(140,156,222)'; bx.fillRect(X, Y, W, H); bx.strokeStyle = 'rgb(28,28,92)'; bx.lineWidth = 1; bx.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+      smallText(bx, label, X + Math.round((W - smallWidth(label)) / 2), Y + Math.round((H - 7) / 2), 'rgb(20,20,70)'); };
+    const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
+    const lab = mp.legend ? 'Hide legend' : 'Legend', lw = smallWidth(lab) + 8, lx = 292 - lw;   // the Legend button sized to its word, right-aligned to the zoom button
+    btn(lx, 133, lw, 13, lab); btn(296, 133, 16, 13, far ? '+' : '-');
+    sc.append(bc, zone(lx, 133, lw, 13, () => { mp.legend = mp.legend ? 0 : 1; render(); }), zone(296, 133, 16, 13, () => { mp.far = !far; render(); })); }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
@@ -3846,8 +3856,6 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
         if (g.w(0x1176) < 2) { const own = T.find(q => q.atreides && q.rallied && q.at?.k === here().k); return [[COMMAND1[146], () => { if (own) clickTroop(own); }, !own]]; }
         const any = T.some(q => q.atreides && q.rallied); return [[COMMAND1[97], () => { if (any) { mp.mode = 'contact'; mp.intro = false; render(); } }, !any]]; })(), [COMMAND1[99], () => { if (g.phase < 5) return; V.overlay = !V.overlay; mp.dens = null; mp.intro = false; render(); }, g.phase < 5], [COMMAND1[166], () => { if (canFlyFromMap()) { V.mp = null; go('flight'); } }, !canFlyFromMap()],
       ...(g.phase >= 5 ? [[COMMAND1[102], findProspectors]] : []));
-    if (!flight && R.aids() && !V.overlay) cmds.push([far ? 'Zoom in' : 'Zoom out', () => { mp.far = !far; render(); }]);   // OURS (with the Remastered preset): the far view
-    if (!flight && R.aids()) cmds.push([mp.legend ? 'Hide legend' : 'Legend', () => { mp.legend = mp.legend ? 0 : 1; render(); }]);   // OURS (with the Remastered preset): shows / hides the legend; a click on its box turns the page (places / equipment)
     // seg000:87cf: SEE SPICE DENSITY stays greyed and the fifth line is not there until the story phase [2A] reaches 5 (after meeting the prospectors) (53f1: SEE SPICE DENSITY sets [4722] = 0, then the map window)
   }
   // FIND PROSPECTORS (seg000:5b1e): the map centred on troop 3 (record 08E0, the prospectors) where it is (+6 / +8, also on the way: 5b60), then

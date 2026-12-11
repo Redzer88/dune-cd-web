@@ -1289,7 +1289,7 @@ async function callEmperor(m, isNew) {
   V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
   const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
   await render();
-  playNoticeVoice(isNew ? 'PZ02AI' : 'PZ02BI'); const t0 = Date.now();   // 283a / 283e -> 2848: the voice 0x2A / 0x2B, then 2806: 20 pictures of static, 9 ticks apart
+  const t0 = Date.now();   // 2806: 20 pictures of static, 9 ticks apart (OURS: without 2848's voice 0x2A / 0x2B, the console searching new / old messages - a call is not a search)
   for (let n = 0; n < 20 && live(); n++) { await paint({ glow: 2, tick: n, flick: true, portrait: null }); await commWait(Math.max(0, t0 + (n + 1) * 45 - Date.now())); }
   if (!live()) return; await commVoiceDone(5000);
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1: the caller announced (0x1A + the sender), 27a1: the glow fades in

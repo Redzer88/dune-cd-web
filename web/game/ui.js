@@ -31,9 +31,10 @@ function snapScene() {
 async function fadeToNewHour() {
   const old = snapScene(); await render(); const sc = document.getElementById('scene'); if (!sc || !old.length) return;
   const first = sc.querySelector(':scope > .cap, :scope > .tag, :scope > div');
-  for (const n of old) { n.style.transition = 'opacity 5.12s linear'; n.style.opacity = '1'; n.style.zIndex = '1'; n.style.pointerEvents = 'none'; first ? sc.insertBefore(n, first) : sc.append(n); }
-  requestAnimationFrame(() => requestAnimationFrame(() => old.forEach(n => { n.style.opacity = '0'; })));
-  setTimeout(() => old.forEach(n => n.remove()), 5400);
+  // the old pictures go in one box that fades (0x40 steps of 80 ms), each picture itself staying opaque: a picture with the CRT filter (#crt) and its
+  // own opacity under 1 is drawn without the filter's softening, so the view turned blocky for the fade's length, then soft again
+  const box = h('div', { style: 'position:absolute;inset:0;z-index:1;pointer-events:none' }); box.append(...old); first ? sc.insertBefore(box, first) : sc.append(box);
+  let k = 0; const t = setInterval(() => { k++; box.style.opacity = String(Math.max(0, 1 - k / 0x40)); if (k >= 0x40 || !box.isConnected) { clearInterval(t); box.remove(); } }, 80);
 }
 const MIXDEF = [0.89, 0.79, 0.44];
 let muted = (() => { try { return localStorage.getItem('dune.mute') === '1'; } catch { return false; } })();   // the page's own mute (not the game's mixer): every sound goes through mixVol
@@ -3775,4 +3776,4 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
 (() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
   gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView };
+window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };

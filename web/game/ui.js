@@ -1416,14 +1416,14 @@ async function callInset(w) {
   const room = () => file ? h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }) : null;   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
   const mail = V.conv.mail;
   if (V.conv.send) {   // the send scene in the window (insetSend)
-    const cv = h('canvas', { class: 'callsend', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); if (V.conv.send.last) cv.getContext('2d').drawImage(V.conv.send.last, 0, 0);
+    const cv = h('canvas', { class: 'pic callsend', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); if (V.conv.send.last) cv.getContext('2d').drawImage(V.conv.send.last, 0, 0);
     inner.append(...[room(), cv].filter(Boolean));
   } else if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
-    const cv = h('canvas', { class: 'callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);
+    const cv = h('canvas', { class: 'pic callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);
     inner.append(...[room(), cv].filter(Boolean));
   } else if (mail) {   // 96f1 -> 3af9: the room again without the picture, blown up 4 times at the caller's spot (DS:225D, as in the comms room), his head over it
     const [px] = COMM_PORTRAIT[w.id] ?? [157, 12], dx = Math.min(0xf0, px), by = 9;
-    const cv = h('canvas', { width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, { ...mail.o, portrait: null, flick: false });
+    const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, { ...mail.o, portrait: null, flick: false });   // ('pic': the CRT filter, #scene.crt canvas.pic)
     inner.append(h('div', { style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, ...[room(), cv].filter(Boolean)), await headCanvas(w));
   } else inner.append(...[room(), await headCanvas(w)].filter(Boolean));
   win.append(inner);

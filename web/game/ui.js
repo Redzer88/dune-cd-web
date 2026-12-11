@@ -3486,7 +3486,16 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
 // figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
 async function mapLegend() {
   const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [122, 'Sietch'], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']];   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
+  // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of
+  // work, plants on the map (land flag 0x10), a rumour heard; the Atreides palace from the start
+  const seen = new Set(g.extra.legendSeen ?? []), S = g.sietches.filter(q => q.discovered);
+  if (S.some(q => q.area >= 0x30)) seen.add(126); if (S.some(q => q.area < 0x20)) seen.add(122); if (S.some(q => q.area < 0x20 && placeDist(q) > g.w(0x1176))) seen.add(127);
+  if (S.some(q => q.area >= 0x28 && q.area < 0x30)) seen.add(125); if (S.some(q => q.area > 0x20 && q.area < 0x28)) seen.add(124);
+  for (let i = 0; i < 67; i++) { const j = g.st[0x8aa + 27 * i + 3]; if (j >= 0x80 || (j & 0x20)) continue; const n = j & 15; if (n <= 2) seen.add(0); else if (n >= 4 && n <= 6) seen.add(1); else if (n === 8 || n === 9) seen.add(2); }
+  if (!seen.has(120) && g.plane) for (let i = 0; i < 0xc5f9; i++) if (g.mapFlag(i) === 0x10) { seen.add(120); break; }
+  if (liveRumours().length) seen.add('ring'); g.extra.legendSeen = [...seen];
+  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [122, 'Sietch'], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
+    .filter(([k]) => k === 123 || seen.has(k));
   const X = 8, Y = 6, W = 132, RH = 12, H = 10 + RH * rows.length;
   x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;

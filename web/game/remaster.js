@@ -11,7 +11,7 @@ const KEY = 'dune.remaster';
 let state = load();
 
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') return s; } catch {}
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') { if (s.fixes === undefined && Object.entries(OPTIONS).some(([k]) => s[k])) s.fixes = true; return s; } } catch {}   // settings saved before the fixes flag: a remastered game gets the fixes too
   return {};
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
@@ -29,7 +29,7 @@ export const aids = () => !!state.fixes;
 /** The preset the switches match now, or 'custom'. */
 export function current() {
   const keys = Object.keys(OPTIONS);
-  if (keys.every(k => !on(k))) return 'classic';
-  if (keys.every(k => on(k) === !!OPTIONS[k][1])) return 'remastered';
+  if (keys.every(k => !on(k)) && !fixes()) return 'classic';
+  if (keys.every(k => on(k) === !!OPTIONS[k][1]) && fixes()) return 'remastered';
   return 'custom';
 }

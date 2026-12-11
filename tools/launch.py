@@ -87,8 +87,20 @@ def find_ci(folder, name):
 
 # ---- choosing the files ----
 
+def ask_file_mac(title, kind):
+    """macOS: the system's own file window, through AppleScript. Tk's window put a Python icon in the Dock and often opened behind the
+    browser, so the launcher looked frozen; this one comes to the front. Cancel gives None."""
+    what = "folder" if kind == "dir" else "file"
+    prompt = title.replace("\\", "\\\\").replace('"', '\\"')
+    r = subprocess.run(["osascript", "-e", "activate", "-e", f'POSIX path of (choose {what} with prompt "{prompt}")'], capture_output=True, text=True)
+    p = r.stdout.strip()
+    return p.rstrip("/") if r.returncode == 0 and p else None
+
+
 def ask_file(title, kind):
-    """A normal file window when tkinter is there, otherwise a typed path."""
+    """A normal file window: the system's own on macOS, Tk's elsewhere when tkinter is there, otherwise a typed path."""
+    if sys.platform == "darwin" and shutil.which("osascript"):
+        return ask_file_mac(title, kind)
     try:
         import tkinter
         from tkinter import filedialog

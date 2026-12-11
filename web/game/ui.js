@@ -1333,9 +1333,46 @@ async function emperorViewed() {   // 29b8 (Viewed) as commEnd: 29b2 his picture
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
   g.deliver(load); persist();
-  const back = { k: V.k, kind: V.kind, rec: V.rec, chamber: V.chamber, desert: V.desert };
-  V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0;
-  V.comm = { stage: 'send', portrait: null, unseen: null, back }; await render(); commSend();
+  const w = { id: 3, name: PEOPLE[3] }; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = true; V.conv.send = { last: null }; V.talkTo = w; V.msg = ''; await render();
+  await insetSend(); if (!V.conv?.send) return; V.conv = null; V.talkTo = null; callAfterSend();
+}
+// OURS (sendAnywhere): the send scene (25dd-26a3, as commSend) inside the call's window: the incoming-call static (2806), the glow in (25e0), Arrakis on the
+// screen (25e6-25f7, transition 8, SN 0A), the space scene by transition 6 (25fd-2605) and its 24 steps (2608), voice 0x27 (2619), the carrier and SN 01
+// (2636-265c), the 25 steps back (2666), the room again (2677-268d, SN 0A; 2690 transition 8) and the glow out (26a3 -> 2773, SN 09). The transitions
+// are done on the window's own picture, not the whole view.
+const room8File = () => { const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7]; return r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null; };
+async function insetSend() {
+  const c = V.conv, s = c.send, live = () => V.conv === c, file = room8File(), roomIm = file ? await loadImg('assets/rooms/' + file) : null;
+  const base = { glow: 1, tick: 0, flick: false, portrait: null, planet: false, space: null };
+  const comp = async o => { const off = h('canvas', { width: 320, height: 152 }); await commPaint(off, { ...base, ...o }); const out = h('canvas', { width: 320, height: 152 }), x = out.getContext('2d');
+    if (o.space == null && roomIm?.naturalWidth) x.drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); x.drawImage(off, 0, 0); return out; };
+  const put = f => { s.last = f; const cv = document.querySelector('#scene canvas.callsend'); if (cv) { const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(f, 0, 0); } };
+  const show = async o => put(await comp(o));
+  const mosaic = async (f, sizes) => { const px = f.getContext('2d').getImageData(0, 0, 320, 152); let k = 0;   // transition 6 (as mosaicEffect), on the window's picture
+    for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
+      while (performance.now() - t0 < 180 && live()) { const off = offs[k++ % offs.length], ox = off % 320, oy = Math.floor(off / 320), o = h('canvas', { width: 320, height: 152 }), ox2 = o.getContext('2d'), out = ox2.createImageData(320, 152);
+        for (let y = 0; y < 152; y += b) for (let x = 0; x < 320; x += b) { const i = (Math.min(151, y + oy) * 320 + Math.min(319, x + ox)) * 4;
+          for (let yy = y; yy < Math.min(152, y + b); yy++) for (let xx = x; xx < Math.min(320, x + b); xx++) { const j = (yy * 320 + xx) * 4; out.data[j] = px.data[i]; out.data[j + 1] = px.data[i + 1]; out.data[j + 2] = px.data[i + 2]; out.data[j + 3] = 255; } }
+        ox2.putImageData(out, 0, 0); put(o); await commWait(45); } } };
+  const dissolve = async (a, b, sound) => { const out = a.getContext('2d').getImageData(0, 0, 320, 152), now = b.getContext('2d').getImageData(0, 0, 320, 152), N = 320 * 152;   // transition 8 (as lfsrDissolve)
+    sound?.(); let reg = 1, done = 0; const t0 = performance.now();
+    while (done < 32767 && live()) { const to = Math.floor((performance.now() - t0) / 5) * 150;
+      while (done < to && done < 32767) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const q = reg & 1; reg >>= 1; if (q) reg ^= 0x4400; done++; }
+      const o = h('canvas', { width: 320, height: 152 }); o.getContext('2d').putImageData(out, 0, 0); put(o); await commWait(16); }
+    put(b); };
+  for (let n = 0; n < 20 && live(); n++) { await show({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
+  for (let n = 0; n < 13 && live(); n++) { await show({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
+  const glow = commFade(12); if (!live()) return;
+  await dissolve(s.last, await comp({ glow, planet: true }), () => playSfx(10)); await commWait(500);   // 25e6-25f7
+  if (!live()) return; await mosaic(s.last, [2, 4, 8]); const sp = await comp({ space: 24 }); await mosaic(sp, [8, 4, 2]); put(sp);   // 25fd-2605
+  for (let k = 23; k >= 0 && live(); k--) { await show({ space: k }); await commWait(60); }   // 2608-2617
+  if (!live()) return; playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633
+  playSfx(1, [18 * 0.06]); for (const e of SHIP) { if (!live()) return; await show({ space: 0, ship: e }); await commWait(60); }   // 2636-265c
+  await show({ space: 0 });
+  for (let k = 1; k <= 25 && live(); k++) { await show({ space: k }); await commWait(60); }   // 2666-2675
+  if (!live()) return; await mosaic(s.last, [2, 4, 8]); const rm = await comp({ glow, planet: true }); playSfx(10); await mosaic(rm, [8, 4, 2]); put(rm);   // 2677-268d
+  await dissolve(rm, await comp({ glow }));   // 2690-269e
+  playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await show({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
 }
 // OURS (sendAnywhere): after the send scene the call comes back as the room's reaction would (35e3 -> 36ee -> 3520, [23] = 5): Duncan's list 4 line
 // ('The spice has been shipped. Now let's wait for the Emperor's reaction.'), the talk then open from his first list as in the palace, so his
@@ -1378,7 +1415,10 @@ async function callInset(w) {
   const inner = h('div', { style: `position:absolute;left:0;width:100%;top:${pc((56 - 112 * 152 / 320) / 2, 56)};height:${pc(112 * 152 / 320, 56)}` });   // the room's 320 x 152 at the window's width
   const room = () => file ? h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }) : null;   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
   const mail = V.conv.mail;
-  if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
+  if (V.conv.send) {   // the send scene in the window (insetSend)
+    const cv = h('canvas', { class: 'callsend', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); if (V.conv.send.last) cv.getContext('2d').drawImage(V.conv.send.last, 0, 0);
+    inner.append(...[room(), cv].filter(Boolean));
+  } else if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
     const cv = h('canvas', { class: 'callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);
     inner.append(...[room(), cv].filter(Boolean));
   } else if (mail) {   // 96f1 -> 3af9: the room again without the picture, blown up 4 times at the caller's spot (DS:225D, as in the comms room), his head over it
@@ -1437,6 +1477,7 @@ function overpower(w, captive) {
 }
 const stopTalk = () => { if (V.conv?.remote) playSfx(9); else talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
+  if (V.conv?.send) return [];   // OURS (sendAnywhere): no rows while the send scene plays in the call's window
   if (V.conv?.mail) { const c = V.conv; if (c.mail.stage !== 'show') return []; return [[COMMAND1[0xd8], emperorViewed], [COMMAND1[0x94], () => { if (c.mail.line) startVoice(w, c.mail.line); }]]; }   // OURS (sendAnywhere): the Emperor's message on the call - Viewed, WHAT ? (1FF2)
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied

@@ -1289,7 +1289,7 @@ async function callEmperor(m, isNew) {
   V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
   const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
   await render();
-  const t0 = Date.now();   // 2806: 20 pictures of static, 9 ticks apart (OURS: without 2848's voice 0x2A / 0x2B, the console searching new / old messages - a call is not a search)
+  playNoticeVoice(isNew ? 'PZ02AI' : 'PZ02BI'); const t0 = Date.now();   // 283a / 283e -> 2848: the voice 0x2A ('searching new messages', unread) / 0x2B (old, already read), then 2806: 20 pictures of static, 9 ticks apart
   for (let n = 0; n < 20 && live(); n++) { await paint({ glow: 2, tick: n, flick: true, portrait: null }); await commWait(Math.max(0, t0 + (n + 1) * 45 - Date.now())); }
   if (!live()) return; await commVoiceDone(5000);
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1: the caller announced (0x1A + the sender), 27a1: the glow fades in
@@ -1311,7 +1311,16 @@ async function insetDissolve(o1, o2, sound) {
     while (done < to && done < total) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; }
     ctx.putImageData(out, 0, 0); if (done >= total) res(); else setTimeout(tick, 16); }; tick(); });
 }
-function emperorViewed() { stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   /* the canister is the Emperor's: Duncan's head starts with no card to lower (else his ledger, the bill, shows as it goes down) */ if (V.conv?.mail?.isNew) g.st[0xeb] = g.st[0xc9]; V.conv = null; V.talkTo = null; V.msg = ''; callDuncan(true); }   // 29b8 / 2999, then Duncan on the same call
+async function emperorViewed() {   // 29b8 (Viewed) as commEnd: 29b2 his picture on the console again (28b5, SN 0A), 29b5 -> 28e1 transition 8 to the console without him, 2773 the glow out (SN 09, 5 steps)
+  const c = V.conv, mail = c?.mail; if (!mail || mail.stage !== 'show') return; stopVoice();
+  V.cardUp = false; V.cardLast = null; V.cardText = null;   // the canister is the Emperor's: Duncan's head starts with no card to lower (else his ledger, the bill, shows as it goes down)
+  if (mail.isNew) g.st[0xeb] = g.st[0xc9];   // 2999
+  const live = () => V.conv === c, glow = commFade(12), paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
+  mail.stage = 'call'; c.last = null; V.msg = ''; mail.o = { glow, tick: 0, flick: false, portrait: c.n }; await render(); playSfx(10); await commWait(300);
+  if (!live()) return; await insetDissolve(mail.o, { glow, tick: 0, flick: false, portrait: null }); mail.o = { glow, tick: 0, flick: false, portrait: null };
+  playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
+  if (!live()) return; V.conv = null; V.talkTo = null; callDuncan();   // then Duncan in the window (SN 0A as a call opens: the Emperor's line has closed with SN 09)
+}
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
   g.deliver(load); persist();

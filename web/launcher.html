@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dune Launcher</title>
+<!-- The launcher page (tools/launch.py serves it). Its look is our own CSS, no art from the game: the game's files are only ever used on the
+     player's own machine. -->
+<style>
+:root { --bg: #140d08; --panel: #22160d; --line: #4a3220; --sand: #e8c48a; --spice: #d9752b; --dim: #a8906e; --ok: #9cc46a; --bad: #e0614a; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% -10%, #5a3518 0%, var(--bg) 60%) fixed, var(--bg); color: var(--sand);
+  font: 15px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
+h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: .35em; font-weight: 400; text-transform: uppercase; color: #f2d7a6; }
+.sub { color: var(--dim); margin: 0 0 32px; letter-spacing: .05em; }
+section { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.15)), var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 0 0 16px; }
+h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .25em; text-transform: uppercase; color: var(--spice); font-weight: 600; }
+p { margin: 6px 0; }
+.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--sand); word-break: break-all; }
+.muted { color: var(--dim); }
+ul.checks { list-style: none; padding: 0; margin: 8px 0 0; }
+ul.checks li { padding: 2px 0 2px 24px; position: relative; }
+ul.checks li::before { position: absolute; left: 0; width: 18px; text-align: center; }
+ul.checks li.ok::before { content: "✓"; color: var(--ok); }
+ul.checks li.no::before { content: "–"; color: var(--dim); }
+ul.checks li.bad::before { content: "✕"; color: var(--bad); }
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid #8a5a2c; background: linear-gradient(180deg, #a85a22, #7d3f15); color: #fbe6c2; padding: 8px 16px; }
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { opacity: .45; cursor: default; }
+button.quiet { background: transparent; border-color: var(--line); color: var(--sand); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.bar { height: 8px; background: #120b06; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 12px 0 8px; }
+.bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #c4621f, #e9a24a); transition: width .4s; }
+ol.stages { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 24px; }
+ol.stages li { padding: 2px 0 2px 22px; position: relative; color: var(--dim); break-inside: avoid; }
+ol.stages li::before { content: "·"; position: absolute; left: 4px; }
+ol.stages li.running { color: var(--sand); } ol.stages li.running::before { content: "▸"; color: var(--spice); }
+ol.stages li.done { color: var(--sand); } ol.stages li.done::before { content: "✓"; color: var(--ok); }
+ol.stages li.skipped::before { content: "–"; }
+details { margin-top: 10px; } summary { cursor: pointer; color: var(--dim); }
+pre { max-height: 220px; overflow: auto; background: #0e0905; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; color: #cdb38c; white-space: pre-wrap; }
+.err { color: var(--bad); }
+label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+label.opt input { margin-top: 4px; accent-color: var(--spice); }
+label.opt span small { display: block; color: var(--dim); }
+.play { display: block; width: 100%; padding: 14px; font-size: 20px; letter-spacing: .3em; text-transform: uppercase; margin-top: 6px; }
+@media (max-width: 560px) { ol.stages { columns: 1; } h1 { font-size: 34px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dune</h1>
+  <p class="sub">The CD version, in your browser, built from your own copy of the game.</p>
+
+  <section id="game">
+    <h2>1 · Your game</h2>
+    <div id="gameBody"><p class="muted">Looking…</p></div>
+    <div class="row"><button id="pick">Choose DUNE.DAT…</button></div>
+  </section>
+
+  <section id="buildSec">
+    <h2>2 · Build</h2>
+    <p id="buildMsg" class="muted"></p>
+    <div class="bar"><div id="barFill"></div></div>
+    <ol class="stages" id="stages"></ol>
+    <p id="buildErr" class="err"></p>
+    <div class="row"><button id="build">Build</button></div>
+    <details><summary>Details</summary><pre id="log"></pre></details>
+  </section>
+
+  <section id="optsSec">
+    <h2>3 · Options</h2>
+    <label class="opt"><input type="radio" name="preset" value="classic"><span>Classic<small>The original game, as it was.</small></span></label>
+    <label class="opt"><input type="radio" name="preset" value="remastered"><span>Remastered<small>The remaster's changes and fixes. Each one can also be turned on or off in the game, under Options, Remaster options.</small></span></label>
+    <label class="opt"><input type="checkbox" id="hd"><span>HD sprites (test)<small id="hdNote">Talking heads and map figures redrawn at four times the resolution from your own files.</small></span></label>
+  </section>
+
+  <button class="play" id="play" disabled>Play</button>
+</main>
+<script type="module">
+import * as R from './game/remaster.js';
+const $ = id => document.getElementById(id);
+const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dune-Launcher': '1' }, body: JSON.stringify(body) }).then(r => r.json());
+let S = null, timer = 0;
+
+function li(cls, text) { const e = document.createElement('li'); e.className = cls; e.textContent = text; return e; }
+
+function draw() {
+  const d = S.dat, p = S.progress, t = S.tools;
+  // 1. the game
+  const g = $('gameBody'); g.replaceChildren();
+  if (!d.found) { g.append(Object.assign(document.createElement('p'), { textContent: 'Choose the DUNE.DAT file from your Dune CD (version 3.7), on the CD or in the folder where the game is installed.' })); }
+  else {
+    g.append(Object.assign(document.createElement('p'), { className: 'path', textContent: d.path }));
+    const ul = document.createElement('ul'); ul.className = 'checks';
+    ul.append(li(d.cd ? 'ok' : 'bad', d.cd ? 'The CD version' : 'This looks smaller than the CD version\'s DUNE.DAT'));
+    ul.append(li(d.exe ? 'ok' : (d.s0 ? 'ok' : 'bad'), d.exe ? 'DNCDPRG.EXE is beside it (new games)' : d.s0 ? 'DUNE37S0.SAV is beside it (new games)' : 'DNCDPRG.EXE is not beside it: New game will not work'));
+    ul.append(li(t.ffmpeg ? 'ok' : 'no', t.ffmpeg ? 'ffmpeg found: videos and HD sprites' : 'ffmpeg not found: no videos or HD sprites'));
+    ul.append(li(t.ffmpeg && t.adplay ? 'ok' : 'no', t.ffmpeg && t.adplay ? 'adplay found: music' : 'adplay not found: no music'));
+    g.append(ul);
+  }
+  $('pick').textContent = d.found ? 'Choose another DUNE.DAT…' : 'Choose DUNE.DAT…';
+  $('pick').disabled = p.running;
+  // 2. the build
+  const names = S.stageNames, list = p.stages.length ? ['listing', ...p.stages].filter(s => s !== 'listing' || p.done.includes('listing') || p.stage === 'listing') : [];
+  const ol = $('stages'); ol.replaceChildren();
+  for (const s of list) ol.append(li(p.done.includes(s) ? 'done' : p.stage === s ? 'running' : 'pending', names[s] ?? s));
+  for (const [s, why] of Object.entries(p.skipped)) ol.append(li('skipped', `${names[s] ?? s}: skipped`));
+  const total = list.length || 1, done = list.filter(s => p.done.includes(s)).length;
+  $('barFill').style.width = (p.finished && !p.error ? 100 : 100 * done / total) + '%';
+  $('buildMsg').textContent = p.running ? `Building: ${names[p.stage] ?? 'starting'}… This takes a few minutes the first time.`
+    : p.error ? 'The build stopped.' : p.finished ? 'Built. You can play.' : S.built ? 'The game is built.' + (S.hd ? '' : ' HD sprites are not built yet.') : d.found ? 'Not built yet.' : 'Choose your DUNE.DAT first.';
+  $('buildErr').textContent = p.error ?? '';
+  $('build').textContent = S.built ? 'Build again' : 'Build';
+  $('build').disabled = p.running || !d.found;
+  const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4; log.textContent = p.log.join('\n'); if (atEnd) log.scrollTop = log.scrollHeight;
+  $('buildSec').querySelector('.bar').style.visibility = p.running || p.finished ? 'visible' : 'hidden';
+  // 3. options
+  const now = R.current();
+  for (const r of document.querySelectorAll('input[name=preset]')) r.checked = r.value === (now === 'classic' ? 'classic' : 'remastered');
+  $('hd').checked = R.on('hdSprites'); $('hd').disabled = !S.hd || now === 'classic';
+  $('hdNote').textContent = S.hd ? 'Talking heads and map figures redrawn at four times the resolution from your own files.' : 'Not built yet: needs ffmpeg, then Build again.';
+  // play
+  $('play').disabled = !S.built || p.running;
+  clearTimeout(timer); if (p.running) timer = setTimeout(refresh, 700);
+}
+async function refresh() { S = await api('state'); draw(); }
+
+$('pick').onclick = async () => { $('pick').disabled = true; $('pick').textContent = 'A window has opened…'; S = await api('pick', {}); draw(); };
+$('build').onclick = async () => { const r = await api('build', {}); if (r.error) { $('buildErr').textContent = r.error; return; } S = r; draw(); };
+for (const r of document.querySelectorAll('input[name=preset]')) r.onchange = () => { R.preset(r.value); draw(); };
+$('hd').onchange = () => { R.set('hdSprites', $('hd').checked); draw(); };
+$('play').onclick = () => { location.href = 'game.html'; };
+refresh();
+</script>
+</body>
+</html>

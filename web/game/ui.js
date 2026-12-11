@@ -240,7 +240,8 @@ function loadSaveFile() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sav,.SAV'; inp.style.display = 'none';
   inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return; try { V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; await start(f.name, await f.arrayBuffer()); } catch { V.globeMenu = { note: COMMAND1[0x113].trim() }; render(); } };
   document.body.append(inp); inp.click(); }
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
+function persist() { persistView(V.comm?.back ? { ...V, ...V.comm.back } : V); }   // OURS (sendAnywhere): while a call shows the palace, the view saved is where Paul is
+function persistView(V) { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
 // and keeping the flight music on)
 function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
@@ -1021,6 +1022,7 @@ function reactAtSpot(code, s, recIdx) {
   return spoke;
 }
 function roomMove(s, d, nb) {
+  if (V.comm?.back) return;   // OURS (sendAnywhere): the console seen on a call - Paul is not in the palace
   if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
   const left = talkEnd(V.conv, true); V.conv = null; V.msg = '';   // 3f28 -> d2bd: the talk menu goes, its exit 97cf runs
@@ -1251,7 +1253,7 @@ function talk(w, topic) {
       V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === r) { startVoice(w, r); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
     else startVoice(w, r);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
-      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
+      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { if (c.remote) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; return messageAnywhere(); } talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }   // (OURS, a call: the message is read at once)
     V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
   } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
@@ -1275,6 +1277,24 @@ async function sendAnywhere() {
   const back = { k: V.k, kind: V.kind, rec: V.rec, chamber: V.chamber, desert: V.desert };
   V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0;
   V.comm = { stage: 'send', portrait: null, unseen: null, back }; await render(); commSend();
+}
+// OURS (sendAnywhere): after the send scene the call comes back as the room's reaction would (35e3 -> 36ee -> 3520, [23] = 5): Duncan's list 4 line
+// ('The spice has been shipped. Now let's wait for the Emperor's reaction.'), the talk then open from his first list as in the palace, so his
+// 'Ah! The answer has just come' (action 15 -> 24b0: the Emperor's message posted) comes on a later TALK TO ME.
+function callAfterSend() {
+  const st = g.st, w = { id: 3, name: PEOPLE[3] }; st[0x23] = 5; prep(st, 3);
+  const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, 3, 4)?.line; if (!r) { persist(); return render(); }
+  const ev = []; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.talkTo = w; st[0x19] = 0; st[0x1b] = 0;
+  speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
+  V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; persist(); render();
+}
+// OURS (sendAnywhere): after 'Ah! The answer has just come. Let's have a look at this message!' on a call, the console's VIEW NEW MESSAGES (283a) in the
+// palace's comms room, as Paul would there; when it is closed (29b8 / 29d4) the view goes back to where Paul is.
+async function messageAnywhere() {
+  const back = { k: V.k, kind: V.kind, rec: V.rec, chamber: V.chamber, desert: V.desert };
+  V.k = 0; V.kind = 'cave'; V.rec = 8; V.desert = null; V.chamber = 0; room8Pic(true);
+  if (!g.mail.inbox.length) { Object.assign(V, back); persist(); return render(); }
+  commView('new'); if (V.comm) V.comm.back = back;
 }
 // OURS (sendAnywhere): Duncan on a call, in the window the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
 // the window (176, 32)-(288, 88), DS:22F4): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
@@ -1650,14 +1670,15 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; c.unseen = null; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
-  if (V.comm === c && c.back) { V.comm = null; V.msg = ''; V.conv = null; Object.assign(V, c.back); persist(); await render(); return; }   // OURS (sendAnywhere): back where Paul is
+  if (V.comm === c && c.back) { V.comm = null; V.msg = ''; V.conv = null; Object.assign(V, c.back); persist(); await render(); callAfterSend(); return; }   // OURS (sendAnywhere): back where Paul is, the call again
   if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
   if (c.stage === 'show') { c.stage = 'call'; await render(); playSfx(10); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // 29b2: 28b5 draws the portrait on the screen again and starts SN 0A; 29b5 -> 28e1: transition 8 with the room (2dd3) redraw   // the room again with the caller, who goes the way he came (the user's recording)
   if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
-  V.comm = null; room8Pic();
+  V.comm = null; if (c.back) { Object.assign(V, c.back); if (viewed) g.st[0xeb] = g.st[0xc9]; persist(); render(); return; }   // OURS (sendAnywhere): the message read, back where Paul is (2999 as below)
+  room8Pic();
   if (!viewed) { persist(); render(); return; }
   // Viewed (2993: al = 6): 2999 [EB] = [C9] (the new messages left: Stilgar's reminder), 29be [23] = 6, the room drawn again (29c4 / 29c7) and at once
   // 2dd3 -> 35ad -> 36ee -> 3520: the people there react (Thufir on the Baron, Feyd or the Emperor) - no click in between

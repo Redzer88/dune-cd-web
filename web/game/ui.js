@@ -1340,13 +1340,18 @@ async function sendAnywhere() {
 // screen (25e6-25f7, transition 8, SN 0A), the space scene by transition 6 (25fd-2605) and its 24 steps (2608), voice 0x27 (2619), the carrier and SN 01
 // (2636-265c), the 25 steps back (2666), the room again (2677-268d, SN 0A; 2690 transition 8) and the glow out (26a3 -> 2773, SN 09). The transitions
 // are done on the window's own picture, not the whole view.
+// a plain 320 x 152 frame onto a call-window canvas with the CRT look: in Display-P3 drawn through crtCanvas (the 'p3c' pictures carry the look
+// themselves), otherwise the CSS filter does it ('pic', #scene.crt canvas.pic)
+const callP3 = () => crt && P3_OK;
+function drawCall(cv, f) { const x = cv.getContext('2d', callP3() ? { colorSpace: 'display-p3' } : undefined); x.clearRect(0, 0, 320, 152); x.drawImage(callP3() ? crtCanvas(f) : f, 0, 0); }
+const callCanvas = cls => h('canvas', { class: (callP3() ? 'p3c pic ' : 'pic ') + cls, width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' });
 const room8File = () => { const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7]; return r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null; };
 async function insetSend() {
   const c = V.conv, s = c.send, live = () => V.conv === c, file = room8File(), roomIm = file ? await loadImg('assets/rooms/' + file) : null;
   const base = { glow: 1, tick: 0, flick: false, portrait: null, planet: false, space: null };
   const comp = async o => { const off = h('canvas', { width: 320, height: 152 }); await commPaint(off, { ...base, ...o }); const out = h('canvas', { width: 320, height: 152 }), x = out.getContext('2d');
-    if (o.space == null && roomIm?.naturalWidth) x.drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); x.drawImage(off, 0, 0); return out; };
-  const put = f => { s.last = f; const cv = document.querySelector('#scene canvas.callsend'); if (cv) { const x = cv.getContext('2d'); x.clearRect(0, 0, 320, 152); x.drawImage(f, 0, 0); } };
+    if (o.space == null && roomIm?.naturalWidth) x.drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); x.drawImage(off._src ?? off, 0, 0); return out; };   // the frames are plain (commPaint's own source, without its CRT pass); the look is put on at display (put)
+  const put = f => { s.last = f; const cv = document.querySelector('#scene canvas.callsend'); if (cv) drawCall(cv, f); };
   const show = async o => put(await comp(o));
   const mosaic = async (f, sizes) => { const px = f.getContext('2d').getImageData(0, 0, 320, 152); let k = 0;   // transition 6 (as mosaicEffect), on the window's picture
     for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
@@ -1413,10 +1418,12 @@ async function callInset(w) {
   const pc = (v, d) => `${v / d * 100}%`, box = h('div', { style: 'position:absolute;inset:0;z-index:5;pointer-events:none' });
   const win = h('div', { style: `position:absolute;left:${pc(198, 320)};top:${pc(9, 152)};width:${pc(112, 320)};height:${pc(56, 152)};overflow:hidden;background:#000` });
   const inner = h('div', { style: `position:absolute;left:0;width:100%;top:${pc((56 - 112 * 152 / 320) / 2, 56)};height:${pc(112 * 152 / 320, 56)}` });   // the room's 320 x 152 at the window's width
-  const room = () => file ? h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }) : null;   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
+  const roomIm = file && callP3() ? await loadImg('assets/rooms/' + file) : null;
+  const room = () => { if (!file) return null; if (roomIm?.naturalWidth) { const raw = h('canvas', { width: 320, height: 152 }); raw.getContext('2d').drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); const cv = callCanvas('callroom'); drawCall(cv, raw); return cv; }   // in Display-P3 the room through crtCanvas like the other pictures
+    return h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }); };   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
   const mail = V.conv.mail;
   if (V.conv.send) {   // the send scene in the window (insetSend)
-    const cv = h('canvas', { class: 'pic callsend', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); if (V.conv.send.last) cv.getContext('2d').drawImage(V.conv.send.last, 0, 0);
+    const cv = callCanvas('callsend'); if (V.conv.send.last) drawCall(cv, V.conv.send.last);
     inner.append(...[room(), cv].filter(Boolean));
   } else if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
     const cv = h('canvas', { class: 'pic callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);

@@ -9,10 +9,11 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 - **Each item is ranked by size**, from **S** (a few hours) to **L** (needs design and play-testing), and goes small to large inside its section.
 
 ## 1. The second half turns into admin (pacing)
-- **S · Pay the Emperor from anywhere.**
-  - When a demand is due, offer "Send the spice" from the comms device in any room, or from the Dune Map.
-  - Duncan's lines still play; the trip to the palace becomes optional.
-  - Touches `shipmentDay` / `newDemand` (core.js) and `commSend` (ui.js).
+- **S · Pay the Emperor from anywhere. Done (switch: Send spice anywhere).**
+  - Away from the palace, "Answer the Emperor" opens a call in a window at the top right.
+  - The Emperor's demand plays there as on the comms console. Duncan's offers follow (Argue / Accept / Refuse), then the shipment, his reaction and the Emperor's reply.
+  - The amount on a held-up card is also shown in the subtitle.
+  - Built on the ported routines: the console (283a, 290b, 29b8), Duncan's spice talk (script 26), the send (2566, 25dd) and the reply (24b0). See `callEmperor` / `sendAnywhere` in ui.js.
 - **S · Standing order for shipments.**
   - An option to send each demand automatically when the stock covers it, with a notice telling you it went.
 - **M · Fewer repeated voice lines.**

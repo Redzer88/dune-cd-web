@@ -87,14 +87,25 @@ def find_ci(folder, name):
 
 # ---- choosing the files ----
 
+# macOS: the system's own file panel (NSOpenPanel), from JavaScript for Automation. Tk's window put a Python icon in the Dock and often
+# opened behind the browser; AppleScript's "choose file" needed "activate", which took about 2 s. This comes to the front at once, as an
+# accessory (no Dock icon). The title and the kind come in as arguments, so nothing is pasted into the script.
+MAC_PANEL = """function run(argv) {
+  ObjC.import("AppKit");
+  var a = $.NSApplication.sharedApplication;
+  a.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  a.activateIgnoringOtherApps(true);
+  var p = $.NSOpenPanel.openPanel, dir = argv[1] === "dir";
+  p.setMessage(argv[0]); p.setCanChooseFiles(!dir); p.setCanChooseDirectories(dir); p.setAllowsMultipleSelection(false);
+  return p.runModal == $.NSModalResponseOK ? p.URL.path.js : "";
+}"""
+
+
 def ask_file_mac(title, kind):
-    """macOS: the system's own file window, through AppleScript. Tk's window put a Python icon in the Dock and often opened behind the
-    browser, so the launcher looked frozen; this one comes to the front. Cancel gives None."""
-    what = "folder" if kind == "dir" else "file"
-    prompt = title.replace("\\", "\\\\").replace('"', '\\"')
-    r = subprocess.run(["osascript", "-e", "activate", "-e", f'POSIX path of (choose {what} with prompt "{prompt}")'], capture_output=True, text=True)
+    """The macOS file panel; cancel gives None."""
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", MAC_PANEL, title, kind], capture_output=True, text=True)
     p = r.stdout.strip()
-    return p.rstrip("/") if r.returncode == 0 and p else None
+    return p if r.returncode == 0 and p else None
 
 
 def ask_file_windows(title, kind):

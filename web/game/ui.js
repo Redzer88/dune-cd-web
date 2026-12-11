@@ -3498,10 +3498,10 @@ async function mapLegend() {
   const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [far ? 122 : 127, 'Sietch', 122], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
     .filter(([k, , key]) => k === 123 || seen.has(key ?? k));
   // page 2 (OURS): the equipment, by the troop and place windows' icons (KITSPR, DS:192F: slot k is bit 0x80 >> k of a troop's +19, and a place's
-  // +14 + k its stock); an item shows once one of your troops carries it or a known place stocks it
+  // +14 + k its stock); an item shows once one of your troops carries it or a place Paul has been to (not a Harkonnen one) stocks it
   const kit = new Set(g.extra.legendKit ?? []);
   for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (g.st[o + 3] >= 0x80 || g.st[o + 0x10] & 0x80) continue; for (let k = 0; k < 7; k++) if (g.st[o + 0x19] & (0x80 >> k)) kit.add(k); }
-  for (const q of S) for (let k = 0; k < 7; k++) if (g.st[q.o + 0x14 + k]) kit.add(k);
+  for (const q of S) { if (!q.visited || q.area >= 0x30 || (q.area >= 0x28 && !(g.st[q.o + 10] & 8))) continue; for (let k = 0; k < 7; k++) if (g.st[q.o + 0x14 + k]) kit.add(k); }   // only places Paul has been to (+0A bit 0x10) and the Harkonnens do not hold: their stock is not seen
   g.extra.legendKit = [...kit];
   const KITNAME = ['Harvester', 'Ornithopter', 'Krys knives', 'Laser guns', 'Weirding modules', 'Atomics', 'Bulbs'];
   const page = V.mp?.legend === 2 ? [...kit].sort().map(k => [KITSPR[k], KITNAME[k]]) : null;

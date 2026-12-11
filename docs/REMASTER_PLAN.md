@@ -106,7 +106,8 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - Sprites redrawn at 4x by a pixel-art filter, made from the player's own game files at build time (the launcher), so the originals stay untouched and nothing new is shipped.
   - Tried on the spice-mining figure (source_assets/compare/hd_mining_sheet.png): **hqx** keeps the pixel-art character best; xBR looks smoother but invents rounded shapes. hqx suits compact sprites better than thin, one-pixel details.
   - First step: the Dune Map's troop figures, which have a layer of their own, drawn at 4x with hqx versions while the map ground stays as it is.
-  - Done: the map's troop figures and the talking heads (every head sheet).
+  - Done: the map's troop figures, the talking heads (every head sheet) and the people in the rooms (PERS).
+  - The Dune Map's ground is drawn at 4x by xBR (web/game/xbr.js, a port of Hyllian's MIT-licensed xBR-lv2 shader) on a layer under the map; the user chose xBR for the ground after a comparison with hqx and smooth scaling (source_assets/compare/hd_map_filters_zoom.png). It runs in the page, about 90 ms a view.
   - The room figures (PERS) were compared on 2026-12-11 (source_assets/compare/hd_filters_figures.png): hqx, xBR, and the original pixels with only the outline smoothed. The user chose hqx. At about 40 x 76 pixels no filter has enough to build a face from. xBR is sharper on the larger head pictures (hd_filters_heads.png) but drops transparency in ffmpeg.
 
 ## 7. Difficulty and length

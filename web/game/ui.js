@@ -4,6 +4,7 @@ import * as T from './trade.js';
 import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
+import { xbrScale } from './xbr.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth, panelSprite } from './panel.js';
 import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
@@ -3551,6 +3552,14 @@ async function mapLegend() {
   hot.addEventListener('mouseleave', hide);
   return [cv, hot];
 }
+// OURS (HD sprites): the Dune Map's ground at 4x by xBR. The canvas keeps everything drawn over the ground; where a pixel is still the ground's
+// own it is made clear, and the smoothed ground shows through from the layer under it
+function hdMapGround(cv, snap) {
+  const x = cv.getContext('2d'), cur = x.getImageData(0, 0, 320, 152), a = cur.data, b = snap.data;
+  for (let i = 0; i < a.length; i += 4) if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) a[i + 3] = 0;
+  x.putImageData(cur, 0, 0);
+  const g = h('canvas', { class: 'pic', width: 1280, height: 608 }); g.getContext('2d').putImageData(xbrScale(snap, 4), 0, 0); cv.before(g);
+}
 async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)
   const gen = renderGen; BOXES = [];
   if (!flight) { await map2Tex(); g.regionLand(); }   // 5584: opening the Dune Map hands the land of a region whose forts have all fallen to the Atreides (55c0)
@@ -3582,6 +3591,9 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
       for (let wx = 0; wx < 312; wx++) { const xw = (mp.view.xw + Math.round((wx + 4 - 160) * 65536 / e0)) & 0xffff, col = Math.floor(xw * bx / 65536) % bx, c = ZCOL[0x10 + ((M[si + col] ?? 0) & 15)] ?? [0, 0, 0], o = 4 * (wy * 312 + wx);
         im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } }
     x.putImageData(im, 4, 4); }
+  // OURS (HD sprites): the ground smoothed at 4x by xBR (xbr.js) on a layer of its own under this canvas; what is drawn here over the ground
+  // (places, frame, boxes) stays, and the ground's own pixels are cleared once the canvas is up (hdMapGround)
+  const groundSnap = !flight && R.on('hdSprites') ? x.getImageData(0, 0, 320, 152) : null;
   const sprite = async (k, px, py) => { const im = await onmap(k), w = im.width * FS, hh = im.height * FS; x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - w / 2), Math.round(py - hh / 2), w, hh); x.restore(); };   // inside the map's window (4,4)-(316,148)
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
@@ -3974,7 +3986,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const wormCall = flight && V.mode === 'worm';   // 2fb6: CALL A WORM ([473E] = 0)
   if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv); if (groundSnap) hdMapGround(cv, groundSnap);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     const myBoxesE = BOXES;

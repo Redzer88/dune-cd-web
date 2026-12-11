@@ -1323,7 +1323,7 @@ async function emperorViewed() {   // 29b8 (Viewed) as commEnd: 29b2 his picture
   mail.stage = 'call'; c.last = null; V.msg = ''; mail.o = { glow, tick: 0, flick: false, portrait: c.n }; await render(); playSfx(10); await commWait(300);
   if (!live()) return; await insetDissolve(mail.o, { glow, tick: 0, flick: false, portrait: null }); mail.o = { glow, tick: 0, flick: false, portrait: null };
   playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
-  if (!live()) return; V.conv = null; V.talkTo = null; callDuncan();   // then Duncan in the window (SN 0A as a call opens: the Emperor's line has closed with SN 09)
+  if (!live()) return; V.conv = null; V.talkTo = null; callDuncan(true);   // then Duncan in the window, without SN 0A (2.5 s, it ran under his first line)
 }
 async function sendAnywhere() {
   const load = g.w(0xc0) & g.w(0x1158); if (!load) return;

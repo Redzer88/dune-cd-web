@@ -1278,7 +1278,8 @@ function callDuncan(open = false) {
 const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
 function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
 async function callEmperor(m, isNew) {
-  stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   // no card left over from an earlier talk to lower on his head const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
+  stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   // no card left over from an earlier talk to lower on his head
+  const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
   if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
   st[0x24] = m.ax >> 8; const line = lineFor(st, sender, 4), text = line ? fmtText(line.text, st, placeNames()) : emperorText(m); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);

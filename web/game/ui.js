@@ -3489,7 +3489,7 @@ async function mapLegend() {
   // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of
   // work, plants on the map (land flag 0x10), a rumour heard; the Atreides palace from the start
   const seen = new Set(g.extra.legendSeen ?? []), S = g.sietches.filter(q => q.discovered);
-  if (S.some(q => q.area >= 0x30)) seen.add(126); if (S.some(q => q.area < 0x20)) seen.add(122); if (S.some(q => q.area < 0x20 && placeDist(q) > g.w(0x1176))) seen.add(127);
+  if (S.some(q => q.area >= 0x30)) seen.add(126); if (S.some(q => q.area < 0x20)) seen.add(122); if (g.w(0x1176) >= 2 && S.some(q => q.area < 0x20 && placeDist(q) > g.w(0x1176))) seen.add(127);   // only once Paul's reach has grown (CONTACT FREMEN TROOPS, [1176] >= 2): before that it only means far away
   if (S.some(q => q.area >= 0x28 && q.area < 0x30)) seen.add(125); if (S.some(q => q.area > 0x20 && q.area < 0x28)) seen.add(124);
   for (let i = 0; i < 67; i++) { const j = g.st[0x8aa + 27 * i + 3]; if (j >= 0x80 || (j & 0x20)) continue; const n = j & 15; if (n <= 2) seen.add(0); else if (n >= 4 && n <= 6) seen.add(1); else if (n === 8 || n === 9) seen.add(2); }
   if (!seen.has(120) && g.plane) for (let i = 0; i < 0xc5f9; i++) if (g.mapFlag(i) === 0x10) { seen.add(120); break; }

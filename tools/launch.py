@@ -34,7 +34,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
 SRC = os.environ.get("SRC") or os.path.join(ROOT, "source_assets")
 WEB = os.environ.get("WEB") or os.path.join(ROOT, "web")
-CONFIG = os.path.join(ROOT, "launcher.json")
+CONFIG = os.environ.get("DUNE_LAUNCHER_CONFIG") or os.path.join(ROOT, "launcher.json")   # (the environment variable: another settings file, for testing)
 STAGES = ["extract", "unpack", "images", "text", "rooms", "video", "music", "web", "hd"]
 # what each stage is called on the launcher page
 STAGE_NAMES = {"listing": "Fetch the room table listing", "extract": "Open DUNE.DAT", "unpack": "Decompress the game files", "images": "Pictures",
@@ -313,6 +313,42 @@ def dat_info(dat):
     return {"found": True, "path": dat, "cd": os.path.getsize(dat) >= 10_000_000, "exe": bool(find_ci(d, "DNCDPRG.EXE")), "s0": bool(find_ci(d, "DUNE37S0.SAV"))}
 
 
+def find_dats(budget=4.0):
+    """Look for DUNE.DAT (the CD version's size) where it usually is: mounted CDs and disk images (/Volumes on macOS, the drive letters on
+    Windows) and the usual folders a few levels down. Stops after `budget` seconds."""
+    import time
+    t0, found, home = time.time(), [], os.path.expanduser("~")
+    roots = []   # (folder, depth)
+    if sys.platform == "darwin" and os.path.isdir("/Volumes"):
+        roots += [(os.path.join("/Volumes", v), 3) for v in sorted(os.listdir("/Volumes"))]
+    if os.name == "nt":
+        import string
+        roots += [(f"{c}:\\", 2) for c in string.ascii_uppercase if os.path.isdir(f"{c}:\\")]
+        roots += [(p, 4) for p in (r"C:\DOSBox", r"C:\DUNE", r"C:\GAMES", r"C:\Program Files (x86)\GOG Galaxy\Games")]
+    roots += [(os.path.join(home, d), 4) for d in ("Downloads", "Desktop", "Documents", "Games", "dosbox", "DOSBox", "DUNE", "dune")]
+    seen = set()
+    for top, depth in roots:
+        if not os.path.isdir(top):
+            continue
+        base = top.rstrip(os.sep).count(os.sep)
+        for dirpath, dirs, files in os.walk(top):
+            if time.time() - t0 > budget:
+                return found
+            if dirpath.count(os.sep) - base >= depth:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "Library", "System", "Windows", "$Recycle.Bin")]
+            for f in files:
+                if f.lower() == "dune.dat":
+                    p = os.path.realpath(os.path.join(dirpath, f))
+                    try:
+                        if p not in seen and os.path.getsize(p) >= 10_000_000:
+                            seen.add(p)
+                            found.append(p)
+                    except OSError:
+                        pass
+    return found
+
+
 def hd_built():
     d = os.path.join(WEB, "assets", "img", "hd")
     return os.path.isdir(d) and any(n.startswith("IDAH_") for n in os.listdir(d))
@@ -376,6 +412,12 @@ def handler(cfg):
                 return
             if self.path.startswith("/launcher/api/state"):
                 return self._json(state(cfg))
+            if self.path.startswith("/launcher/api/find"):   # look for DUNE.DAT; with exactly one found and none chosen yet, it is taken
+                found = find_dats()
+                if len(found) == 1 and not dat_info(cfg.get("dat")).get("found"):
+                    cfg["dat"] = found[0]
+                    save_config(cfg)
+                return self._json(dict(state(cfg), found=found))
             return super().do_GET()
 
         def do_POST(self):
@@ -387,6 +429,12 @@ def handler(cfg):
             if self.path == "/launcher/api/pick":
                 p = ask_main("Choose your DUNE.DAT (Dune CD, version 3.7)", "file")
                 if p and os.path.isfile(p):
+                    cfg["dat"] = os.path.abspath(p)
+                    save_config(cfg)
+                return self._json(state(cfg))
+            if self.path == "/launcher/api/use":   # one of the DUNE.DAT files the search found
+                p = body.get("path")
+                if p and os.path.isfile(p) and os.path.basename(p).lower() == "dune.dat":
                     cfg["dat"] = os.path.abspath(p)
                     save_config(cfg)
                 return self._json(state(cfg))

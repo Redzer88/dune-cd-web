@@ -82,7 +82,7 @@ label.opt span small { display: block; color: var(--dim); }
 import * as R from './game/remaster.js';
 const $ = id => document.getElementById(id);
 const api = (path, body) => fetch('/launcher/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dune-Launcher': '1' }, body: JSON.stringify(body) }).then(r => r.json());
-let S = null, timer = 0;
+let S = null, timer = 0, found = [], searching = false;
 
 function li(cls, text) { const e = document.createElement('li'); e.className = cls; e.textContent = text; return e; }
 
@@ -90,7 +90,12 @@ function draw() {
   const d = S.dat, p = S.progress, t = S.tools;
   // 1. the game
   const g = $('gameBody'); g.replaceChildren();
-  if (!d.found) { g.append(Object.assign(document.createElement('p'), { textContent: 'Choose the DUNE.DAT file from your Dune CD (version 3.7), on the CD or in the folder where the game is installed.' })); }
+  if (!d.found && searching) { g.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Looking for DUNE.DAT on your CDs, disk images and usual folders…' })); }
+  else if (!d.found && found.length > 1) {
+    g.append(Object.assign(document.createElement('p'), { textContent: 'Found more than one DUNE.DAT. Choose the one to use:' }));
+    for (const f of found) { const row = document.createElement('div'); row.className = 'row'; const b = document.createElement('button'); b.className = 'quiet'; b.textContent = 'Use this';
+      b.onclick = async () => { S = await api('use', { path: f }); draw(); }; row.append(b, Object.assign(document.createElement('span'), { className: 'path', textContent: f })); g.append(row); } }
+  else if (!d.found) { g.append(Object.assign(document.createElement('p'), { textContent: 'DUNE.DAT was not found. Choose it from your Dune CD (version 3.7), on the CD, a mounted disk image, or the folder where the game is installed.' })); }
   else {
     g.append(Object.assign(document.createElement('p'), { className: 'path', textContent: d.path }));
     const ul = document.createElement('ul'); ul.className = 'checks';
@@ -126,13 +131,15 @@ function draw() {
   clearTimeout(timer); if (p.running) timer = setTimeout(refresh, 700);
 }
 async function refresh() { S = await api('state'); draw(); }
+// the first time (no DUNE.DAT chosen yet) the launcher looks for it; one found is taken at once, several are offered
+async function search() { searching = true; draw(); const r = await api('find'); found = r.found ?? []; S = r; searching = false; draw(); }
 
 $('pick').onclick = async () => { $('pick').disabled = true; $('pick').textContent = 'A window has opened…'; S = await api('pick', {}); draw(); };
 $('build').onclick = async () => { const r = await api('build', {}); if (r.error) { $('buildErr').textContent = r.error; return; } S = r; draw(); };
 for (const r of document.querySelectorAll('input[name=preset]')) r.onchange = () => { R.preset(r.value); draw(); };
 $('hd').onchange = () => { R.set('hdSprites', $('hd').checked); draw(); };
 $('play').onclick = () => { location.href = 'game.html'; };
-refresh();
+refresh().then(() => { if (!S.dat.found) search(); });
 </script>
 </body>
 </html>

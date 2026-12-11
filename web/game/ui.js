@@ -3525,7 +3525,7 @@ async function mapLegend() {
     smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
   smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
   // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
-  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { title: 'Places / equipment', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
+  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { 'data-legend': '1', style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
   hot.addEventListener('click', ev => { ev.stopPropagation(); V.mp.legend = V.mp.legend === 2 ? 1 : 2; render(); });
   // pointing at a line shows its hint in a small box beside the legend (drawn like it, in the map's small font)
   let tip = null; const hide = () => { tip?.remove(); tip = null; };

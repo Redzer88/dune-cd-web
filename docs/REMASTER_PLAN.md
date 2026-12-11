@@ -5,7 +5,7 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
 ## Ground rules
 - **The baseline stays playable.** Each improvement is a switch, grouped in a Remaster options screen, with a preset at New game: **Classic** (all off, the baseline exactly) or **Remastered** (the recommended set). Saves stay in the original's format, and the switches live in our own storage.
 - **Change rules through the ported routines,** not around them. Every change names the routine it alters (as the baseline does), so Classic mode is just the untouched routine.
-- **Original-game bugs** are fixed only in Remastered and listed in docs/REMASTER_FIXES.md.
+- **Original-game bugs** are fixed only in Remastered and listed in docs/REMASTER_FIXES.md. They have no switches of their own: they come with the Remastered preset.
 - **Each item is ranked by size**, from **S** (a few hours) to **L** (needs design and play-testing), and goes small to large inside its section.
 
 ## 1. The second half turns into admin (pacing)
@@ -40,7 +40,7 @@ Built from docs/REMASTER_RESEARCH.md and my own experience, in the priority orde
   - `travelHours` exists already.
 
 ## 3. Combat: less of a coin flip, more choices
-- **S · Check the reported bug first. Done (switch: Fair battle odds).**
+- **S · Check the reported bug first. Done (fixed with the Remastered preset).**
   - The report was right: the Harkonnens' blows depended on where Paul was (docs/REMASTER_FIXES.md 4). Fixed in Remastered.
 - **M · Show the odds.**
   - Before an attack, show your strength against theirs: men, kit, skill, motivation.

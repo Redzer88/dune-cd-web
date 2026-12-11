@@ -1,6 +1,6 @@
 # Remaster fixes
 
-Flaws in the original game's own code. The baseline keeps every one of them, because it must match the original. Each is fixed only in the remaster, once the baseline is complete.
+Flaws in the original game's own code. The baseline keeps every one of them, because it must match the original. Each is fixed only in the remaster, once the baseline is complete. The fixes have no switches of their own: they come with the Remastered preset and are off in Classic.
 
 Each entry gives the routine, what the original does, and a possible fix.
 
@@ -34,4 +34,4 @@ Each entry gives the routine, what the original does, and a possible fix.
 - **What the original does:** the blow is the Harkonnen strength at the battle, [94], divided by the byte [60] (`7524 mov cl,[60h]`; `jcxz` skips the division when it is 0). `739e` refreshes only the strengths (`33be`: [94], [96], [9C]), not the troop counts. [60] is still the Fremen troop count from the last place summary (`331e` -> `34a5`), which is for the place last looked at ([11CE]), usually where Paul is. Our own side's blow (`73ef`) divides by the Harkonnen troops at the battle itself (`5098`), so it is not affected.
 - **The flaw:** the strength of the Harkonnens' blows depends on where Paul is, not on the battle. At the battle, each blow is shared over the Fremen troops there. In the palace, or anywhere without Fremen troops, [60] is 0 and every blow lands at full strength on each attacking troop. Somewhere with many troops, the blows get weaker than they should be. This fits the players' report that skipping time or flying during a battle loses it: the hours pass while Paul is away from the fight.
 - **Measured (engine, BATTLE_D18 with its fort made a close fight, 60 runs each):** with the summary on the battle, 38 won and 22 lost; with Paul at the palace, 10 won and 50 lost, and the losses came in about 6 hours instead of 12. With a stronger garrison: 19/41 against 1/59.
-- **Fixed in the remaster (switch: Fair battle odds):** `751d` divides by the Fremen troops at the battle itself, counted as `34a5` counts [60] (core.js `fremenAt`). Checked in the engine: the same runs now give the same results wherever Paul is (38/22 and 19/41), and with the switch off nothing changes.
+- **Fixed in the remaster (with the Remastered preset):** `751d` divides by the Fremen troops at the battle itself, counted as `34a5` counts [60] (core.js `fremenAt`). Checked in the engine: the same runs now give the same results wherever Paul is (38/22 and 19/41), and in Classic nothing changes.

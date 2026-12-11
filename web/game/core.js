@@ -684,7 +684,7 @@ export class Game {
   /** seg000:751d: the Harkonnens strike the attacking troop o back, their force shared by [60] (the Fremen troops counted where Paul last was: 331e) (also 7516 for each attacker in a MASSIVE ATTACK). */
   harkonnenStrikes(o, d) {
     const st = this.st;
-    // REMASTER (switch fairBattles, docs/REMASTER_FIXES.md 4): the original divides by [60], the Fremen count of the place last summarised (331e -> 34a5,
+    // REMASTER (a fix that comes with the Remastered preset, docs/REMASTER_FIXES.md 4): the original divides by [60], the Fremen count of the place last summarised (331e -> 34a5,
     // usually where Paul is), so the blows land at full strength while he is away; fixed, the count is 34a5's [60] taken at the battle d itself
     const n = this.fix?.fairBattles ? this.fremenAt(d) : st[0x60];
     let dx = this.w(0x94); if (n) dx = Math.floor(dx / n);

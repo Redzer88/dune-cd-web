@@ -181,7 +181,7 @@ const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse
 
 let g = null;                       // the Game
 const bookFn = gm => bookPage(gm.st, gm.dlg, (o, w) => gm.noteSaid(o, w));   // b17a: the book's next page, and its log (a05e)
-const wire = game => { game.bookFn = bookFn; game.fix = { get fairBattles() { return R.on('fairBattles'); } };   // the remaster's rule fixes the engine reads (core.js: this.fix)
+const wire = game => { game.bookFn = bookFn; game.fix = { get fairBattles() { return R.fixes(); } };   // the remaster's rule fixes the engine reads (core.js: this.fix)
   // KEEP (our own saves): a game played here before b17a was ported never had the book's chapter pages said, and most pages' conditions hold only in
   // their chapter, so they cannot be said afterwards; its book keeps the old rule (bookLegacy, story.bookLines) as well. start() marks games from files.
   if (!game.extra.b17a) { game.extra.b17a = 1; game.extra.bookLegacy = 1; }

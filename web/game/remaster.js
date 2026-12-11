@@ -5,7 +5,6 @@
 /** key: [label shown in the menu, on in the Remastered preset] */
 export const OPTIONS = {
   sendAnywhere: ['Send spice anywhere', true],   // 1. the Emperor's demand: Duncan's offers by call, the load sent at once (ui.js callDuncan)
-  fairBattles: ['Fair battle odds', true],    // docs/REMASTER_FIXES.md 4: the Harkonnens' blow (751d) shared over the Fremen at the battle, wherever Paul is (core.js harkonnenStrikes)
 };
 
 const KEY = 'dune.remaster';
@@ -22,7 +21,9 @@ export const on = key => !!state[key];
 export function set(key, v) { state[key] = !!v; save(); }
 export function toggle(key) { set(key, !on(key)); }
 /** 'classic': everything off; 'remastered': the recommended set. */
-export function preset(name) { state = {}; if (name === 'remastered') for (const [k, [, rec]] of Object.entries(OPTIONS)) if (rec) state[k] = true; save(); }
+export function preset(name) { state = {}; if (name === 'remastered') { for (const [k, [, rec]] of Object.entries(OPTIONS)) if (rec) state[k] = true; state.fixes = true; } save(); }
+/** The original game's bugs fixed in the remaster (docs/REMASTER_FIXES.md): no switch of their own, they come with the Remastered preset and are off in Classic. */
+export const fixes = () => !!state.fixes;
 /** The preset the switches match now, or 'custom'. */
 export function current() {
   const keys = Object.keys(OPTIONS);

@@ -3638,12 +3638,14 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   if (!flight && R.aids() && mp.mode === 'idle' && !V.overlay) {
     const bc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
       metalFill(bx, X, Y, W, H); bx.strokeStyle = 'rgb(28,28,92)'; bx.lineWidth = 1; bx.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+      // the map window's own frame (mapFrame: ONMAP colours 0xFC, 0xFA, 0xF8, 0xF6, one ring each) at a smaller scale: its first two rings round the button
+      let [x0, y0, x1, y1] = [X, Y, X + W - 1, Y + H - 1]; for (const k of [0xfa, 0xf6]) { x0--; y0--; x1++; y1++; const c = PANELDATA.sheets.ONMAP[k - 239].map(v => Math.round(v * .87)); bx.strokeStyle = `rgb(${c.join(',')})`; bx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0); }
       smallText(bx, label, X + Math.round((W - smallWidth(label)) / 2), Y + Math.round((H - 7) / 2), 'rgb(20,20,70)'); };
     const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:pointer;left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
     const lab = mp.legend ? 'Hide legend' : 'Legend', lw = smallWidth(lab) + 5, lx = 290 - lw;   // the Legend button sized to its word, right-aligned to the zoom button
     btn(lx, 135, lw, 10, lab);
-    btn(294, 135, 12, 10, ''); bx.fillStyle = 'rgb(20,20,70)'; bx.fillRect(297, 139, 6, 2); if (far) bx.fillRect(299, 137, 2, 6);   // the zoom button, the Legend button's height: a bold - (zoom out) or + (zoom in), drawn as bars
-    sc.append(bc, zone(lx, 135, lw, 10, () => { mp.legend = mp.legend ? 0 : 1; render(); }), zone(294, 135, 12, 10, () => { mp.far = !far; render(); })); }
+    btn(297, 135, 12, 10, ''); bx.fillStyle = 'rgb(20,20,70)'; bx.fillRect(300, 139, 6, 2); if (far) bx.fillRect(302, 137, 2, 6);   // the zoom button, the Legend button's height: a bold - (zoom out) or + (zoom in), drawn as bars
+    sc.append(bc, zone(lx, 135, lw, 10, () => { mp.legend = mp.legend ? 0 : 1; render(); }), zone(297, 135, 12, 10, () => { mp.far = !far; render(); })); }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;

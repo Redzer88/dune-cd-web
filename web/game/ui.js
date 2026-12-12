@@ -3576,12 +3576,25 @@ async function mapLegend() {
 // OURS (HD sprites): the Dune Map's ground at 4x by xBR. The canvas keeps everything drawn over the ground; where a pixel is still the ground's
 // own it is made clear, and the smoothed ground shows through from the layer under it
 // OURS (HD sprites): a map window's ground (one map byte a pixel) at 4x by xBR, as a canvas to draw over its window in a 4x canvas
+// OURS (HD sprites): the Dune Map's close-up ground at 4x from the zoom routine's own levels (zmap.js, DNVGA entry 29): each pixel's level (0-255,
+// the driver's quarter steps between map cells and its blended rows) interpolated in straight lines to 4x, then cut to a colour as 2343 does
+// (palette 16 + level / 16) - the bands where the map's heights put them, with smooth edges
+function hdLevelsGround(row, xw) {
+  const lev = new Uint8Array(320 * 200); zoomedMap(MAPTEX.d, MAPTEX.t, Math.max(-75, Math.min(75, Math.round(row))), xw & 0xffff, lev);
+  const S = 4, W = 320, H = 152, OW = W * S, OH = H * S, cv = document.createElement('canvas'); cv.width = OW; cv.height = OH;
+  const cx = cv.getContext('2d'), im = cx.createImageData(OW, OH), d = im.data, L = (x, y) => lev[(y < 0 ? 0 : y >= H ? H - 1 : y) * 320 + (x < 0 ? 0 : x >= W ? W - 1 : x)];
+  for (let Y = 0; Y < OH; Y++) { const fy = (Y + 0.5) / S - 0.5, y0 = Math.floor(fy), ty = fy - y0;
+    for (let X = 0; X < OW; X++) { const fx = (X + 0.5) / S - 0.5, x0 = Math.floor(fx), tx = fx - x0;
+      const v = (L(x0, y0) * (1 - tx) + L(x0 + 1, y0) * tx) * (1 - ty) + (L(x0, y0 + 1) * (1 - tx) + L(x0 + 1, y0 + 1) * tx) * ty;
+      const c = ZCOL[16 + ((Math.round(v) >> 4) & 15)], o = 4 * (Y * OW + X); d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } }
+  cx.putImageData(im, 0, 0); return cv;
+}
 function hdMapPic(img) { const c = document.createElement('canvas'); c.width = img.width * 4; c.height = img.height * 4; c.getContext('2d').putImageData(xbrScale(img, 4), 0, 0); return c; }
-async function hdMapGround(cv, snap, icons = []) {
+async function hdMapGround(cv, snap, icons = [], ground = null) {
   const x = cv.getContext('2d'), cur = x.getImageData(0, 0, 320, 152), a = cur.data, b = snap.data;
   for (let i = 0; i < a.length; i += 4) if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) a[i + 3] = 0;
   x.putImageData(cur, 0, 0);
-  const g = h('canvas', { class: 'pic', width: 1280, height: 608 }), gx = g.getContext('2d'); gx.putImageData(xbrScale(snap, 4), 0, 0); cv.before(g);
+  const g = h('canvas', { class: 'pic', width: 1280, height: 608 }), gx = g.getContext('2d'); if (ground) gx.drawImage(ground, 0, 0); else gx.putImageData(xbrScale(snap, 4), 0, 0); cv.before(g);   // (ground: the close-up's, from the levels; else the picture by xBR)
   // the places and plants, in the order drawn, at 4x inside the map's window (4,4)-(316,148): their hqx versions, the original pixels if one is missing
   gx.save(); gx.beginPath(); gx.rect(16, 16, 1248, 576); gx.clip(); gx.imageSmoothingEnabled = true;
   for (const [k, X, Y, w, hh] of icons) { const hd = await onmapHD(k), im = hd ?? await onmap(k); gx.imageSmoothingEnabled = !!hd; gx.drawImage(im, X * 4, Y * 4, w * 4, hh * 4); }
@@ -4015,7 +4028,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const wormCall = flight && V.mode === 'worm';   // 2fb6: CALL A WORM ([473E] = 0)
   if (flight) { const { ck, icons, em, me: meXY, panel } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck); if (panel) sc.append(panel);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv); if (groundSnap) hdMapGround(cv, groundSnap, hdIcons);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv); if (groundSnap) hdMapGround(cv, groundSnap, hdIcons, far ? null : hdLevelsGround(mp.view.row, mp.view.xw));
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     const myBoxesE = BOXES;

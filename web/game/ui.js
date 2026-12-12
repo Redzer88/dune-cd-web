@@ -1640,7 +1640,8 @@ let noticeLast = null;
 // (DNVGA entry 29, zmap.js) centred on the place ([197C] / [197E] = its x and row, 5b55) in the rectangle (176, 32)-(288, 88) (DS:22F4), and the place's
 // marker (62fe). The map inside the window is the driver's own flat blit (b714 -> 23EB, zmap.js flatMap, docs/ENGINE.md section 7).
 async function mapInset(place, palette = null) {
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d');
+  const IK = !palette && R.on('hdSprites') ? 4 : 1;   // (HD sprites, not in a vision: drawn at 4x through a scale, the map smoothed)
+  const cv = h('canvas', { class: 'pic', width: 320 * IK, height: 152 * IK, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d'); x.setTransform(IK, 0, 0, IK, 0, 0); x.imageSmoothingEnabled = false;
   const s = g.sietchByPtr(place); await groundCanvas();
   const VP = palette;   // the frame and the marker are palette pixels: in a vision VIS's palette (blue); otherwise their own exported pictures
   const sp = async (url, w, hh, X, Y) => { if (!VP) { const im = new Image(); im.src = fresh(url.replace('panel/', 'img/').replace('.bin', '.png')); try { await im.decode(); } catch {} return [im, X, Y]; }
@@ -1658,7 +1659,7 @@ async function mapInset(place, palette = null) {
   const view = { xw: g.w(place + 2), row: s.y }, cols = palette ? ZRAW : ZCOL, im = x.createImageData(WW, WH);
   const fm = flatMap(M, T, WW, WH, view.row, view.xw); view.row = fm.row;   // b714 -> 23EB (zmap.js): the rows, the centre row held, the rim near the poles
   for (let i = 0; i < WW * WH; i++) { const c = cols[fm.idx[i]] ?? [0, 0, 0], o = 4 * i; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; }
-  const win = h('canvas', { width: 320, height: 152 }), f = win.getContext('2d'); f.putImageData(im, W0, Y0);
+  const win = h('canvas', { width: 320 * IK, height: 152 * IK }), f = win.getContext('2d'); f.setTransform(IK, 0, 0, IK, 0, 0); f.imageSmoothingEnabled = false; if (IK > 1) f.drawImage(hdMapPic(im), W0, Y0, WW, WH); else f.putImageData(im, W0, Y0);
   const wOf = r => T.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   const SP = (xw, row) => [CX + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) / 65536), CY + (row - view.row)];
   const at = async (k, px, py) => { const im2 = await onmap(k); if (im2?.naturalWidth) f.drawImage(im2, Math.round(px - im2.width / 2), Math.round(py - im2.height / 2)); };
@@ -1672,7 +1673,7 @@ async function mapInset(place, palette = null) {
   const mk = h('canvas', { width: 10, height: 16 }); { const b = new Uint8Array(await fetch(fresh('assets/panel/ICONES_054.bin')).then(r => r.arrayBuffer())), mx = mk.getContext('2d'), im3 = mx.createImageData(10, 16);
     for (let i = 0; i < 160; i++) { const c = b[i] === 236 ? [0, 0, 144] : b[i] === 239 ? [80, 96, 240] : null; if (c) im3.data.set([...c, 255], 4 * i); } mx.putImageData(im3, 0, 0); }
   f.drawImage(mk, CX - 5, CY - 16);   // 62fe: standing on the place (y - its height)
-  x.drawImage(win, W0, Y0, WW, WH, W0, Y0, WW, WH);   // only what falls inside the window
+  x.drawImage(win, W0 * IK, Y0 * IK, WW * IK, WH * IK, W0, Y0, WW, WH);   // only what falls inside the window
   return cv;
 }
 // The notice's voice (seg000:2c4a -> 9ef1 -> 9efd, [47DC] = 1 -> a6f8): the speaker's letter ('A' + person, 'O' from 14 on) and number 0x3E7 + the
@@ -2226,10 +2227,10 @@ async function drawFlyMap() {
   const at = v => (xw, row) => [cxs + ((((xw - v.xw) << 16) >> 16) * 2 * tabW(row) >> 16), cys + (row - v.row)];   // b647 without the zoom
   f.view ??= { xw: p.xw, row: Math.round(p.row) }; let [px, py] = at(f.view)(p.xw, Math.round(p.row));
   if (px < 0xd6 || py < 0x0a || px >= 0x132 || py >= 0x36) { f.view = { xw: p.xw, row: Math.round(p.row) }; [px, py] = at(f.view)(p.xw, Math.round(p.row)); }
-  const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw;
+  const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw, FK = cv.width / 320; x.setTransform(FK, 0, 0, FK, 0, 0); x.imageSmoothingEnabled = false;   // (FK 4: HD sprites, the window smoothed)
   const fm = flatMap(M, T, iw, ih, f.view.row, cxw);   // b714 -> 23EB (zmap.js): one map row a screen row, the rim near the poles (the centre row is held within +-59, beyond any flight)
   for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], c = v ? (OPAL ? OPAL[v] : ZCOL[v]) ?? [0, 0, 0] : [0, 0, 0], o = i * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
-  x.clearRect(0, 0, 320, 152); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
+  x.clearRect(0, 0, 320, 152); if (FK > 1) x.drawImage(hdMapPic(img), ix, iy, iw, ih); else { const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy); }
   x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
   for (const s of g.sietches) { if (!s.discovered) continue; const [sx, sy] = toWin(g.w(s.o + 2), s.y); if (sx < ix - 8 || sx > ix + iw + 8 || sy < iy - 8 || sy > iy + ih + 8) continue; await dIcon(x, sietchIcon(s), sx, sy); }
   const dest = g.sietch(f.to); { const [dx, dy] = toWin(g.w(dest.o + 2), dest.y); await dIcon(x, 46, dx, dy); }
@@ -2239,7 +2240,7 @@ async function drawFlyMap() {
 }
 async function renderFlying(sc) {
   sc.className = 'room'; const f = V.fly;
-  const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
+  const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: R.on('hdSprites') ? 1280 : 320, height: R.on('hdSprites') ? 608 : 152, style: 'z-index:3' }));
   if (first) { f.clip = f.next; for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]); showClip(FLYCLIPS[f.clip]); }
   setTimeout(drawFlyMap, 0);
   // the menu (2fd7): toward a place SKIP TO DESTINATION (DS:21FC -> 4ffb); over the desert BACK TO STARTING POINT (2200 -> 50a5), from game phase 0x32
@@ -3406,7 +3407,8 @@ async function hdPanel(worm) {
   x.drawImage(ims[2], 79 * 4, 45 * 4); return cv;
 }
 async function cockpit(S, cu, crow, worm = false) {
-  const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
+  // (HD sprites: the cockpit drawn at 4x through a scale, so its map can be the smoothed one; everything else is drawn as before)
+  const CK = R.on('hdSprites') ? 4 : 1, ck = h('canvas', { class: 'pic', width: 320 * CK, height: 152 * CK }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false; c.setTransform(CK, 0, 0, CK, 0, 0);
   const SKYH = [20, 20, 20, 18];
   if (worm) { const op = outdoorPic(); if (op.pic.startsWith('VG')) { c.drawImage(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), 0, 0); c.drawImage(await pngCanvas(op.pic), 0, 0); } else c.drawImage(await skyCanvas(op.pic), 0, 0);
     const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`;
@@ -3421,7 +3423,7 @@ async function cockpit(S, cu, crow, worm = false) {
   // b714 -> 23EB (zmap.js flatMap): the window (81,45)-(241,134), one map row a screen row, the rim rounded near the poles; the centre row held to +-42
   const fm = flatMap(MAPTEX.d, T, iw, ih, crow, cxw); crow = fm.row;
   for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], q = v >= 20 && v < 32 ? ORNY_MAPCOL[v - 20] : [0, 0, 0], o = i * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; }   // ORNYPAN's 16-19 are black
-  const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy);
+  if (CK > 1) c.drawImage(hdMapPic(img), ix, iy, iw, ih); else { const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy); }
   const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
   const icons = [];
   c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
@@ -3434,7 +3436,7 @@ async function cockpit(S, cu, crow, worm = false) {
   if (!worm) { const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45); }   // 4358: the grid with [473E] only
   // b5f9: a click in the window as a map position (the row from the centre row, the column through the row's width)
   ck.fromWin = (gx, gy) => { const row = Math.max(-98, Math.min(98, crow + Math.round(gy - iy - 44))); return { row, xw: (cxw + Math.round((gx - ix - 80) * 65536 / (2 * tabW(row)))) & 0xffff }; };
-  const panel = await hdPanel(worm); if (panel) ck.dataset.hd = '1';
+  const panel = await hdPanel(worm); if (CK > 1) ck.dataset.hd = '1';   // (the title line then goes straight over the picture: its copy of the strip under it would be at the wrong scale)
   return { ck, icons, em, me: [ex, ey], panel };
 }
 // the title line (seg000:45de, 4586, 4658; small font at (85, 38) in the cockpit): with the pointer off the map "SELECT DESTINATION ON MAP" (phrase
@@ -3573,6 +3575,8 @@ async function mapLegend() {
 }
 // OURS (HD sprites): the Dune Map's ground at 4x by xBR. The canvas keeps everything drawn over the ground; where a pixel is still the ground's
 // own it is made clear, and the smoothed ground shows through from the layer under it
+// OURS (HD sprites): a map window's ground (one map byte a pixel) at 4x by xBR, as a canvas to draw over its window in a 4x canvas
+function hdMapPic(img) { const c = document.createElement('canvas'); c.width = img.width * 4; c.height = img.height * 4; c.getContext('2d').putImageData(xbrScale(img, 4), 0, 0); return c; }
 async function hdMapGround(cv, snap, icons = []) {
   const x = cv.getContext('2d'), cur = x.getImageData(0, 0, 320, 152), a = cur.data, b = snap.data;
   for (let i = 0; i < a.length; i += 4) if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) a[i + 3] = 0;

@@ -4,7 +4,7 @@ import * as T from './trade.js';
 import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
-import { xbrScale } from './xbr.js';
+import { xbrScale, xbrScaleAlpha } from './xbr.js';
 import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth, panelSprite } from './panel.js';
 import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
@@ -1906,10 +1906,13 @@ async function drawParked(octx, s, takeoff, parked = null, landing = false) {
 // take-off (seg000:47ce): the counter steps 0 -> 0x20 (the loop at 47fb draws, waits 0x14 ticks = 0.1 s at 200 Hz, then adds 1 until 0x21), the sound (audio_start_voc at 47f6) starting just before the first; landing (48e5) runs it back from 0x1F. All the frames
 // are built (and colour-converted) before the first is shown, then played on one steady clock, so a slow frame cannot stall the others
 const TKCACHE = new Map();
+// OURS (HD sprites): the ornithopters' layer at 4x by xBR, made in the page from the 320 x 152 one after the time of day's colours are in (the
+// sprites are recoloured by the sky's palette, so they cannot be scaled at build time)
+function orniHD(src) { if (!R.on('hdSprites')) return src; const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 608; cv.getContext('2d').putImageData(xbrScaleAlpha(src.getContext('2d').getImageData(0, 0, 320, 152), 4), 0, 0); return cv; }
 function prepTakeOff(s, others, landing = false) {
-  const key = [s.area >= 0x20, others, skyPhase(), landing].join();
+  const key = [s.area >= 0x20, others, skyPhase(), landing, R.on('hdSprites')].join();
   if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x20 }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i);   // 47ef: the counter starts at 0 and each step is drawn at the counter's value before it moves on, so the take-off shows 0..0x20 (the first, the parked ornithopter, for 100 ms after the sound starts) and the landing 0x1F..0 (4902)
-    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others, landing); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
+    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others, landing); const fr = orniHD(src); out.push({ c, raw: fr, p3: P3_OK ? crtCanvas(fr) : null }); } return out; })());
   return TKCACHE.get(key);
 }
 // Web Audio for the sounds that start from timers (the take-off) as well as from clicks: browsers (Safari above all) refuse HTMLAudio.play() outside a
@@ -2378,8 +2381,9 @@ async function render() {
       if (entry.length) placePeople(sc, salOf(s), areaOf(s).rooms[0].layout, entry);
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
-      const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
+      let orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
+      if (R.on('hdSprites')) { const hd = orniHD(orn); hd.className = 'pic orni'; orn = hd; }
       V.orniCanvas = orn; sc.append(orn);
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere (42d9: TAKE AN ORNITHOPTER is 4057 with dl = 1, then 186b)

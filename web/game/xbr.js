@@ -94,3 +94,22 @@ export function xbrScale(src, S = 4) {
   }
   return out;
 }
+
+/** Scale an ImageData with transparency by S with xBR: the colours (spread into the clear pixels first, so no dark fringe comes in at the edges)
+ *  and the alpha (as a grey picture) are scaled apart and put back together. Only the box holding the visible pixels is worked on. */
+export function xbrScaleAlpha(src, S = 4) {
+  const W = src.width, H = src.height, d = src.data, mk = (w, h) => typeof ImageData !== 'undefined' ? new ImageData(w, h) : { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[4 * (y * W + x) + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const out = mk(W * S, H * S); if (x1 < 0) return out;
+  x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(W - 1, x1 + 2); y1 = Math.min(H - 1, y1 + 2);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, col = mk(bw, bh), al = mk(bw, bh), c = col.data, a = al.data;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const i = 4 * ((y + y0) * W + x + x0), o = 4 * (y * bw + x); c[o] = d[i]; c[o + 1] = d[i + 1]; c[o + 2] = d[i + 2]; c[o + 3] = d[i + 3]; a[o] = a[o + 1] = a[o + 2] = d[i + 3]; a[o + 3] = 255; }
+  // spread the visible colours into the clear pixels around them, three passes
+  for (let pass = 0; pass < 3; pass++) { const prev = c.slice();
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const o = 4 * (y * bw + x); if (prev[o + 3]) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue; const p = 4 * (Y * bw + X); if (prev[p + 3]) { c[o] = prev[p]; c[o + 1] = prev[p + 1]; c[o + 2] = prev[p + 2]; c[o + 3] = 255; break; } } } }
+  const C = xbrScale(col, S).data, A = xbrScale(al, S).data, OW = W * S, o = out.data;
+  for (let y = 0; y < bh * S; y++) for (let x = 0; x < bw * S; x++) { const i = 4 * (y * bw * S + x), j = 4 * ((y + y0 * S) * OW + x + x0 * S); o[j] = C[i]; o[j + 1] = C[i + 1]; o[j + 2] = C[i + 2]; o[j + 3] = A[i]; }
+  return out;
+}

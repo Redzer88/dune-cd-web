@@ -96,8 +96,9 @@ export function xbrScale(src, S = 4) {
 }
 
 /** Scale an ImageData with transparency by S with xBR: the colours (spread into the clear pixels first, so no dark fringe comes in at the edges)
- *  and the alpha (as a grey picture) are scaled apart and put back together. Only the box holding the visible pixels is worked on. */
-export function xbrScaleAlpha(src, S = 4) {
+ *  and the alpha (as a grey picture) are scaled apart and put back together, the alpha grown by `grow` output pixels. Only the box holding the
+ *  visible pixels is worked on. */
+export function xbrScaleAlpha(src, S = 4, grow = 1) {
   const W = src.width, H = src.height, d = src.data, mk = (w, h) => typeof ImageData !== 'undefined' ? new ImageData(w, h) : { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[4 * (y * W + x) + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -109,7 +110,13 @@ export function xbrScaleAlpha(src, S = 4) {
   for (let pass = 0; pass < 3; pass++) { const prev = c.slice();
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const o = 4 * (y * bw + x); if (prev[o + 3]) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue; const p = 4 * (Y * bw + X); if (prev[p + 3]) { c[o] = prev[p]; c[o + 1] = prev[p + 1]; c[o + 2] = prev[p + 2]; c[o + 3] = 255; break; } } } }
-  const C = xbrScale(col, S).data, A = xbrScale(al, S).data, OW = W * S, o = out.data;
+  const C = xbrScale(col, S).data, A0 = xbrScale(al, S).data, OW = W * S, o = out.data, BW = bw * S, BH = bh * S;
+  // the alpha grown by `grow` output pixels (each pixel the most opaque around it): smoothing leaves the edges of a line one source pixel wide
+  // partly clear, so thin parts (the ornithopter's struts) came out thinner than drawn; a quarter of a source pixel brings them back (the user's choice)
+  let A = A0;
+  for (let k = 0; k < grow; k++) { const P = A, N = new Uint8ClampedArray(P.length);
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { let m = 0; for (let dy = -1; dy <= 1; dy++) { const Y = y + dy; if (Y < 0 || Y >= BH) continue; for (let dx = -1; dx <= 1; dx++) { const X = x + dx; if (X < 0 || X >= BW) continue; const v = P[4 * (Y * BW + X)]; if (v > m) m = v; } } N[4 * (y * BW + x)] = m; }
+    A = N; }
   for (let y = 0; y < bh * S; y++) for (let x = 0; x < bw * S; x++) { const i = 4 * (y * bw * S + x), j = 4 * ((y + y0 * S) * OW + x + x0 * S); o[j] = C[i]; o[j + 1] = C[i + 1]; o[j + 2] = C[i + 2]; o[j + 3] = A[i]; }
   return out;
 }

@@ -18,7 +18,7 @@ Mostly, because I could. I've always liked getting under the hood of things, and
 
 I also think parts of it are a slog, as much as I love it. It gets repetitive, the pacing drifts off, especially from the middle to the end game, and ecology has always felt underwhelming as a strategy (I'm far from the only fan who thinks so). The interface can be clunky too, with a lot of clicking through the same menus.
 
-So this release is the **baseline**: the original, recreated as faithfully as I could manage. After that I'll make my own changes to the things I think could be better: the pacing, the interface, and how much ecology, the economy and the military campaign matter. I'm not planning to expand or rewrite the story. The VGA art, the voices and the story stay as they are.
+So this release is the **baseline**: the original, recreated as faithfully as I could manage. After that I'll make my own changes to the things I think could be better: the pacing, the interface, and how much ecology, the economy and the military campaign matter. I'm not planning to expand or rewrite the story. The VGA art, the voices and the story stay as they are. The one display option is HD sprites: the talking heads, the people in the rooms and the Dune Map can be shown at four times the resolution through the hqx and xBR pixel-art filters, which smooth the edges of the original pixels by a fixed rule. No art is redrawn or generated, and with the setting off you see the original pixels.
 
 I'm putting the code here so other fans can poke around and tinker with it the same way I did. It runs in a modern web browser, so you no longer need DOSBox or any other emulator to play.
 
@@ -48,6 +48,8 @@ This repository contains **no part of the original game**: no programs, graphics
 
 The first goal is a port that behaves like the original, not an improved one. The rules, timings, positions and text are taken from the game's own code and data (with marked approximations where the code gives no answer), and routines are checked by running the original program in an emulator next to ours (`tools/emu_check.py`, `tools/emu_js.mjs`, `tools/emu_*.sh`). Improvements come later. `docs/REMASTER_FIXES.md` lists original-game bugs that are kept for now.
 
+The `remaster` branch is where those improvements are being made. Classic, in the launcher, is still the baseline exactly. Remastered adds the changes listed in `docs/REMASTER_PLAN.md` and the bug fixes in `docs/REMASTER_FIXES.md`. Progress is posted in [Remaster progress](https://github.com/Redzer88/dune-cd-web/discussions/2).
+
 ## Status
 
 Playable in a browser from a new game through the strategy layer, the story, trade, troops and the war to the ending: the game has been played through to the fall of the Harkonnen palace and the end credits. See `docs/BASELINE_PASS6.md` for what has been checked against the original and what has not.
@@ -67,7 +69,7 @@ This starts a small local server and opens the launcher page in your browser. Th
 
 1. **Your game.** The launcher looks for `DUNE.DAT` (Dune CD, version 3.7) on your CDs and mounted disc images, in DOSBox and GOG folders, and in your Downloads, Desktop, Documents and Games folders. If it finds one, it uses it. If it finds several, it lists them so you can pick one. If it finds none, press **Choose file...** and pick it in your system's file window. Keep `DNCDPRG.EXE` in the same folder as `DUNE.DAT`, as it is on the CD, because the new game and the cutscenes are made from it.
 2. **Build.** Press **Build Dune**. The launcher downloads `DNCDPRG.lst`, OpenRakis's disassembly of the game's program, from their [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (the room layouts are read from it). Then it builds the files the browser needs from your copy of the game. This takes about 5 to 10 minutes, mostly for the videos. The page shows each stage as it runs, and **Advanced** has the full log.
-3. **Experience.** Choose **Classic**, the original game unchanged, or **Remastered**, which adds the remaster's changes and bug fixes. **Customise**, under Remastered, lists each change with a switch. In the game, Options, then Others..., then Remaster options... brings you back here, and Play returns you to the same game.
+3. **Experience.** Choose **Classic**, the original game unchanged, or **Remastered**, which adds the remaster's changes and bug fixes. **Customise**, under Remastered, lists the changes you can turn on or off. In the game, Options, then Others..., then Remaster options... brings you back here, and Play returns you to the same game.
 4. **Play.** Press **Play Dune**.
 
 After that, the launcher page opens ready to play. Keep the terminal window open while you play, and press Ctrl+C in it to stop. Your choice of `DUNE.DAT` is kept in `launcher.json`. **Build again** under Advanced rebuilds, for example after you update this project. `--help` lists the command-line options, including `--build-only` to build without the page.
@@ -83,7 +85,7 @@ Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it
 **What you need:**
 
 - **Python 3.** That's all you need to build and play. On Linux the file window also needs Tk (`python3-tk`). On a Mac and on Windows the launcher uses the system's own file window.
-- **ffmpeg** and **adplay** (optional). Without ffmpeg the game has no videos. Without both, it has no music. The launcher's Advanced section shows which ones it found.
+- **ffmpeg** and **adplay** (optional). Without ffmpeg the game has no videos and no HD sprites. Without both, it has no music. The launcher's Advanced section shows which ones it found.
   - **Mac:** `brew install python ffmpeg adplay`
   - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
   - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay is hard to find for Windows, so for the music either build it from [AdPlug](https://github.com/adplug/adplay-unix)'s source or run the launcher inside WSL.
@@ -108,6 +110,7 @@ The game's own Save and Load menus keep saves in the browser's storage. "Save to
 ## Credits
 
 - The disassembly of the game's program code, `DNCDPRG.lst`, comes from the [OpenRakis](https://github.com/OpenRakis) project: the [Cryogenic](https://github.com/OpenRakis/Cryogenic) repository (`doc/DNCDPRG.lst`), by Kevin Ferrare, Maximilien Noal and contributors, licensed under the Apache License 2.0. It is not included here: the launcher downloads it from them when it builds. Their .NET reimplementation, Cryogenic, runs the original program on an emulator and is a good alternative if you prefer the desktop.
+- The xBR filter used for the Dune Map's ground (`web/game/xbr.js`) is a port of Hyllian's xBR-lv2 shader from the [libretro](https://github.com/libretro/glsl-shaders) shader collection, under the MIT licence. Its notice is kept in the file.
 - The game was made by Cryo Interactive.
 
 ## Licence

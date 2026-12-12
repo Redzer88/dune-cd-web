@@ -11,8 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the web folder, like the other build tools: WEB in the environment when the launcher builds somewhere else (a test copy)
 SRC = os.path.join(os.environ.get('WEB') or os.path.join(ROOT, 'web'), 'assets', 'img')
 OUT = os.path.join(SRC, 'hd')
-# the Dune Map's sprites, the people standing in the rooms (PERS), and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
-SHEETS = ['ONMAP', 'PERS', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']
+# the ornithopter's instrument panel (ORNYPAN), the Dune Map's sprites, the people standing in the rooms (PERS), and the talking heads' sheets (ui.js HEADSHEET, the Fremen troop leaders FRM1-3, the Harkonnen captain HARK)
+SHEETS = ['ONMAP', 'PERS', 'ORNYPAN', 'PAUL', 'LETO', 'JESS', 'HAWA', 'IDAH', 'GURN', 'STIL', 'KYNE', 'CHAN', 'HARA', 'BARO', 'FEYD', 'EMPR', 'SMUG', 'FRM1', 'FRM2', 'FRM3', 'HARK']
+
+XBR_PICTURES = ['ORNYCAB']
 
 
 def main():
@@ -34,7 +36,18 @@ def main():
             print(f'{n}: {r.stderr.strip()[:200]}')
             continue
         done += 1
-    print(f'{done} of {len(names)} sprites redrawn at 4x in {OUT}')
+    # single pictures with large flat shapes, where xBR draws cleaner edges than hqx (the user's choice): the ornithopter's cabin. xBR in ffmpeg
+    # drops the transparency, so the colours and the alpha are scaled apart and put back together
+    for n in XBR_PICTURES:
+        src, dst = os.path.join(SRC, n + '.png'), os.path.join(OUT, n + '.png')
+        if not os.path.exists(src) or (os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)):
+            continue
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-filter_complex', '[0]format=rgba,split[a][b];[a]format=rgb32,xbr=n=4,format=rgb24[c];[b]alphaextract,format=rgb32,xbr=n=4,format=gray[al];[c][al]alphamerge', '-frames:v', '1', dst], capture_output=True, text=True)
+        if r.returncode:
+            print(f'{n}: {r.stderr.strip()[:200]}')
+        else:
+            done += 1
+    print(f'{done} pictures redrawn at 4x in {OUT}')
 
 
 if __name__ == '__main__':

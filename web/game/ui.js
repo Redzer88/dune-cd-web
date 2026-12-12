@@ -2537,7 +2537,7 @@ async function render() {
     if (!V.fly || !V.spot) { V.kind = V.fly ? 'flying' : 'outside'; return render(); }
     sc.className = 'room'; const sp = V.spot;
     if (V.flyBox) sc.append(V.flyBox);
-    const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+    sc.append(await cabCanvas());
     const hc = await headCanvas({ id: sp.comp, name: PEOPLE[sp.comp] }); hc.style.zIndex = '3'; sc.append(hc);
     closeUpWords(sc, sp.text);
     const go = () => { const f = V.fly, to = g.sietch(sp.k); V.spot = null; stopVoice(); V.kind = 'flying'; startFlight(null, to, flyPos(f), f.orni); };   // GO TOWARDS THIS PLACE (d2e2 back to the flight)
@@ -2552,7 +2552,7 @@ async function render() {
     const comp = companions()[0];
     if (comp != null && HEADSHEET[comp]) {
       if (V.flyBox) sc.append(V.flyBox);   // the flight's picture, paused, seen through the cabin's windows (c2f2 draws ORNYCAB over the screen)
-      const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+      sc.append(await cabCanvas());
       const st = g.st, keep = st[0x23]; st[0x23] = 4; const line = lineFor(st, 16, 4); st[0x23] = keep;
       const nv = line ? noticeVoice(comp, line) : null;   // 96d8: said in the person's voice
       const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; if (nv) setTimeout(() => { if (V.kind === 'zonewarn') playNoticeVoice(nv); }, 0); };
@@ -3387,6 +3387,20 @@ const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], 
 // draws the frame round the map window (5b69: outlines in 0xFC, 0xFA, 0xF8, 0xF6, each a pixel further out, round DS:149C (81,45)-(241,134)) and fills
 // the title bar DS:14A4 (77,33)-(245,41) in 0xF5; the map has no grid (4358). Its colours are the cockpit's: this path too opens ORNYPAN (43a9:
 // resource 0x24) and sets its palette (43b5: [3935]) - VER (0x39, 42c6) has none of its own; the title line sits at y 0x22 (45f4)
+// OURS (HD sprites): the cabin (ORNYCAB) from its 4x xBR version, and the cockpit's panel and grid (ORNYPAN 0-2) from their 4x hqx versions on a
+// layer over the cockpit, cut open at the map's window so the map shows through; the original pictures if a 4x one is missing
+async function cabCanvas() {
+  const hd = R.on('hdSprites') ? await loadImg('assets/img/hd/ORNYCAB.png') : null, bg = hd ?? await loadImg('assets/img/ORNYCAB.png'), k = hd ? 4 : 1;
+  const cab = h('canvas', { class: 'pic', width: 320 * k, height: 152 * k, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); return cab;
+}
+async function hdPanel(worm) {
+  if (worm || !R.on('hdSprites')) return null;
+  const ims = await Promise.all([0, 1, 2].map(k => loadImg(`assets/img/hd/ORNYPAN_00${k}.png`))); if (ims.some(im => !im)) return null;
+  const cv = h('canvas', { class: 'pic', width: 1280, height: 608, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d');
+  x.drawImage(ims[0], 0, 19 * 4); x.drawImage(ims[1], 10 * 4, 43 * 4);
+  x.clearRect(81 * 4, 45 * 4, 160 * 4, 89 * 4);   // the map's window (DS:149C (81,45)-(241,134)): the game draws the map over the panel there, so the layer is cut open
+  x.drawImage(ims[2], 79 * 4, 45 * 4); return cv;
+}
 async function cockpit(S, cu, crow, worm = false) {
   const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
   const SKYH = [20, 20, 20, 18];
@@ -3416,7 +3430,8 @@ async function cockpit(S, cu, crow, worm = false) {
   if (!worm) { const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45); }   // 4358: the grid with [473E] only
   // b5f9: a click in the window as a map position (the row from the centre row, the column through the row's width)
   ck.fromWin = (gx, gy) => { const row = Math.max(-98, Math.min(98, crow + Math.round(gy - iy - 44))); return { row, xw: (cxw + Math.round((gx - ix - 80) * 65536 / (2 * tabW(row)))) & 0xffff }; };
-  return { ck, icons, em, me: [ex, ey] };
+  const panel = await hdPanel(worm); if (panel) ck.dataset.hd = '1';
+  return { ck, icons, em, me: [ex, ey], panel };
 }
 // the title line (seg000:45de, 4586, 4658; small font at (85, 38) in the cockpit): with the pointer off the map "SELECT DESTINATION ON MAP" (phrase
 // 0x57) typed one letter each 0x18 ticks (120 ms) in colour 0x61 of the time-of-day palette; over the map the place within 9 of the pointer
@@ -3462,7 +3477,7 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
   const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, TY - 1, 158, 8);
   const sky = SKY.palettes[skyPhase()], typeCol = `rgb(${[0, 1, 2].map(k => Math.round(sky[0x61 * 3 + k] * .87)).join(',')})`;
   let typing = 0, shown = '';
-  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, s.slice(0, n), 85, TY, col); };
+  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); if (!ck.dataset.hd) c.putImageData(bg, 82, TY - 1); smallText(c, s.slice(0, n), 85, TY, col); };   // (with the HD panel over the cockpit the text goes straight over it)
     if (!typed) { shown = s; return put(s.length); } if (shown === s) return; shown = s; let n = 0; put(0); typing = setInterval(() => { put(++n); if (n >= s.length || !tc.isConnected) clearInterval(typing); }, 120); };
   const angle = (dx, dy) => { let a; if (Math.abs(dx) >= Math.abs(dy)) { if (Math.abs(dx) < 1) return null; a = Math.trunc(32 * dy / dx) + (dx >= 0 ? 0x40 : 0xc0); } else { if (Math.abs(dy) < 1) return null; a = Math.trunc(32 * dx / dy); if (dy >= 0) a -= 0x80; a = -a; } return a & 255; };
   const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; let best = null, bd = 9; for (const i of icons) { const d = Math.abs(i.px - gx) + Math.abs(i.py - gy); if (d < bd) { bd = d; best = i; } } return [gx, gy, inWin(gx, gy) && best]; };
@@ -3990,7 +4005,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   const wormCall = flight && V.mode === 'worm';   // 2fb6: CALL A WORM ([473E] = 0)
-  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck);
+  if (flight) { const { ck, icons, em, me: meXY, panel } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck); if (panel) sc.append(panel);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
       blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv); if (groundSnap) hdMapGround(cv, groundSnap, hdIcons);
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)

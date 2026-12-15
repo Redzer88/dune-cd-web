@@ -48,7 +48,7 @@ This repository contains **no part of the original game**: no programs, graphics
 
 The first goal is a port that behaves like the original, not an improved one. The rules, timings, positions and text are taken from the game's own code and data (with marked approximations where the code gives no answer), and routines are checked by running the original program in an emulator next to ours (`tools/emu_check.py`, `tools/emu_js.mjs`, `tools/emu_*.sh`). Improvements come later. `docs/REMASTER_FIXES.md` lists original-game bugs that are kept for now.
 
-The `remaster` branch is where those improvements are being made. Classic, in the launcher, is still the baseline exactly. Remastered adds the changes listed in `docs/REMASTER_PLAN.md` and the bug fixes in `docs/REMASTER_FIXES.md`. Progress is posted in [Remaster progress](https://github.com/Redzer88/dune-cd-web/discussions/2).
+Those improvements are made on `main`, behind switches (`web/game/remaster.js`). Classic, in the launcher, is still the baseline exactly. The `v1.0-baseline` tag marks the baseline release before any of them. Remastered adds the changes listed in `docs/REMASTER_PLAN.md` and the bug fixes in `docs/REMASTER_FIXES.md`. Progress is posted in [Remaster progress](https://github.com/Redzer88/dune-cd-web/discussions/2).
 
 ## Status
 
@@ -57,6 +57,8 @@ Playable in a browser from a new game through the strategy layer, the story, tra
 ## Running it
 
 First get this project onto your computer: the green **Code** button at the top of this page → **Download ZIP**, then unzip it (or `git clone` it).
+
+The first time, double-click **`Setup Dune.command`** (Mac) or **`Setup Dune.bat`** (Windows) to install what the game needs (see [What you need](#what-you-need) below). On Linux, run `sh tools/setup.sh` instead.
 
 Then double-click **`Play Dune.command`** (Mac) or **`Play Dune.bat`** (Windows) in the project's folder. (The first time, your system may warn about a downloaded file. On a Mac: right-click it, choose Open, then Open again. On Windows: More info → Run anyway.)
 
@@ -82,13 +84,16 @@ After that, the launcher page opens ready to play. Keep the terminal window open
 
 Then pick `DUNE.DAT` on that drive. Or copy `DUNE.DAT` and `DNCDPRG.EXE` from it into any folder, and pick it there. Only the build reads them, so you can eject the image once it's done (mount it again before building again). A `.bin` / `.cue` image needs converting to `.iso` first, for example with `bchunk`.
 
-**What you need:**
+### What you need
+
+The Setup files install the items below. They check what is already installed, say what's missing and ask before installing anything (add `--yes` on Mac or Linux, or `-Yes` on Windows, to skip that question). They use Homebrew on a Mac (install it first from [brew.sh](https://brew.sh)), apt, dnf or pacman on Linux (these ask for your password), and winget on Windows. Or install the items yourself with the commands below.
 
 - **Python 3.** That's all you need to build and play. On Linux the file window also needs Tk (`python3-tk`). On a Mac and on Windows the launcher uses the system's own file window.
 - **ffmpeg** and **adplay** (optional). Without ffmpeg the game has no videos and no HD sprites. Without both, it has no music. The launcher's Advanced section shows which ones it found.
   - **Mac:** `brew install python ffmpeg adplay`
   - **Linux (Debian or Ubuntu):** `sudo apt install python3 python3-tk ffmpeg adplay`
-  - **Windows:** Python from [python.org](https://www.python.org/downloads/) and `winget install Gyan.FFmpeg`. adplay is hard to find for Windows, so for the music either build it from [AdPlug](https://github.com/adplug/adplay-unix)'s source or run the launcher inside WSL.
+  - **Windows:** Python from [python.org](https://www.python.org/downloads/) (or `winget install Python.Python.3.13`) and `winget install Gyan.FFmpeg`. adplay is hard to find for Windows, so for the music either build it from [AdPlug](https://github.com/adplug/adplay-unix)'s source or run the launcher inside WSL.
+  - On Fedora (dnf) and Arch (pacman) adplay isn't in the regular packages, so the setup script installs the others and tells you where to get adplay (on Arch, it's in the AUR).
 
 **A new game** is made the way the original makes it when it starts: from `DNCDPRG.EXE`'s own data and the start-up routines, rebuilt here. You don't need DOSBox or any save. (Only if `DNCDPRG.EXE` is missing does it fall back to `DUNE37S0.SAV`, the new-game save the original writes every time it starts.) "Load from file..." in the game's menu loads any save from the original.
 
@@ -102,6 +107,8 @@ The launcher has been tested on macOS. Linux and Windows use the same steps but 
 - The emulator checks (`tools/emu_*.sh`, `tools/emu_check.py`) also need `unicorn` (`pip install unicorn`) and your `DNCDPRG.EXE`.
 - `node tools/newgame_check.mjs DUNE37S0.SAV...` compares the new game made here with new-game saves written by the original: they match byte for byte, apart from the random number.
 - Add `?debug` to the game's address for the development page, with its toolbar and logs.
+- `node tools/classic_check.mjs` checks that Classic is still the original: every switch in `web/game/remaster.js` is off in Classic, and so are the Remastered fixes and aids. It also checks that the engine has no Remastered rules until the page wires them in, so the emulator checks and the e2e tests always compare the original's behaviour.
+- Classic and Remastered both live on `main`, so a download of the project has both. A Remastered change goes behind a switch in `OPTIONS` in `remaster.js`, or behind `fixes()` or `aids()`, and is never on in Classic. Use a short-lived branch for work in progress and merge it into `main` when it's done.
 
 ## Saves
 

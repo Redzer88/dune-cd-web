@@ -48,7 +48,7 @@ This repository contains **no part of the original game**: no programs, graphics
 
 The first goal is a port that behaves like the original, not an improved one. The rules, timings, positions and text are taken from the game's own code and data (with marked approximations where the code gives no answer), and routines are checked by running the original program in an emulator next to ours (`tools/emu_check.py`, `tools/emu_js.mjs`, `tools/emu_*.sh`). Improvements come later. `docs/REMASTER_FIXES.md` lists original-game bugs that are kept for now.
 
-Those improvements are made on `main`, behind switches (`web/game/remaster.js`). Classic, in the launcher, is still the baseline exactly. The `v1.0-baseline` tag marks the baseline release before any of them. Remastered adds the changes listed in `docs/REMASTER_PLAN.md` and the bug fixes in `docs/REMASTER_FIXES.md`. Progress is posted in [Remaster progress](https://github.com/Redzer88/dune-cd-web/discussions/2).
+Those improvements are made on `main`, behind switches (`web/game/remaster.js`). Classic, in the launcher, is still the baseline exactly. The `v1.0-baseline` tag marks the baseline release before any of them. Remastered adds the changes listed in `docs/REMASTER_PLAN.md` and the bug fixes in `docs/REMASTER_FIXES.md`. What's new is posted in the [Welcome discussion](https://github.com/Redzer88/dune-cd-web/discussions/1).
 
 ## Status
 

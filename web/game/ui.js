@@ -1,9 +1,11 @@
 // Dune remaster prototype UI: outside views, sietch caves, the Dune Map (troops, spice density, orders), the ornithopter and the globe.
-import { lineFor, lineFrom, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
+import { lineFor, lineFrom, lineRec, say, PHRASE12, COMMAND1, lineByTag as rawLine, lineStarting, phraseBase, fmtText, newTalk, talkOn, topicLine, speak, setPhase, setPhaseHook, setEventHook, setBookHook, bookPage, whoSays, prep, bookLines, noteOf, clipOf, CLIP_NAMES, setLanguage, LANGS } from './story.js';
 import * as T from './trade.js';
+import * as R from './remaster.js';
 import { crtCanvas, P3_OK } from './crt.js';
 import { zoomedMap, flatMap } from './zmap.js';
-import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText } from './panel.js';
+import { xbrScale, xbrScaleAlpha } from './xbr.js';
+import { drawPanel, drawPlan, PANEL, PANELDATA, compassArrows, drawBookPage, loadBookArt, peelFrame, drawMixer, MIXER, tallText, tallWidth, smallText, smallWidth, panelSprite } from './panel.js';
 import { Game, decodeSave, encodeSave, newGame as makeNewGame, JOBS, KIT, skillName, HOURNAME, setRowWidths, setMapBytes, setFieldBytes, mapIndex } from './core.js';
 
 // pictures are requested with a fresh version number on every page load, so a changed room or sprite always shows up
@@ -180,7 +182,7 @@ const PALACE_NAMES_OLD = { 76: 'balcony', 58: 'equipment room', 207: 'greenhouse
 
 let g = null;                       // the Game
 const bookFn = gm => bookPage(gm.st, gm.dlg, (o, w) => gm.noteSaid(o, w));   // b17a: the book's next page, and its log (a05e)
-const wire = game => { game.bookFn = bookFn;
+const wire = game => { game.bookFn = bookFn; game.fix = { get fairBattles() { return R.fixes(); } };   // the remaster's rule fixes the engine reads (core.js: this.fix)
   // KEEP (our own saves): a game played here before b17a was ported never had the book's chapter pages said, and most pages' conditions hold only in
   // their chapter, so they cannot be said afterwards; its book keeps the old rule (bookLegacy, story.bookLines) as well. start() marks games from files.
   if (!game.extra.b17a) { game.extra.b17a = 1; game.extra.bookLegacy = 1; }
@@ -240,7 +242,11 @@ function loadSaveFile() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sav,.SAV'; inp.style.display = 'none';
   inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return; try { V.globeMenu = null; V.overLoad = false; if (V.gl) V.gl.results = false; await start(f.name, await f.arrayBuffer()); } catch { V.globeMenu = { note: COMMAND1[0x113].trim() }; render(); } };
   document.body.append(inp); inp.click(); }
-function persist() { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
+// OURS: the Mixer's "Remaster options…" opens the launcher, where the remaster's switches are chosen. The game is saved first (persist) and the
+// marker for loading it on the next page load is set (dune.loadOnBoot, as a load from the menus does), so Play brings the same game back.
+function toLauncher() { mixSave(); persist(); try { sessionStorage.setItem('dune.loadOnBoot', '1'); } catch {} location.href = 'launcher.html'; }
+function persist() { persistView(V.comm?.back ? { ...V, ...V.comm.back } : V); }   // OURS (sendAnywhere): while a call shows the palace, the view saved is where Paul is
+function persistView(V) { try { localStorage.setItem('dune.game', JSON.stringify({ st: hex(g.st), dlg: g.dlg ? hex(g.dlg) : null, plane: g.plane ? hex(g.plane) : null, extra: g.extra, V: { kind: V.kind === 'mixer' ? (V.back || 'outside') : V.kind === 'globe' ? (V.globeBack && V.globeBack !== 'globe' ? V.globeBack : 'outside') : V.kind, k: V.k, chamber: V.chamber, rec: V.rec, mapFrom: V.mapFrom ?? null, desert: !!V.desert, view: V.view ?? 0 } })); } catch {} }
 // a new or loaded game ends any flight or take-off of the old one (it went on in the new game: its timer landed it there, adding an ornithopter to a stock
 // and keeping the flight music on)
 function stopFlight() { V.gen = (V.gen ?? 0) + 1; clearInterval(V.fly?.timer); V.fly = null; clearInterval(V.flyBox?.timer); V.flyBox?.remove(); V.flyBox = null; V.orniFlight = false; V.airborne = false; V.takeoff = null; V.landing = false; }
@@ -510,6 +516,9 @@ function startVoice(w, r) {
 const HEADSHEET = { 0x2d: 'PAUL', 0: 'LETO', 1: 'JESS', 2: 'HAWA', 3: 'IDAH', 4: 'GURN', 5: 'STIL', 6: 'KYNE', 7: 'CHAN', 8: 'HARA', 9: 'BARO', 10: 'FEYD', 11: 'EMPR', 13: 'SMUG' };
 const HEADS = await fetch('assets/heads.json').then(r => r.json()).catch(() => null);
 const headPics = {};
+// OURS (switch hdSprites): a head piece's hqx 4x version (tools/build_hd.py -> assets/img/hd), or null when it has not been built
+const headPicsHD = {};
+async function headPicHD(sheet, i) { const k = sheet + i; if (!(k in headPicsHD)) { const im = new Image(); im.src = fresh(`assets/img/hd/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); headPicsHD[k] = im; } catch { headPicsHD[k] = null; } } return headPicsHD[k]; }
 async function headPic(sheet, i) { const k = sheet + i; if (!headPics[k]) { const im = new Image(); im.src = fresh(`assets/img/${sheet}_${String(i).padStart(3, '0')}.png`); try { await im.decode(); } catch {} headPics[k] = im; } return headPics[k]; }
 // frames that replace the mouth while the person speaks (single-sprite frames in the sheet): SMUG per head, IDAH replaces frame 3
 const MOUTHS = { SMUG: [[6, 7, 8, 9], [12, 13, 14, 15], [19, 20, 21, 23], [12, 13, 14, 15], [32, 34, 35, 33], [32, 34, 35, 33]] };
@@ -566,16 +575,19 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
   // 91a6-91b2: for the Harkonnen captain (person 0x0C) once held ([10A7] bit 0x10) [0F0] = 0x0A, and 995f / 9aa2 add it to the sequence's word index: the sheet's
   // second set of sequences (5-9: the handcuffed captain) is used instead of the first (0-4)
   const heldOff = () => sheet === 'HARK' && (g.st[0x10a7] & 0x10) && H.seqs.length > 9 ? 5 : 0, lists = H.seqs[seq + heldOff()];
-  await Promise.all([...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(i => headPic(sheet, i)));
-  const src = document.createElement('canvas'); src.width = 320; src.height = 152; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false;
-  const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320, height: 152, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
+  const pieces = [...new Set(H.frames.flat().map(e => e[0] - 1)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  // HD sprites (switch): the head drawn at 4x from the hqx pieces - not for a vision's head (raw), which is drawn into its own 320 x 152 picture
+  const HDH = !raw && R.on('hdSprites') ? 4 : 1;
+  await Promise.all(pieces.map(i => headPic(sheet, i))); if (HDH > 1) await Promise.all(pieces.map(i => headPicHD(sheet, i)));
+  const src = document.createElement('canvas'); src.width = 320 * HDH; src.height = 152 * HDH; const sx = src.getContext('2d'); sx.imageSmoothingEnabled = false; sx.setTransform(HDH, 0, 0, HDH, 0, 0);
+  const p3 = crt && P3_OK && !raw, shown = h('canvas', { class: raw ? 'raw' : p3 ? 'p3c pic' : 'pic', width: 320 * HDH, height: 152 * HDH, style: raw ? 'z-index:2;position:absolute;left:0;top:0' : 'z-index:2' }), dx = shown.getContext('2d', p3 ? { colorSpace: 'display-p3' } : undefined);
   const fixedSeq = sheet === 'SMUG' || w.face != null || w.seq != null;
   // 9e12 / 9e75: with [47D0] set the mouth shape is offset by 4 per face in the sheet's last list (FRM1: 15 faces = 60 entries, FRM2/3: 17 = 68),
   // so a troop leader only ever uses his own four mouths
   const faceMouths = w.face != null && sheet !== 'SMUG' ? H.seqs[H.seqs.length - 1].slice(4 * seq, 4 * seq + 4) : null, faceMouthIds = faceMouths?.flat();
   let list = lists[0], tick = 0, up = !!V.cardUp, anim = null, last = V.cardLast || { n: null, purple: false };   // (what was on the card is kept across lines, so the right card lowers)
   let dropN = null; if (V.cardDrop) { V.cardDrop = false; dropN = last.n; const [, l] = CARDSEQ(sheet, seq, last.purple); anim = { lists: sheet === 'EMPR' ? [...H.seqs[l]].reverse() : H.seqs[l], i: 0 }; }   // 9b49: the card held over from the last line goes down first (talk)
-  const put = (k, x, y) => { const im = headPics[k]; if (im?.naturalWidth) sx.drawImage(im, x, y); };
+  const put = (k, x, y) => { const im = headPics[k]; if (!im?.naturalWidth) return; const hd = HDH > 1 ? headPicsHD[k] : null; if (hd?.naturalWidth) sx.drawImage(hd, x, y, im.width, im.height); else sx.drawImage(im, x, y); };   // (the HD piece in the original's place and size)
   const paint = () => {
     const vo = still ? null : voice, playing = !!vo && !vo.audio.paused && !vo.audio.ended;
     const lipV = playing && vo.lip.length ? vo.lip[Math.min(Math.floor(vo.audio.currentTime * 25), vo.lip.length - 1)] : null;   // one mouth shape per 40 ms of the voice
@@ -612,7 +624,7 @@ async function headCanvas(w, still = false, raw = false) {   // raw: without the
       sx.restore(); }
     if ((purple && cardOn && ids.includes(37)) || (sheet === 'EMPR' && cardOn && ids.includes(45))) { const c = cardFor(w) ?? V.cardText; if (c?.text) { V.cardText = c; const P = H.pal || [], col = k => P[k] ? `rgb(${P[k]})` : null, cw = c.id === 0x37 ? 0x3338 : 0x462c;
       c.text.split('\n').forEach((t, k) => smallText(sx, t, c.x, c.y + 7 * k, col(cw & 255), col(cw >> 8))); } }   // 9afb: the card's text at (x, y) in the small font (d075), colours from the record's 4th word (DS:1984 table: 0x462C for 0x30-0x36, 0x3338 for 0x37): low byte the glyph, high byte the cell (DNVGA 1bf5); a new line goes back to x and 7 rows down (d1d1)
-    dx.clearRect(0, 0, 320, 152); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
+    dx.clearRect(0, 0, shown.width, shown.height); dx.drawImage(p3 ? crtCanvas(src) : src, 0, 0);
   };
   // (the timer stops when the head leaves the page, not before it is put there: the intro builds the next head while the screen fades)
   paint(); clearInterval(headTimer);
@@ -1021,6 +1033,7 @@ function reactAtSpot(code, s, recIdx) {
   return spoke;
 }
 function roomMove(s, d, nb) {
+  if (V.comm?.back) return;   // OURS (sendAnywhere): the console seen on a call - Paul is not in the palace
   if (V.pendingLeave) { const p = V.pendingLeave; stopVoice(); return finishMove(p.s, p.nb); }   // an arrow while the remark on the way out is said: Paul goes on at once (the remark was one already)
   const st = g.st, bp = { up: 1, right: 2, down: 3, left: 4 }[d] ?? 1, from = V.kind === 'cave' ? V.rec : 1;
   const left = talkEnd(V.conv, true); V.conv = null; V.msg = '';   // 3f28 -> d2bd: the talk menu goes, its exit 97cf runs
@@ -1201,6 +1214,7 @@ document.addEventListener('click', e => {
 function drawSlots(sc, sheet, layout, slots, skip = null) {
   V.roomSpots = [];   // [47F8] filled again for this room seg000:3ae9 (the 23 person spots [47F8] cleared before a room is drawn)
   const markers = sheet.markers[layout] ?? [], n = markers.length;
+  const HDP = R.on('hdSprites');   // OURS (HD sprites): the people drawn from their 4x hqx versions (tools/build_hd.py, PERS), the original if one is missing
   // drawn in the script's marker order (as the SAL is played), so people further back come first and nearer ones cover them
   markers.forEach((m, mi) => { const w = slots[n - 1 - mi]; if (!w) return; { const pid = w.slot ?? w.id; if (pid < 23) V.figPos[pid] = [m.x, m.y]; } (V.roomSpots ??= [])[w.slot ?? w.id] = [m.x, m.y];   // 3d3c: the marker's position by the person's number (DS:47F8), kept for the close-up
     if (w.leader === 'ra') V.chiefIdx = w.slot - 15;   // 3d53: [476C] = the chief drawn last
@@ -1211,7 +1225,7 @@ function drawSlots(sc, sheet, layout, slots, skip = null) {
     // a figure is a pair of sprites drawn at the same place (the game draws 2n and 2n+1): usually the second is a tiny 4x3 detail, but the
     // third kind of Fremen chief (sprites 32 + 33) is a body plus a head-and-hands sprite
     for (const q of w === skip ? [] : [sp, sp2].filter(x => x && x.w > 10))   // (the speaker of a close-up is not drawn in the zoomed room: his head is the picture of him)
-      sc.append(h('img', { class: 'pers', src: 'assets/img/' + q.f, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${my / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:pixelated;${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
+      sc.append(h('img', { class: 'pers', src: (HDP ? 'assets/img/hd/' : 'assets/img/') + q.f, onerror: HDP ? e => { const im = e.target; if (/\/hd\//.test(im.src)) { im.style.imageRendering = 'pixelated'; im.src = fresh('assets/img/' + q.f); } } : null, style: `position:absolute;inset:auto;left:${m.x / 320 * 100}%;top:${my / 152 * 100}%;width:${q.w * 256 / f / 320 * 100}%;height:${q.h * 256 / f / 152 * 100}%;object-fit:fill;image-rendering:${HDP ? 'auto' : 'pixelated'};${m.f & 0x20 ? 'transform:scaleX(-1)' : ''}` }));
     if (m.ov) sc.append(h('img', { src: 'assets/rooms/' + m.ov })); });   // items drawn after the marker cover the person (pillars, desks)
 }
 // A conversation as in the game: clicking a person opens it (menu: Talk to me / Come with me or Stay here / What? / Stop talking).
@@ -1230,12 +1244,15 @@ function talk(w, topic) {
   if (topic == null && !fresh && V.conv.pages?.length) { const pg = V.conv.pages.shift(); V.msg = `${w.name}: ${fmtText(pg, st, placeNames(), ctx())}`; V.conv.pageNo = (V.conv.pageNo || 0) + 1; playSegment(V.conv.pageNo); V.talkUntil = Date.now() + 60 * pg.length; persist(); return render(); }
   if (topic === 5 || topic === 6) g.askStart();   // a1c4 before the reply to Come with me (95e2) / Stay here (9533)
   if (topic === 5 && w.leader === 'un') st[0x23] = rallyCheck();   // 95c1
+  const roomWas = st[0x0b]; if (V.conv?.remote) st[0x0b] = 8;   // OURS (sendAnywhere): on a call Duncan's lines are picked as if Paul were in the comms room, where the call's console is (cond 155's answer line, not 193's 'let's go to the communication room')
   const r = topic != null ? topicLine(st, dlg, w.id, topic) : talkOn(st, dlg, V.conv);
   if (topic === 5 || topic === 6) st[0x1b] = st[0x1b] + 1 & 255;   // 95ee / 953f: after the reply is picked, [1B] counts the request (Leto's "THAT'S ENOUGH!", Gurney's "as you insist")
   if (topic === 5) st[0x23] = 0;   // 95f2: the answer to COME WITH ME said, [23] back to 0 (for everyone: 95c1 and 95e2 both reach it)
   if (r) {
     if (noteOf(r) && dlg && !(dlg[r.off] & 0x80)) g.noteSaid(r.off, whoSays(r.off));   // the book collects it (a05e-a08d: its log)
+    if (r.tag === 622) noteRumour();   // OURS: 'There is a sietch not far from here {89}' (person 15, list 2: cond 622, [D6] 10-19 away) - remembered for the notebook and the map
     if (speak(st, dlg, r, e => ev.push(e), act => tradeAct(w, act, ev)) && topic == null) V.conv.ended = true;
+    st[0x0b] = roomWas;
     V.conv.menu = w.id === 13 && (r.flags_a & 15) === 4 ? 'offer' : w.id !== 13 && ((r.flags_a & 15) === 4 || (r.flags_a & 15) === 5) ? 'choice' : null;   // a244 / a248: offers and bills alike get the list DS:1FFE (ARGUE / ACCEPT / REFUSE / WHAT ?), [476D] telling them apart   // Duncan's action 4 lines (the offers) ask ARGUE / ACCEPT / REFUSE / WHAT? (DS:2000), his action 5 the bill's   // the lines that ask for an answer (a244 / a248: the menu DS:2000)
     if (topic === 5 && g.answeredYes && w.leader === 'un') { rallyLeader(w, ev);   // 961b-9652: the troop rallied, the talk goes on with it as a Fremen Chief:
       // [476C] = its place in the list DS:4758, person 15's record (10C8), its menu (090bd) and the panel's flip (d280)
@@ -1243,19 +1260,195 @@ function talk(w, topic) {
       if (nw) { (V.roomSpots ??= [])[nw.slot] = V.roomSpots[w.slot ?? w.id] ?? V.roomSpots[nw.slot]; /* the figure stays where he stood: the close-up's zoom (3d3c: [47F8] by person) goes on with the chief's number, the room is not drawn again in the middle of the talk */ if (V.figPos && V.figPos[w.slot ?? w.id]) V.figPos[nw.slot] = V.figPos[w.slot ?? w.id]; V.conv.slot = nw.slot; V.conv.n = nw.id; V.chiefIdx = nw.slot - 15; V.talkTo = nw; V.forceFlip = true; w = nw; } }
     else if (topic === 5 && g.answeredYes) { companionOn(w.id); ev.push(w.name + ' comes with you'); }   // 9608-9616 (the box when the talk ends: talkEnd)   // 9673 -> 969e: both places taken, the first companion stays behind; [23] = 0x64 + his picture, he says so (on the next click)   // 95f7: a1e2, joins only if the reply's action left [47A5] at FF
     if (topic === 6 && g.answeredYes) { g.chaniStays(w.id); companionOff(w.id); ev.push(w.name + ' stays here'); }   // 9556-9568 (the box when the talk ends: talkEnd)   // 9543: the same check for Stay here
-    const pages = (r.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
+    // OURS (sendAnywhere): on a call Duncan's reply to ACCEPT is said as line 34, 'OK that'll be done.' (cond 203, his answer to a bill paid), not line 23's
+    // 'let's go to the communication room at once...' (cond 192); line 23's own action (9 -> 2510: the load booked, [C0] / [1158]) has run above as it does
+    const said = V.conv.remote && w.id === 3 && r.tag === 192 ? lineRec(26, 203) ?? r : r;
+    const pages = (said.text || '').split('{FE}'); if (topic == null) V.conv.pages = pages.slice(1);
     V.conv.pageNo = 0;
     // 949f -> 9b49: before the next line of a talk (TALK TO ME, and the replies after ACCEPT / ARGUE / REFUSE: 2496 -> 24a0 -> 9472) a card held up
     // ([47E1] = 0x80) is lowered first, and the line waits for that (9b6e); the line's own action raises it again (a25b). MODEL: the subtitle shows at once
     if (topic == null && V.cardUp && HEADS) { const H = HEADS[w.headSheet ?? HEADSHEET[w.id]]; const sheet = w.headSheet ?? HEADSHEET[w.id], [, l] = CARDSEQ(sheet, headSeq(w), !!V.cardLast?.purple), ms = 80 * (H?.seqs[l]?.length ?? 0);
-      V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === r) { startVoice(w, r); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
-    else startVoice(w, r);
+      V.cardDrop = true; V.cardUp = false; const c = V.conv; setTimeout(() => { if (V.conv === c && c.last === said) { startVoice(w, said); V.talkUntil = Date.now() + 60 * (V.msg || '').length; } }, ms); }
+    else startVoice(w, said);
     if (w.id === 3 && (r.flags_a & 15) === 15 && st[0x2a] >= 0x10) { V.conv.answerEnd = true; const c = V.conv, len = Math.max(2500, 60 * (r.text || '').length);   // 'Ah! The answer has just come': 24b0 -> a1e8 ([47A8] + 1) ends the talk - once said, the picture is the room again, lit by the new message
-      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }
-    V.conv.last = r; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
+      (voice ? commVoiceDone(len) : commWait(len)).then(() => { if (V.conv === c && c.last === r) { if (c.remote) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; return messageAnywhere(); } talkEnd(c); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); persist(); render(); } }); }   // (OURS, a call: the message is read at once)
+    V.conv.last = said; V.msg = `${w.name}: ${fmtText(pages[0], st, placeNames(), ctx())}`
       + (HEADS && HEADSHEET[w.id] ? '' : V.conv.menu === 'offer' ? `  [price ${fmt(st[0x9d] * 10)} kg of spice]` : V.conv.menu === 'choice' && w.id === 3 && g.extra.m476d ? `  [bill ${fmt(g.w(0x20) * 10)} kg; our stock ${fmt(g.spice)} kg]` : '');
-  } else { talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
+  } else { st[0x0b] = roomWas; talkEnd(); V.conv = null; V.talkTo = null; room8Pic(); V.msg = topic != null ? '' : ''; if (V.pendingLeave && topic == null) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } }   // nothing left: the conversation closes by itself (real game)
   V.talkUntil = Date.now() + 60 * (V.msg || '').length; persist(); render();
+  if (V.conv?.remote && (g.w(0xc0) & g.w(0x1158))) { const c = V.conv, v0 = voice, len = Math.max(2500, 60 * (V.msg || '').length);   // OURS (sendAnywhere): his line after ACCEPT, then the load goes
+    // (his reply's voice starts only once the offer card is down, 9b49: wait for that voice to begin, then to end - not the last line's, already over)
+    (async () => { const t0 = Date.now(); while (V.conv === c && voice === v0 && Date.now() - t0 < 3000) await commWait(40);
+      if (voice !== v0) await commVoiceDone(8000); else await commWait(Math.max(0, len - (Date.now() - t0)));
+      if (V.conv === c) { stopVoice(); V.conv = null; V.talkTo = null; V.msg = ''; sendAnywhere(); } })(); }
+}
+// OURS, remaster switch 'sendAnywhere' (docs/REMASTER_PLAN.md 1): while the Emperor's demand is open ([BF] bit 0x10, 20d2 / 25b6; not in the war, [C2]) and
+// there is spice ([A0]), 'Answer the Emperor' in any room calls Duncan: his own spice talk (list 2, script 26: 'The Emperor asked for a spice
+// shipment...', action 8 -> 2239 the four loads) with ARGUE / ACCEPT / REFUSE as in the palace (a244, 24ee). An accepted load ([C0], [1158]: 2510) is sent at
+// once (2566 deliver) with the send scene (25dd) shown in the palace's comms room, and the view goes back to where Paul is: he does not move.
+const canCallDuncan = () => R.on('sendAnywhere') && (V.desert || here()?.k !== 0) && !!(g.st[0xbf] & 0x10)   /* not at the palace (out in the desert counts as away, whatever place he left last): Duncan and the comms room are there */ && !g.st[0xc2] && g.w(0xa0) > 0 && !(g.w(0xc0) & g.w(0x1158));
+function callDuncan(open = false) {
+  stopVoice(); V.msg = ''; const w = { id: 3, name: PEOPLE[3] };
+  V.conv = newTalk(3); V.conv.script = 26; V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = open; V.conv.ptr = 6; g.st[0x19] = 0; g.st[0x1b] = 0;   // 947a: as at a talk's start   (open: the call goes on from the Emperor's message, no new SN 0A)   (ptr 6, OURS: the talk starts at 'The Emperor asked for a spice shipment didn't he?' (cond 175, action 8 -> 2239 the offers), not at line 0's stock card)
+  talk(w);
+}
+// OURS (sendAnywhere): the call opens on the Emperor's latest demand (message 0x0B number 2-6: the demand, 20d2, or a late reminder, 20a4) in the
+// call's window, as the console shows it (290b-296f, commPick: his line said and its action run, [E9] the caller). Unread, it is VIEW NEW MESSAGES
+// (283a: marked read, [BF] bit 0x20 by 2945-2951, the comms notice dropped); already read, MESSAGES ALREADY SEEN (283e). VIEWED (29b8: [EB] = [C9])
+// then hands the call to Duncan's spice talk.
+const isDemand = m => (m.ax & 0x3f) === 0x0b && (m.ax >> 8) >= 2 && (m.ax >> 8) <= 6;
+function sendSpiceCall() { const m = g.mail.inbox.filter(isDemand).pop(); if (m) return callEmperor(m, true); const o = g.mail.seen.filter(isDemand).pop(); if (o) return callEmperor(o, false); callDuncan(); }
+async function callEmperor(m, isNew, last = false) {   // last: the reply, after which the call ends
+  stopVoice(); V.cardUp = false; V.cardLast = null; V.cardText = null;   // no card left over from an earlier talk to lower on his head
+  const st = g.st, sender = senderOf(m), w = { id: sender, name: PEOPLE[sender] };
+  if (isNew) { g.extra.alert = null; g.noticeRemove(a => (a & 255) === 1); g.mailRead(m); }   // 2a7f; 292f-2951
+  st[0x24] = m.ax >> 8; const line = lineFor(st, sender, 4), text = line ? fmtText(line.text, st, placeNames()) : emperorText(m); st[0x24] = 0;
+  if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);
+    speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // as commPick (9f9e -> a055)
+  st[0xe9] = sender;
+  noteLog(`${PEOPLE[sender]} (message): ${text}`); const mail = { line, text, isNew, last, stage: 'call', o: { glow: 2, tick: 0, flick: true, portrait: null } };
+  V.conv = newTalk(sender); V.conv.slot = sender; V.conv.remote = true; V.conv.callOpen = true; V.conv.mail = mail; V.talkTo = w; V.msg = ''; persist();
+  const c = V.conv, live = () => V.conv === c, paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
+  await render();
+  playNoticeVoice(isNew ? 'PZ02AI' : 'PZ02BI'); const t0 = Date.now();   // 283a / 283e -> 2848: the voice 0x2A ('searching new messages', unread) / 0x2B (old, already read), then 2806: 20 pictures of static, 9 ticks apart
+  for (let n = 0; n < 20 && live(); n++) { await paint({ glow: 2, tick: n, flick: true, portrait: null }); await commWait(Math.max(0, t0 + (n + 1) * 45 - Date.now())); }
+  if (!live()) return; await commVoiceDone(5000);
+  playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1: the caller announced (0x1A + the sender), 27a1: the glow fades in
+  for (let n = 0; n < 13 && live(); n++) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
+  if (!live()) return; await commVoiceDone(5000);
+  await insetDissolve(mail.o, { glow: commFade(12), tick: 0, flick: false, portrait: sender }, () => playSfx(10)); mail.o = { glow: commFade(12), tick: 0, flick: false, portrait: sender };   // 28b5: his picture (sprite 0x1E + sender), SN 0A - transition 8 inside the call's window only
+  if (!live()) return; await commWait(600);   // as commPick: the picture stays, then the close-up at once
+  mail.stage = 'show'; V.conv.last = line; if (line) startVoice(w, line); V.msg = `${w.name}: ${text}`; persist(); render();   // 296f -> 96f1: he speaks, the canister showing the amount
+}
+// Transition 8 (the LFSR dissolve, as lfsrDissolve: 15 bits, taps 0x4400, two pixels a step, 150 steps every 5 ms) inside the call's window only: the
+// console's picture without and with the caller. (lfsrDissolve snapshots the whole scene at 320 x 152, which blurred the rest of the view while it ran.)
+async function insetDissolve(o1, o2, sound) {
+  const mk = async o => { const c = h('canvas', { width: 320, height: 152 }); await commPaint(c, o); return c; };
+  const a = await mk(o1), b = await mk(o2), cv = document.querySelector('#scene canvas.callcomm'); if (!cv) return;
+  const ctx = cv.getContext('2d'), out = a.getContext('2d').getImageData(0, 0, 320, 152), now = b.getContext('2d').getImageData(0, 0, 320, 152), N = 320 * 152;
+  sound?.(); let reg = 1, done = 0; const t0 = performance.now(), total = 32767;
+  await new Promise(res => { const tick = () => { if (!cv.isConnected) return res();
+    const to = Math.floor((performance.now() - t0) / 5) * 150;
+    while (done < to && done < total) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const c = reg & 1; reg >>= 1; if (c) reg ^= 0x4400; done++; }
+    ctx.putImageData(out, 0, 0); if (done >= total) res(); else setTimeout(tick, 16); }; tick(); });
+}
+async function emperorViewed() {   // 29b8 (Viewed) as commEnd: 29b2 his picture on the console again (28b5, SN 0A), 29b5 -> 28e1 transition 8 to the console without him, 2773 the glow out (SN 09, 5 steps)
+  const c = V.conv, mail = c?.mail; if (!mail || mail.stage !== 'show') return; stopVoice();
+  V.cardUp = false; V.cardLast = null; V.cardText = null;   // the canister is the Emperor's: Duncan's head starts with no card to lower (else his ledger, the bill, shows as it goes down)
+  if (mail.isNew) g.st[0xeb] = g.st[0xc9];   // 2999
+  const live = () => V.conv === c, glow = commFade(12), paint = async o => { mail.o = o; const cv = document.querySelector('#scene canvas.callcomm'); if (cv) await commPaint(cv, o); };
+  mail.stage = 'call'; c.last = null; V.msg = ''; mail.o = { glow, tick: 0, flick: false, portrait: c.n }; await render(); playSfx(10); await commWait(300);
+  if (!live()) return; await insetDissolve(mail.o, { glow, tick: 0, flick: false, portrait: null }); mail.o = { glow, tick: 0, flick: false, portrait: null };
+  playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await paint({ glow: commFade(n), tick: n, flick: true, portrait: null }); await commWait(45); }
+  if (!live()) return; V.conv = null; V.talkTo = null; if (mail.last) { V.msg = ''; persist(); return render(); } callDuncan(true);   // then Duncan in the window, without SN 0A (2.5 s, it ran under his first line)
+}
+async function sendAnywhere() {
+  const load = g.w(0xc0) & g.w(0x1158); if (!load) return;
+  g.deliver(load); persist();
+  const w = { id: 3, name: PEOPLE[3] }; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.conv.callOpen = true; V.conv.send = { last: null }; V.talkTo = w; V.msg = ''; await render();
+  await insetSend(); if (!V.conv?.send) return; V.conv = null; V.talkTo = null; callAfterSend();
+}
+// OURS (sendAnywhere): the send scene (25dd-26a3, as commSend) inside the call's window: the incoming-call static (2806), the glow in (25e0), Arrakis on the
+// screen (25e6-25f7, transition 8, SN 0A), the space scene by transition 6 (25fd-2605) and its 24 steps (2608), voice 0x27 (2619), the carrier and SN 01
+// (2636-265c), the 25 steps back (2666), the room again (2677-268d, SN 0A; 2690 transition 8) and the glow out (26a3 -> 2773, SN 09). The transitions
+// are done on the window's own picture, not the whole view.
+// a plain 320 x 152 frame onto a call-window canvas with the CRT look: in Display-P3 drawn through crtCanvas (the 'p3c' pictures carry the look
+// themselves), otherwise the CSS filter does it ('pic', #scene.crt canvas.pic)
+const callP3 = () => crt && P3_OK;
+function drawCall(cv, f) { const x = cv.getContext('2d', callP3() ? { colorSpace: 'display-p3' } : undefined); x.clearRect(0, 0, 320, 152); x.drawImage(callP3() ? crtCanvas(f) : f, 0, 0); }
+const callCanvas = cls => h('canvas', { class: (callP3() ? 'p3c pic ' : 'pic ') + cls, width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' });
+const room8File = () => { const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7]; return r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null; };
+async function insetSend() {
+  const c = V.conv, s = c.send, live = () => V.conv === c, file = room8File(), roomIm = file ? await loadImg('assets/rooms/' + file) : null;
+  const base = { glow: 1, tick: 0, flick: false, portrait: null, planet: false, space: null };
+  const comp = async o => { const off = h('canvas', { width: 320, height: 152 }); await commPaint(off, { ...base, ...o }); const out = h('canvas', { width: 320, height: 152 }), x = out.getContext('2d');
+    if (o.space == null && roomIm?.naturalWidth) x.drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); x.drawImage(off._src ?? off, 0, 0); return out; };   // the frames are plain (commPaint's own source, without its CRT pass); the look is put on at display (put)
+  const put = f => { s.last = f; const cv = document.querySelector('#scene canvas.callsend'); if (cv) drawCall(cv, f); };
+  const show = async o => put(await comp(o));
+  const mosaic = async (f, sizes) => { const px = f.getContext('2d').getImageData(0, 0, 320, 152); let k = 0;   // transition 6 (as mosaicEffect), on the window's picture
+    for (const b of sizes) { const offs = MOSAIC_OFFS[b], t0 = performance.now();
+      while (performance.now() - t0 < 180 && live()) { const off = offs[k++ % offs.length], ox = off % 320, oy = Math.floor(off / 320), o = h('canvas', { width: 320, height: 152 }), ox2 = o.getContext('2d'), out = ox2.createImageData(320, 152);
+        for (let y = 0; y < 152; y += b) for (let x = 0; x < 320; x += b) { const i = (Math.min(151, y + oy) * 320 + Math.min(319, x + ox)) * 4;
+          for (let yy = y; yy < Math.min(152, y + b); yy++) for (let xx = x; xx < Math.min(320, x + b); xx++) { const j = (yy * 320 + xx) * 4; out.data[j] = px.data[i]; out.data[j + 1] = px.data[i + 1]; out.data[j + 2] = px.data[i + 2]; out.data[j + 3] = 255; } }
+        ox2.putImageData(out, 0, 0); put(o); await commWait(45); } } };
+  const dissolve = async (a, b, sound) => { const out = a.getContext('2d').getImageData(0, 0, 320, 152), now = b.getContext('2d').getImageData(0, 0, 320, 152), N = 320 * 152;   // transition 8 (as lfsrDissolve)
+    sound?.(); let reg = 1, done = 0; const t0 = performance.now();
+    while (done < 32767 && live()) { const to = Math.floor((performance.now() - t0) / 5) * 150;
+      while (done < to && done < 32767) { for (const p of [reg, reg + 0x7fff]) if (p < N) for (let k = 0; k < 4; k++) out.data[p * 4 + k] = now.data[p * 4 + k]; const q = reg & 1; reg >>= 1; if (q) reg ^= 0x4400; done++; }
+      const o = h('canvas', { width: 320, height: 152 }); o.getContext('2d').putImageData(out, 0, 0); put(o); await commWait(16); }
+    put(b); };
+  for (let n = 0; n < 20 && live(); n++) { await show({ glow: 2, tick: n, flick: true }); await commWait(45); }   // 2806
+  for (let n = 0; n < 13 && live(); n++) { await show({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 25e0
+  const glow = commFade(12); if (!live()) return;
+  await dissolve(s.last, await comp({ glow, planet: true }), () => playSfx(10)); await commWait(500);   // 25e6-25f7
+  if (!live()) return; await mosaic(s.last, [2, 4, 8]); const sp = await comp({ space: 24 }); await mosaic(sp, [8, 4, 2]); put(sp);   // 25fd-2605
+  for (let k = 23; k >= 0 && live(); k--) { await show({ space: k }); await commWait(60); }   // 2608-2617
+  if (!live()) return; playNoticeVoice('PZ027I'); await commWait(1000); await commVoiceDone(5000);   // 2619-2633
+  playSfx(1, [18 * 0.06]); for (const e of SHIP) { if (!live()) return; await show({ space: 0, ship: e }); await commWait(60); }   // 2636-265c
+  await show({ space: 0 });
+  for (let k = 1; k <= 25 && live(); k++) { await show({ space: k }); await commWait(60); }   // 2666-2675
+  if (!live()) return; await mosaic(s.last, [2, 4, 8]); const rm = await comp({ glow, planet: true }); playSfx(10); await mosaic(rm, [8, 4, 2]); put(rm);   // 2677-268d
+  await dissolve(rm, await comp({ glow }));   // 2690-269e
+  playSfx(9); for (let n = 4; n >= 0 && live(); n--) { await show({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
+}
+// OURS (sendAnywhere): after the send scene the call comes back as the room's reaction would (35e3 -> 36ee -> 3520, [23] = 5): Duncan's list 4 line
+// ('The spice has been shipped. Now let's wait for the Emperor's reaction.'), the talk then open from his first list as in the palace, so his
+// 'Ah! The answer has just come' (action 15 -> 24b0: the Emperor's message posted) comes on a later TALK TO ME.
+function callAfterSend() {
+  const st = g.st, w = { id: 3, name: PEOPLE[3] }, room = st[0x0b]; st[0x23] = 5; prep(st, 3);
+  st[0x0b] = 8; const r = lineFrom(st, g.dlg ? g.dlg.slice() : null, 3, 4)?.line; st[0x0b] = room; if (!r) { persist(); return render(); }   // the send was seen in the comms room: his reaction is the one for Paul there ([0B] = 8: cond 155, 'The spice has been shipped...'), not cond 208's 'we have to go together to the communication room'
+  const ev = []; V.conv = newTalk(3); V.conv.slot = 3; V.conv.remote = true; V.talkTo = w; st[0x19] = 0; st[0x1b] = 0;
+  speak(st, g.dlg, r, e => ev.push(e), a => tradeAct(w, a, ev)); V.conv.last = r; startVoice(w, r);
+  V.msg = `${w.name}: ${fmtText(r.text.replace(/\{FE\}/g, ' '), st, placeNames(), ctx())}`; persist(); render();
+  // then at once his answer line (list 1 line 5, cond 155: 'Ah! The answer has just come...', action 15 -> 24b0 posts the Emperor's reply), read on the
+  // call (messageAnywhere) - in the palace it comes on the next TALK TO ME; on a call his other lines would come between
+  const c = V.conv, readMs = Math.min(4000, 50 * V.msg.length); (async () => { await Promise.all([commVoiceDone(8000), commWait(readMs)]); await commWait(400); if (V.conv !== c) return; c.script = 25; c.ptr = 5; V.talkUntil = 0; talk(w); })();
+}
+// OURS (sendAnywhere): after 'Ah! The answer has just come. Let's have a look at this message!' on a call, the console's VIEW NEW MESSAGES (283a) in the
+// palace's comms room, as Paul would there; when it is closed (29b8 / 29d4) the view goes back to where Paul is.
+async function messageAnywhere() {   // the Emperor's reply (posted by 24b0) in the call's window, as his demand: VIEWED ends the call
+  const m = g.mail.inbox.filter(m => (m.ax & 0x3f) === 0x0b).pop(); if (!m) { persist(); return render(); }
+  callEmperor(m, true, true);
+}
+// OURS (sendAnywhere): Duncan on a call, in the frame the game uses for its map inset (line action 13, a28e: PALPLAN sprite 7 at (168, 23), DS:22E4;
+// the window (176, 32)-(288, 88), DS:22F4), moved to the top right corner (frame at (190, 0), the window 8, 9 inside it as in the game): the palace comms room with its console lit for a call (room 8's third picture, [1248] = 0x28) and his
+// talking head over it, scaled to the window. The call opens with the console's call sound (SN 0A) and closes with SN 09.
+// OURS (sendAnywhere): the call's frame is PALPLAN sprite 7 (the map inset's) in the control panel's colours, as the palace plan draws the PALPLAN sprites
+// (18ee: entries 240-254 are the panel's 15 colours, panel.js drawPlan) - so it matches the panel at any hour and in any room. (The map inset takes the
+// screen's own 240-254, black and one purple outdoors.)
+let frameBin = null; const frameCache = {};
+async function callFrame() {
+  frameBin ??= new Uint8Array(await fetch(fresh('assets/panel/PALPLAN_007.bin')).then(r => r.arrayBuffer()).catch(() => new ArrayBuffer(0)));
+  if (frameBin.length !== 130 * 74) return null;
+  const pal = panelPal(), key = JSON.stringify(pal); if (frameCache[key]) return frameCache[key];
+  const c = h('canvas', { width: 130, height: 74 }), x = c.getContext('2d'), im = x.createImageData(130, 74);
+  for (let i = 0; i < frameBin.length; i++) { const v = frameBin[i]; if (!v) continue; const col = pal[v - 239] ?? [0, 0, 0]; im.data.set([col[0], col[1], col[2], 255], 4 * i); }
+  x.putImageData(im, 0, 0); return frameCache[key] = c.toDataURL();
+}
+async function callInset(w) {
+  const pal = g.sietch(0), r8 = areaOf(pal)?.rooms[7], file = r8 ? salOf(pal).files[(0x28 - 1) & 15] ?? salOf(pal).files[r8.layout] : null;
+  const pc = (v, d) => `${v / d * 100}%`, box = h('div', { style: 'position:absolute;inset:0;z-index:5;pointer-events:none' });
+  const win = h('div', { style: `position:absolute;left:${pc(198, 320)};top:${pc(9, 152)};width:${pc(112, 320)};height:${pc(56, 152)};overflow:hidden;background:#000` });
+  const inner = h('div', { style: `position:absolute;left:0;width:100%;top:${pc((56 - 112 * 152 / 320) / 2, 56)};height:${pc(112 * 152 / 320, 56)}` });   // the room's 320 x 152 at the window's width
+  const roomIm = file && callP3() ? await loadImg('assets/rooms/' + file) : null;
+  const room = () => { if (!file) return null; if (roomIm?.naturalWidth) { const raw = h('canvas', { width: 320, height: 152 }); raw.getContext('2d').drawImage(roomIm, 0, 0, 320, 152, 0, 0, 320, 152); const cv = callCanvas('callroom'); drawCall(cv, raw); return cv; }   // in Display-P3 the room through crtCanvas like the other pictures
+    return h('img', { src: 'assets/rooms/' + file, style: `position:absolute;left:0;top:0;width:100%;height:${200 / 152 * 100}%;object-fit:fill` }); };   // the room file is 320 x 200 (the game's 152 rows, then black): its 152 rows fill the box
+  const mail = V.conv.mail;
+  if (V.conv.send) {   // the send scene in the window (insetSend)
+    const cv = callCanvas('callsend'); if (V.conv.send.last) drawCall(cv, V.conv.send.last);
+    inner.append(...[room(), cv].filter(Boolean));
+  } else if (mail && mail.stage !== 'show') {   // the Emperor's call as the console plays it (2806, 27a1, 28b5): the static, the glow, his picture on the screen
+    const cv = h('canvas', { class: 'pic callcomm', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, mail.o);
+    inner.append(...[room(), cv].filter(Boolean));
+  } else if (mail) {   // 96f1 -> 3af9: the room again without the picture, blown up 4 times at the caller's spot (DS:225D, as in the comms room), his head over it
+    const [px] = COMM_PORTRAIT[w.id] ?? [157, 12], dx = Math.min(0xf0, px), by = 9;
+    const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;inset:0;width:100%;height:100%' }); await commPaint(cv, { ...mail.o, portrait: null, flick: false });   // ('pic': the CRT filter, #scene.crt canvas.pic)
+    inner.append(h('div', { style: `position:absolute;inset:0;overflow:hidden;transform:scale(4);transform-origin:${(4 * dx / 3) / 320 * 100}% ${(4 * by / 3) / 152 * 100}%` }, ...[room(), cv].filter(Boolean)), await headCanvas(w));
+  } else inner.append(...[room(), await headCanvas(w)].filter(Boolean));
+  win.append(inner);
+  const fr = await callFrame(); if (fr) box.append(win, h('img', { src: fr, style: `position:absolute;left:${pc(190, 320)};top:${pc(0, 152)};width:${pc(130, 320)};height:${pc(74, 152)};image-rendering:pixelated` })); else box.append(win);
+  if (!V.conv.callOpen) { V.conv.callOpen = true; playSfx(10); }
+  return box;
 }
 // The smuggler's offer (Accept / Argue / Refuse) and Duncan's bill (Pay / Refuse / Later): set the answer as the game does, then the walk goes on
 // seg000:2ccf (after Stilgar's action 8): [0A] bit 3; if the answer was ACCEPT ([9F] = 1): with charisma under 100 the Water of Life kills Paul (game over,
@@ -1301,8 +1494,10 @@ function overpower(w, captive) {
   const r = lineFor(st, 16, 5); if (r) { V.msg = `${w.name}: ${fmtText(r.text, st, placeNames())}`; V.talkUntil = Date.now() + 60 * V.msg.length; if (V.conv) V.conv.last = r; playNoticeVoice(noticeVoice(w.troopO ? 15 : w.id, r)); }
   persist(); render();
 }
-const stopTalk = () => { talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
+const stopTalk = () => { if (V.conv?.remote) playSfx(9); else talkEnd(); V.conv = null; V.talkTo = null; V.msg = ''; room8Pic(); if (V.pendingLeave) { const p = V.pendingLeave; return finishMove(p.s, p.nb); } render(); };   // (a talk on the way out: Paul goes on when it is closed)
 function convCmds(w) {
+  if (V.conv?.send) return [];   // OURS (sendAnywhere): no rows while the send scene plays in the call's window
+  if (V.conv?.mail) { const c = V.conv; if (c.mail.stage !== 'show') return []; return [[COMMAND1[0xd8], emperorViewed], [COMMAND1[0x94], () => { if (c.mail.line) startVoice(w, c.mail.line); }]]; }   // OURS (sendAnywhere): the Emperor's message on the call - Viewed, WHAT ? (1FF2)
   const comp = g.st[0xfd8 + 16 * w.id + 15] & 0x40, wh = ['What?', () => what(w)];
   // 90bd: the second line by the speaker: the leader of a troop not rallied (0x0E) WORK FOR ME (95c1), RALLY ME once [0A] bit 4 is set; a rallied
   // troop's leader (0x0F) GIVE ORDERS TO TROOP (5a03)
@@ -1324,6 +1519,7 @@ function convCmds(w) {
   if (V.conv?.menu === 'choice') { const pick = v => () => { g.st[0x9f] = v; g.st[0x1a] = g.st[0x1a] + 1 & 255; V.conv.menu = null;
       /* Duncan does not join by himself: Paul has to ask COME WITH ME, else he stays and says 'Paul! don't forget we have to go together to the communication room' when Paul leaves (the user's play of the original) */   // (the load itself is set by the line 'OK Paul, let's go to the communication room' - action 9, 24ee: [C0] = [B4 + 2 x (([1A] - 1) & 3)], [1158] = FFFF)
       talk(w); }; return [[COMMAND1[0xf0], pick(3)], [COMMAND1[0xee], pick(1)], [COMMAND1[0xef], pick(2)], wh]; }   // DS:2000 as the original shows it: ARGUE, ACCEPT, REFUSE, " WHAT ? "
+  if (V.conv?.remote) return [[`${w.name}: Talk to me`, () => talk(w)], ['What?', () => what(w)], ['Disconnect', stopTalk]];   // (OURS: a call ends with DISCONNECT)   // OURS (sendAnywhere): Duncan on a call cannot come along
   const c0 = V.conv?.come ?? comp;   // 90bd builds the talk menu once, when the talk starts: COME WITH ME stays COME WITH ME after he joins (the traced talk with Duncan)
   return [[`${w.name}: Talk to me`, () => talk(w)], [`${w.name}: ${c0 ? 'Stay here' : 'Come with me'}`, () => talk(w, c0 ? 6 : 5)],
     ['What?', () => what(w)],
@@ -1444,7 +1640,8 @@ let noticeLast = null;
 // (DNVGA entry 29, zmap.js) centred on the place ([197C] / [197E] = its x and row, 5b55) in the rectangle (176, 32)-(288, 88) (DS:22F4), and the place's
 // marker (62fe). The map inside the window is the driver's own flat blit (b714 -> 23EB, zmap.js flatMap, docs/ENGINE.md section 7).
 async function mapInset(place, palette = null) {
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d');
+  const IK = !palette && R.on('hdSprites') ? 4 : 1;   // (HD sprites, not in a vision: drawn at 4x through a scale, the map smoothed)
+  const cv = h('canvas', { class: 'pic', width: 320 * IK, height: 152 * IK, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), x = cv.getContext('2d'); x.setTransform(IK, 0, 0, IK, 0, 0); x.imageSmoothingEnabled = false;
   const s = g.sietchByPtr(place); await groundCanvas();
   const VP = palette;   // the frame and the marker are palette pixels: in a vision VIS's palette (blue); otherwise their own exported pictures
   const sp = async (url, w, hh, X, Y) => { if (!VP) { const im = new Image(); im.src = fresh(url.replace('panel/', 'img/').replace('.bin', '.png')); try { await im.decode(); } catch {} return [im, X, Y]; }
@@ -1462,7 +1659,7 @@ async function mapInset(place, palette = null) {
   const view = { xw: g.w(place + 2), row: s.y }, cols = palette ? ZRAW : ZCOL, im = x.createImageData(WW, WH);
   const fm = flatMap(M, T, WW, WH, view.row, view.xw); view.row = fm.row;   // b714 -> 23EB (zmap.js): the rows, the centre row held, the rim near the poles
   for (let i = 0; i < WW * WH; i++) { const c = cols[fm.idx[i]] ?? [0, 0, 0], o = 4 * i; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; }
-  const win = h('canvas', { width: 320, height: 152 }), f = win.getContext('2d'); f.putImageData(im, W0, Y0);
+  const win = h('canvas', { width: 320 * IK, height: 152 * IK }), f = win.getContext('2d'); f.setTransform(IK, 0, 0, IK, 0, 0); f.imageSmoothingEnabled = false; if (IK > 1) f.drawImage(hdMapPic(im), W0, Y0, WW, WH); else f.putImageData(im, W0, Y0);
   const wOf = r => T.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   const SP = (xw, row) => [CX + Math.floor((((xw - view.xw) << 16) >> 16) * 2 * wOf(row) / 65536), CY + (row - view.row)];
   const at = async (k, px, py) => { const im2 = await onmap(k); if (im2?.naturalWidth) f.drawImage(im2, Math.round(px - im2.width / 2), Math.round(py - im2.height / 2)); };
@@ -1476,7 +1673,7 @@ async function mapInset(place, palette = null) {
   const mk = h('canvas', { width: 10, height: 16 }); { const b = new Uint8Array(await fetch(fresh('assets/panel/ICONES_054.bin')).then(r => r.arrayBuffer())), mx = mk.getContext('2d'), im3 = mx.createImageData(10, 16);
     for (let i = 0; i < 160; i++) { const c = b[i] === 236 ? [0, 0, 144] : b[i] === 239 ? [80, 96, 240] : null; if (c) im3.data.set([...c, 255], 4 * i); } mx.putImageData(im3, 0, 0); }
   f.drawImage(mk, CX - 5, CY - 16);   // 62fe: standing on the place (y - its height)
-  x.drawImage(win, W0, Y0, WW, WH, W0, Y0, WW, WH);   // only what falls inside the window
+  x.drawImage(win, W0 * IK, Y0 * IK, WW * IK, WH * IK, W0, Y0, WW, WH);   // only what falls inside the window
   return cv;
 }
 // The notice's voice (seg000:2c4a -> 9ef1 -> 9efd, [47DC] = 1 -> a6f8): the speaker's letter ('A' + person, 'O' from 14 on) and number 0x3E7 + the
@@ -1498,7 +1695,7 @@ function noticeText() {
   if (!line) return null;
   let who = PEOPLE[n.who] ?? '';
   if (n.who >= 0x0e && p) { const t = n.code === 0x0e ? g.troop(2) : g.troops.find(t => t.id === st[p.o + 9]); if (t) who = `Troop ${t.id} leader`; }
-  return `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`;
+  const said = `${who}: "${fmtText(line.text, st, p ? p.name.split('-') : placeNames())}"`; noteLog(said); return said;
 }
 const ctx = () => V.talkTo?.troopO ? { fields: true, days: g.jobDays } : { item: T.ITEMS[T.itemNow(g.st)] };   // a troop leader's lines read the words 31f6 set ([11F1]..)
 const lineByTag = (sc, tag) => fmtText(rawLine(sc, tag), g.st, placeNames());
@@ -1590,7 +1787,7 @@ async function commPick(m) {   // 290b: the message picked; 2956-296f: its calle
   const ax = m.ax ?? ((m.n - 156) << 8 | 0x0b); st[0x24] = ax >> 8; const line = lineFor(st, sender, 4); const text = line ? fmtText(line.text, st, placeNames()) : (m.ax ? mailText(m) : emperorText(m)); st[0x24] = 0;
   if (line) { const ev = []; if (noteOf(line) && g.dlg && !(g.dlg[line.off] & 0x80)) g.noteSaid(line.off, sender);   // the book collects it (a05e-a08d: its log)
     speak(st, g.dlg, line, e => ev.push(e), a => g.lineAction(a, sender)); for (const e of ev) g.say(e); }   // 9f9e -> a055: the line's own action (the Emperor's first: action 11 = the next chapter, so Duncan speaks of the message) and it is marked said
-  Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; persist(); await render();
+  Object.assign(c, { stage: 'call', m, sender, line, text, roomMenu: false }); st[0xe9] = sender; noteLog(`${PEOPLE[sender]} (message): ${text}`); persist(); await render();
   playNoticeVoice('PZ0' + (0x1a + sender).toString(16).toUpperCase().padStart(2, '0') + 'I');   // 28a1's announcement: 0x1A + the sender
   for (let n = 0; n < 13 && V.comm === c; n++) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }
   c.glow = commFade(12);   // 27a1: the last step leaves the glow at level 6 (bright), where it stays while the caller is on the screen (nothing sets it back before 2773)
@@ -1616,13 +1813,15 @@ async function commSend() {   // 25dd-26a3: the spice leaves: the incoming-call 
   if (V.comm !== c) return; await mosaicEffect([2, 4, 8]); c.space = null; c.planet = true; c.unseen = null; room8Pic(true); await render();   /* 2677: [47A9] = 1, then the room drawn (2db1 -> 2efb): the bright console (0x28) */ playSfx(10); await mosaicEffect([8, 4, 2]);   // 2677-268d: the room drawn (2db1), transition 6 with Arrakis redrawn (2555, SN 0A)
   await lfsrDissolve(async () => { c.planet = false; await render(); });   // 2690-269e: the room again, transition 8 with its redraw (26a6)
   playSfx(9); for (let n = 4; n >= 0 && V.comm === c; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); }   // 26a3 -> 2773
+  if (V.comm === c && c.back) { V.comm = null; V.msg = ''; V.conv = null; Object.assign(V, c.back); persist(); await render(); callAfterSend(); return; }   // OURS (sendAnywhere): back where Paul is, the call again
   if (V.comm === c) { V.comm = null; V.msg = ''; V.conv = null; persist(); await render(); reactAtSpot(5, here(), 8); persist(); render(); }   // 35e3 -> 36ee -> 3520: after the scene the people in the room greet ([23] = 5): Duncan - 'The spice has been shipped. Now let's wait for the Emperor's reaction.'
 }
 async function commEnd(viewed) {   // 29b8 (Viewed): the glow fades out (2773: SN 09, 5 steps), the room again, the people react; Cancel (29d4) leaves at once
   const c = V.comm; if (!c) return; stopVoice(); const had = c.portrait != null || c.stage === 'show';
   if (c.stage === 'show') { c.stage = 'call'; await render(); playSfx(10); await commWait(300); await lfsrDissolve(async () => { c.portrait = null; await render(); }); }   // 29b2: 28b5 draws the portrait on the screen again and starts SN 0A; 29b5 -> 28e1: transition 8 with the room (2dd3) redraw   // the room again with the caller, who goes the way he came (the user's recording)
   if (had) { playSfx(9); for (let n = 4; n >= 0; n--) { await commLive({ glow: commFade(n), tick: n, flick: true }); await commWait(45); } }
-  V.comm = null; room8Pic();
+  V.comm = null; if (c.back) { Object.assign(V, c.back); if (viewed) g.st[0xeb] = g.st[0xc9]; persist(); render(); return; }   // OURS (sendAnywhere): the message read, back where Paul is (2999 as below)
+  room8Pic();
   if (!viewed) { persist(); render(); return; }
   // Viewed (2993: al = 6): 2999 [EB] = [C9] (the new messages left: Stilgar's reminder), 29be [23] = 6, the room drawn again (29c4 / 29c7) and at once
   // 2dd3 -> 35ad -> 36ee -> 3520: the people there react (Thufir on the Baron, Feyd or the Emperor) - no click in between
@@ -1708,10 +1907,13 @@ async function drawParked(octx, s, takeoff, parked = null, landing = false) {
 // take-off (seg000:47ce): the counter steps 0 -> 0x20 (the loop at 47fb draws, waits 0x14 ticks = 0.1 s at 200 Hz, then adds 1 until 0x21), the sound (audio_start_voc at 47f6) starting just before the first; landing (48e5) runs it back from 0x1F. All the frames
 // are built (and colour-converted) before the first is shown, then played on one steady clock, so a slow frame cannot stall the others
 const TKCACHE = new Map();
+// OURS (HD sprites): the ornithopters' layer at 4x by xBR, made in the page from the 320 x 152 one after the time of day's colours are in (the
+// sprites are recoloured by the sky's palette, so they cannot be scaled at build time)
+function orniHD(src) { if (!R.on('hdSprites')) return src; const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 608; cv.getContext('2d').putImageData(xbrScaleAlpha(src.getContext('2d').getImageData(0, 0, 320, 152), 4), 0, 0); return cv; }
 function prepTakeOff(s, others, landing = false) {
-  const key = [s.area >= 0x20, others, skyPhase(), landing].join();
+  const key = [s.area >= 0x20, others, skyPhase(), landing, R.on('hdSprites')].join();
   if (!TKCACHE.has(key)) TKCACHE.set(key, (async () => { const out = [], steps = landing ? Array.from({ length: 0x20 }, (_, i) => 0x1f - i) : Array.from({ length: 0x21 }, (_, i) => i);   // 47ef: the counter starts at 0 and each step is drawn at the counter's value before it moves on, so the take-off shows 0..0x20 (the first, the parked ornithopter, for 100 ms after the sound starts) and the landing 0x1F..0 (4902)
-    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others, landing); out.push({ c, raw: src, p3: P3_OK ? crtCanvas(src) : null }); } return out; })());
+    for (const c of steps) { const src = document.createElement('canvas'); src.width = 320; src.height = 152; await drawParked(src.getContext('2d'), s, c, others, landing); const fr = orniHD(src); out.push({ c, raw: fr, p3: P3_OK ? crtCanvas(fr) : null }); } return out; })());
   return TKCACHE.get(key);
 }
 // Web Audio for the sounds that start from timers (the take-off) as well as from clicks: browsers (Safari above all) refuse HTMLAudio.play() outside a
@@ -2025,10 +2227,10 @@ async function drawFlyMap() {
   const at = v => (xw, row) => [cxs + ((((xw - v.xw) << 16) >> 16) * 2 * tabW(row) >> 16), cys + (row - v.row)];   // b647 without the zoom
   f.view ??= { xw: p.xw, row: Math.round(p.row) }; let [px, py] = at(f.view)(p.xw, Math.round(p.row));
   if (px < 0xd6 || py < 0x0a || px >= 0x132 || py >= 0x36) { f.view = { xw: p.xw, row: Math.round(p.row) }; [px, py] = at(f.view)(p.xw, Math.round(p.row)); }
-  const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw;
+  const toWin = at(f.view), x = cv.getContext('2d'), img = x.createImageData(iw, ih), M = MAPTEX.d, cxw = f.view.xw, FK = cv.width / 320; x.setTransform(FK, 0, 0, FK, 0, 0); x.imageSmoothingEnabled = false;   // (FK 4: HD sprites, the window smoothed)
   const fm = flatMap(M, T, iw, ih, f.view.row, cxw);   // b714 -> 23EB (zmap.js): one map row a screen row, the rim near the poles (the centre row is held within +-59, beyond any flight)
   for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], c = v ? (OPAL ? OPAL[v] : ZCOL[v]) ?? [0, 0, 0] : [0, 0, 0], o = i * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
-  x.clearRect(0, 0, 320, 152); const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy);
+  x.clearRect(0, 0, 320, 152); if (FK > 1) x.drawImage(hdMapPic(img), ix, iy, iw, ih); else { const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, ix, iy); }
   x.save(); x.beginPath(); x.rect(ix, iy, iw, ih); x.clip();
   for (const s of g.sietches) { if (!s.discovered) continue; const [sx, sy] = toWin(g.w(s.o + 2), s.y); if (sx < ix - 8 || sx > ix + iw + 8 || sy < iy - 8 || sy > iy + ih + 8) continue; await dIcon(x, sietchIcon(s), sx, sy); }
   const dest = g.sietch(f.to); { const [dx, dy] = toWin(g.w(dest.o + 2), dest.y); await dIcon(x, 46, dx, dy); }
@@ -2038,7 +2240,7 @@ async function drawFlyMap() {
 }
 async function renderFlying(sc) {
   sc.className = 'room'; const f = V.fly;
-  const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: 320, height: 152, style: 'z-index:3' }));
+  const first = !V.flyBox; sc.append(flyPlayer(), h('canvas', { class: 'pic flymap', width: R.on('hdSprites') ? 1280 : 320, height: R.on('hdSprites') ? 608 : 152, style: 'z-index:3' }));
   if (first) { f.clip = f.next; for (const c of [2, 3, 4, 5]) preloadClip(FLYCLIPS[c]); showClip(FLYCLIPS[f.clip]); }
   setTimeout(drawFlyMap, 0);
   // the menu (2fd7): toward a place SKIP TO DESTINATION (DS:21FC -> 4ffb); over the desert BACK TO STARTING POINT (2200 -> 50a5), from game phase 0x32
@@ -2094,7 +2296,7 @@ async function render() {
     const subs = V.notice.vision && (V.mix?.sub ?? 0) === 0 ? subtitleCanvas(spokenText(V.notice.text, w)) : null;
     const vis = V.notice.vision ? await visionCanvas(over, head, subs) : null;
     if (vis) { sc.append(vis); if (head) sc.append(head); }   // 2c9a: VIS, the map window, the speaker, all under the driver's effect 0x0A
-    else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
+    else { for (const n of V.notice.bg) if (!n.classList.contains('pers') && !(n.tagName === 'IMG' && /\/img\/(hd\/)?PERS_/.test(n.src))) sc.append(n);   // (the people are tagged 'pers', which their CRT-look canvas copies keep)   // the room behind, without its people (as the game's close-ups)
       if (HEADS && (w.headSheet || HEADSHEET[w.id])) { V.cuOn = false; zoomBack(sc, w); sc.append(await headCanvas(w)); V.cuOn = true; } }
     if (V.notice.inset && !vis && (V.mix?.sub ?? 0) !== 1) sc.append(await mapInset(V.notice.inset));
     if (vis && (V.mix?.sub ?? 0) !== 2) {}   // (the balloon or the subtitle is in the vision's picture, rippling)
@@ -2152,7 +2354,7 @@ async function render() {
     // 36ee at a place's entrance (room 1, view 0): the people standing there who are not with Paul (someone told STAY HERE outside); 30a1 gives each
     // a row of the command list like in any room, and 3a21 draws them at room 1's markers
     const entry = at && V.view === 0 && s.k !== 0 && (held(s) || s.area < 0x20) && areaOf(s)?.rooms[0] ? peopleHere(s, areaOf(s).rooms[0], 1).filter(w => w.id < 16 && !w.troopO && !(g.st[0xfd8 + 16 * w.id + 15] & 0x40)) : [];
-    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.come || companions().includes(V.conv.n) || entry.some(w => w.id === V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
+    const SMUGW = { id: 13, name: 'Smuggler' }, partner = V.conv && (V.conv.n === 13 ? (at && village(s) ? SMUGW : null) : (V.conv.remote || V.conv.come || companions().includes(V.conv.n) || entry.some(w => w.id === V.conv.n)) ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null), cuW = partner && headWho() ? partner : null;   // (a companion told STAY HERE is still the one talking until the talk ends)
     if (at && !battle && held(s) && !village(s)) sc.append(h('img', { src: 'assets/rooms/' + hark.files[areaOf(s).rooms[0].layout] }));   // a fort is drawn over the landscape by HARK.SAL (record 1's room number)
     // parked ornithopters (seg000:3a24 draw_orni): one per ornithopter here, at (202,73) for areas 0x20+ else (149,57), each next one +70,+10;
     // drawn as body 0, joint 1 (+6,+30), legs 2 (+4,+50), wings 8 (-81,-3)
@@ -2180,8 +2382,9 @@ async function render() {
       if (entry.length) placePeople(sc, salOf(s), areaOf(s).rooms[0].layout, entry);
       // all parts of all parked ornithopters go into ONE 320x152 canvas (transparent where nothing is drawn): one scaling step for the
       // picture, so no hairline of sky can open between neighbouring parts when the page is scaled to a fractional size
-      const orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
+      let orn = h('canvas', { class: 'pic orni', width: 320, height: 152 });
       await drawParked(orn.getContext('2d'), s, V.takeoff ?? null, V.takeoff != null && V.landing ? Math.max(0, freeOrni(s) - 1) : null, !!V.landing);
+      if (R.on('hdSprites')) { const hd = orniHD(orn); hd.className = 'pic orni'; orn = hd; }
       V.orniCanvas = orn; sc.append(orn);
       // the scene itself (seg000:9215, 9285, d50f): over the first parked ornithopter (x + 13 .. x + 90, y + 8 .. y + 67 from where it is drawn, 92ab with
       // [472D] = x + 12, [472F] = y + 8) the pointer lights TAKE AN ORNITHOPTER (command 0xA7) and a click opens the cockpit (9282 -> 42e9); anywhere (42d9: TAKE AN ORNITHOPTER is 4057 with dl = 1, then 186b)
@@ -2194,7 +2397,7 @@ async function render() {
         zone.addEventListener('click', ev => { const [gx, gy] = gxy(ev); if (onOrni(gx, gy)) { if (freeOrni(here()) > 0) go('flight'); return; } if (!village(s) && canEnter(s)) enter(s); });
         sc.append(zone); }
     }
-    if (cuW) sc.append(await headCanvas(cuW));
+    if (cuW) sc.append(V.conv?.remote ? await callInset(cuW) : await headCanvas(cuW));   // OURS (sendAnywhere): Duncan's call in the window
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;   // (the entrance animation plays once per conversation)
     // 9fec -> 1803: with the Mixer on Subtitles ([28E7] = 0) a line said in close-up brings Paul's bust down step by step ([E8] to 0, 181e);
     // it comes up again when the talk is over (ui_head_animate_up)
@@ -2230,12 +2433,13 @@ async function render() {
     // the next room with me', action 12 -> 11b3 moves him to room 5) stays the one talking, in close-up, until the talk ends
     { const key = V.conv ? (V.conv.slot ?? V.conv.n) : null, roomKey = `${V.k}:${V.rec}`;
       if (V.conv && !V.script && key != null) { if (who.some(w => (w.slot ?? w.id) === key)) V.conv.where = roomKey; else if (V.conv.where === roomKey && V.conv.n < 14) who.push({ id: V.conv.n, name: PEOPLE[V.conv.n], sprite: PERS[2 * V.conv.n] }); } }
-    const cuW = headWho() && (who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
+    const callW = V.conv?.remote ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null;   // OURS (sendAnywhere): Duncan on a call, not standing in the room
+    const cuW = headWho() && (callW ?? who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)) ?? (V.script ? { id: V.conv.n, name: PEOPLE[V.conv.n] } : null));
     const cuKey = cuW ? (cuW.slot ?? cuW.id) : null, prevSpot = cuKey != null ? V.roomSpots?.[cuKey] : null;   // (a speaker who has just joined Paul is not drawn: his place for the zoom stays)
-    const cuCompanion = cuW && cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id));   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
+    const cuCompanion = cuW && (V.conv?.remote || cuW.id < 16 && !cuW.troopO && (V.conv?.come ?? companions().includes(cuW.id)));   // (OURS, a call: the room's people stay, no zoom)   // 3af9 zooms only on a speaker placed at the last room drawing ([47F8] set): a companion is never placed, and the room is not drawn again until the talk ends (97cf), so this holds for the whole talk - STAY HERE does not start the zoom, COME WITH ME does not stop it
     if ((!cuW || cuCompanion) && V.comm?.stage !== 'show') { if (cast) drawSlots(sc, salOf(s), layout, cast, cuW); else placePeople(sc, salOf(s), layout, (cuCompanion ? who.filter(w => w !== cuW) : who).filter(w => w.troopO || w.id !== V.comm?.unseen), cuW); }   // (a companion told STAY HERE takes no spot until the talk ends and the room is drawn again)   // the room's people are in the zoomed picture only when the speaker is Paul's companion (he is not in the room; the user's recording); with a person of the room the close-up has no figures: the zoom magnifies the room as it stands (the others stay in the background; the speaker's own figure is under his head)   // (the caller's close-up, 96f1 -> 3af9: the room is drawn again with [47A4] | 0x80, no one at the markers, then zoomed at the portrait (28d6))
     if (cuW && prevSpot && !V.roomSpots?.[cuKey]) (V.roomSpots ??= [])[cuKey] = prevSpot;
-    if (cuW) { if (!cuCompanion) zoomBack(sc, cuW); sc.append(await headCanvas(cuW)); }   // 3af9: no position for one who was a companion when the talk opened, so no zoom (also after STAY HERE: the room is not drawn again until 97cf)
+    if (cuW) { if (!cuCompanion) zoomBack(sc, cuW); sc.append(V.conv?.remote ? await callInset(cuW) : await headCanvas(cuW)); }   // 3af9: no position for one who was a companion when the talk opened, so no zoom (also after STAY HERE: the room is not drawn again until 97cf)
     V.cuOn = !!cuW; if (!cuW) V.cardUp = false;
     { const inRoom = who.filter(w => !(w.id < 16 && g.st[0xfd8 + 16 * w.id + 15] & 0x40)), withYou = companions().map(n => PEOPLE[n]);
       if (V.msg) { if (cuW) closeUpWords(sc, V.msg, cuW, !!V.conv?.last?.always); else sc.append(h('div', { class: 'cap' }, V.msg)); } }
@@ -2254,7 +2458,7 @@ async function render() {
     // 2f5d-2f98: room 8's rows only when there are messages at all ([00C8] != 0); VIEW NEW MESSAGES greyed with none new ([00C9] = 0), Messages already seen
     // greyed when all are new ([00C9] >= [00C8])
     if (s.k === 0 && V.rec === 8 && g.st[0xc8]) cmds.push(['View new messages', () => commView('new'), !g.st[0xc9]], ['Messages already seen', () => commView('old'), g.st[0xc9] >= g.st[0xc8]]);   // 2f62-2f97
-    const partner = V.conv && who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n));
+    const partner = V.conv && (callW ?? who.find(w => (w.slot ?? w.id) === (V.conv.slot ?? V.conv.n)));
     if (V.conv && !partner) { talkEnd(); V.conv = null; }                              // walked away: the conversation is over (97cf)
     if (partner && V.pendingLeave) { cmds = convCmds(partner).map(c => [c[0], () => {}]); sc.style.cursor = 'none'; }   // the remark as Paul leaves: the talk's rows are shown but nothing answers a click (the user's play of the original); when it has been said Paul is in the next room   // a remark as Paul leaves is not a conversation: no menu; Paul goes on when it has been said
     else if (partner) { const moves = cmds.filter(c => MOVES.some(([re]) => re.test(c[0]))).map(c => [c[0], () => { stopVoice(); V.talkTo = null; c[1](); }, c[2]]);   // (roomMove ends the talk: 97cf, with a companion left behind speaking first)   // DS:1C84-1CAE stay active in a talk: an arrow ends it and moves (3f27, the voice stopped at 3f2e)
@@ -2267,6 +2471,10 @@ async function render() {
       sc.append(drawPlan(panelPal(), counts, V.rec, crt)); cmds = [['Done', () => { V.plan = false; render(); }]];
     } else V.plan = false;
     info = infoSietch(s);
+  } else if (V.kind === 'notes') {   // OURS: Paul's notebook (notesPages), drawn as the book's pages
+    sc.className = 'room'; await loadBookArt(); const pages = notesPages(), n = pages.length, k = Math.max(0, Math.min(V.notesPage ?? 0, n - 1)); V.notesPage = k;
+    const p = pages[k]; sc.append(drawBookPage(p.text, -1, k + 1, crt, p.title));
+    cmds = [['Next page', () => { V.notesPage = k + 1; render(); }, k >= n - 1], ['Previous page', () => { V.notesPage = k - 1; render(); }, k <= 0], ['Done', () => { V.kind = V.notesFrom ?? 'outside'; V.notesFrom = null; render(); }]];
   } else if (V.kind === 'book') {   // the book: the cover, then the pages (story pages and lines heard), turned with the book or the arrows
     sc.className = 'room'; V.topic ??= 0; V.pos ??= -1;
     await loadBookArt();
@@ -2321,7 +2529,11 @@ async function render() {
     // choosing a music mode acts at once and returns to the game (seg000:aeaf, ac6e, ac90, ac97); CD-STYLE first asks SHUFFLE or STANDARD ORDER (ac7e)
     if (mix.menu === 'cd') cmds = [[COMMAND1[267], () => { mix.music = 2; mix.shuffle = true; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[268], () => { mix.music = 2; mix.shuffle = false; mixSave(); cdList(); musicName = null; applyMusic(); leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
     else if (mix.menu === 'exit') cmds = [[COMMAND1[183], () => { mixSave(); persist(); V.msg = 'Saved. Close this tab to leave the game.'; leave(); }], [COMMAND1[160], () => { mix.menu = null; render(); }]];
-    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave]];
+    else cmds = [[COMMAND1[269], () => { mix.music = 0; mixSave(); applyMusic(); leave(); }], [COMMAND1[266], () => { mix.music = 1; mixSave(); musicName = null; applyMusic(); leave(); }], [COMMAND1[265], () => { mix.menu = 'cd'; render(); }], [COMMAND1[186], () => { mix.menu = 'exit'; render(); }], [COMMAND1[160], leave], ['Remaster options...', toLauncher]];   // OURS: the remaster's switches are chosen in the launcher (web/launcher.html): the game is kept, and comes back when Play is pressed there
+    // OURS (with the Remastered preset): SAVE GAME / LOAD GAME here too, the lists the mirror and the globe open (b28c / b29e, slotMenu) - so a game can be
+    // saved from any room; on the first page with EXIT GAME and CANCEL, the music rows after them
+    if (!mix.menu && R.aids()) { const [off, onM, cd, exit, cancel, rem] = cmds; cmds = [[COMMAND1[178], () => { V.globeMenu = 'save'; render(); }], [COMMAND1[179], () => { V.globeMenu = 'load'; render(); }], ['Notes', () => { V.notesFrom = V.back; V.notesPage = 0; V.kind = 'notes'; V.menuPage = 0; render(); }], exit, cancel, off, onM, cd, rem]; }
+    if (V.globeMenu) cmds = await slotMenu(V.globeMenu, () => { V.globeMenu = null; render(); });
     info = h('div', { class: 'dim' }, 'Mixer Panel: drag the sliders, click a language (all text changes; the voices stay American) or a subtitle option. Settings are kept in this browser.');
   } else if (V.kind === 'map') { return await renderMap(sc); }
   else if (V.kind === 'flight') { return await renderMap(sc, true); }
@@ -2330,7 +2542,7 @@ async function render() {
     if (!V.fly || !V.spot) { V.kind = V.fly ? 'flying' : 'outside'; return render(); }
     sc.className = 'room'; const sp = V.spot;
     if (V.flyBox) sc.append(V.flyBox);
-    const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+    sc.append(await cabCanvas());
     const hc = await headCanvas({ id: sp.comp, name: PEOPLE[sp.comp] }); hc.style.zIndex = '3'; sc.append(hc);
     closeUpWords(sc, sp.text);
     const go = () => { const f = V.fly, to = g.sietch(sp.k); V.spot = null; stopVoice(); V.kind = 'flying'; startFlight(null, to, flyPos(f), f.orni); };   // GO TOWARDS THIS PLACE (d2e2 back to the flight)
@@ -2345,7 +2557,7 @@ async function render() {
     const comp = companions()[0];
     if (comp != null && HEADSHEET[comp]) {
       if (V.flyBox) sc.append(V.flyBox);   // the flight's picture, paused, seen through the cabin's windows (c2f2 draws ORNYCAB over the screen)
-      const bg = await loadImg('assets/img/ORNYCAB.png'); const cab = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); sc.append(cab);
+      sc.append(await cabCanvas());
       const st = g.st, keep = st[0x23]; st[0x23] = 4; const line = lineFor(st, 16, 4); st[0x23] = keep;
       const nv = line ? noticeVoice(comp, line) : null;   // 96d8: said in the person's voice
       const say = () => { V.msg = `${PEOPLE[comp]}: "${fmtText(line?.text ?? '', st)}"`; V.talkUntil = Date.now() + 2500; if (nv) setTimeout(() => { if (V.kind === 'zonewarn') playNoticeVoice(nv); }, 0); };
@@ -2581,7 +2793,7 @@ async function globeCursor() {   // the blue arrow the pointer becomes over the 
 }
 // the arrow keys scroll the Dune Map like the compass
 if (!window.__mapKeys) { window.__mapKeys = true; addEventListener('keydown', e => { if ((V.kind !== 'map' && V.kind !== 'flight') || !V.mp || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
-  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else if (V.mp.view) { const v = V.mp.view; if (d[0]) v.xw = (v.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(d[1]) * 12)); } render(); }); }
+  const d = { ArrowUp: [0, -48], ArrowDown: [0, 48], ArrowLeft: [-64, 0], ArrowRight: [64, 0] }[e.key]; if (!d) return; e.preventDefault(); if (V.kind === 'flight' && V.mp.cc) { const c = V.mp.cc; if (d[0]) c.xw = (c.xw + Math.sign(d[0]) * 4098) & 0xffff; if (d[1]) c.row = Math.max(-42, Math.min(42, c.row + Math.sign(d[1]) * 12)); } else if (V.mp.view) { const v = V.mp.view, m = V.mp.far ? 4 : 1; if (d[0]) v.xw = (v.xw + Math.sign(d[0]) * 4098 * m) & 0xffff; if (d[1]) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(d[1]) * 12 * m)); } render(); }); }   // (zoomed out, steps 4 times as far)
 // seg000:4340 -> ab4f: opening the cockpit plays voice 0x2BC of system speaker 0x19, the file PZ2BC (name by a8bc: 'P' + letter + 3 hex digits + 'I'
 // on the map screen with [4] != 1, else 'O'; only the 'I' take exists); its text is phrase 0x57, the title typed on screen
 function cockpitVoice() { playFile('PZ2BCI'); }
@@ -2619,7 +2831,7 @@ function panelPal() {
   // a vision: VIS defines colours 240-254 (and 0, 128-191), so the panel turns light blue; the colours it leaves (239, 255: the compass window)
   // keep the scene's
   if (V.notice?.vision) { const vis = PANELDATA.sheets.VIS, n = V.notice; V.notice = null; const base = panelPal(); V.notice = n; return base.map((c, i) => i >= 1 && i <= 15 ? vis[i] : c); }
-  if (V.kind === 'book') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
+  if (V.kind === 'book' || V.kind === 'notes') sheet = 'BOOK'; if (V.kind === 'map' || V.kind === 'globe') sheet = 'ONMAP';   // the map's blue panel   // the book keeps its own golden-brown panel at any hour
   const own = sheet && PANELDATA.sheets[sheet];
   if (own) return own;
   const p = SKY.palettes[skyPhase()]; return [[0, 0, 0], ...Array.from({ length: 15 }, (_, k) => [p[3 * (224 + k)], p[3 * (224 + k) + 1], p[3 * (224 + k) + 2]])];
@@ -2799,7 +3011,8 @@ function origPanel(cmds0) {
     if (V.kind === 'outside' && !V.desert) items = items.filter(it => it.raw !== 'Wait one hour');   // waiting is offered out in the desert, not at the entrance
     if (V.kind === 'outside' && !V.notice && !V.script && !V.picture) for (const n of companions()) if (!items.some(it => it.label === COMMAND1[119 + n])) items.push({ label: COMMAND1[119 + n], fn: () => talk({ id: n, name: PEOPLE[n] }), dis: false, key: 4 });
     // 2efb -> 2fa3: Mixer Panel (DS:21F4) ends the room's own menu only - not a talk's, a scene's, a notice's or the messages' (comms room)
-    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if (!V.plan && !V.notice && !V.conv && !V.script && !V.mirror && (!V.comm || V.comm.roomMenu) && V.kind !== 'book' && V.kind !== 'notes' && V.kind !== 'mixer' && V.kind !== 'map' && V.kind !== 'flight' && V.kind !== 'flying' && V.kind !== 'globe' && V.kind !== 'zonewarn' && V.kind !== 'spotted' && V.kind !== 'gameover') items.push({ label: R.aids() ? 'Options' : COMMAND1[157], fn: () => { mixBg = snapScene(); V.back = V.kind; V.kind = 'mixer'; V.msg = ''; render(); animateBust(0, null, 40); }, dis: false, key: 2 });
+    if ((V.kind === 'outside' || V.kind === 'cave') && !V.plan && !V.notice && !V.script && !V.mirror && !V.comm && canCallDuncan()) items.push({ label: 'Answer the Emperor', fn: sendSpiceCall, dis: false, key: 1.5 });   // OURS (sendAnywhere)
     items = items.map((it, i) => ({ ...it, i })).sort((a, b) => (a.key - b.key) || (a.i - b.i));
   }
   const rest2 = items, lab = t => { const m = /^.+: (Talk to me|Come with me|Stay here)$/i.exec(t); return m ? COMMAND1[{ 'talk to me': 0x9e, 'come with me': 0x90, 'stay here': 0x91 }[m[1].toLowerCase()]] : /^What\?$/i.test(t) ? COMMAND1[0x94] : /^Stop talking$/i.test(t) ? COMMAND1[0x93] : t; };   // the game's own strings (" TALK TO ME ", " WHAT ? ", STOP TALKING...)
@@ -2990,6 +3203,9 @@ function gameCursor(name, fallback = 'default') {
   return cursorCache[name];
 }
 const onmapImgs = {};
+// OURS (switch hdSprites): the hqx 4x version of an ONMAP sprite (tools/build_hd.py -> assets/img/hd), or null when it has not been built
+const onmapHDImgs = {};
+async function onmapHD(k) { if (!(k in onmapHDImgs)) { const im = new Image(); im.src = fresh(`assets/img/hd/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); onmapHDImgs[k] = im; } catch { onmapHDImgs[k] = null; } } return onmapHDImgs[k]; }
 async function onmap(k) { if (!onmapImgs[k]) { const im = new Image(); im.src = fresh(`assets/img/ONMAP_${String(k).padStart(3, '0')}.png`); try { await im.decode(); } catch {} onmapImgs[k] = im; } return onmapImgs[k]; }
 let MAPTEX = null, groundCv = null; const portraits = {};
 const MAP_POFF = 0, MAP_ROFF = 0;   // the texture needs no offset: fitted jointly on five of your captured frames (the unit x / 255 is the fraction round the planet, the signed unit y the latitude row, north half for negative), 0.43 correlation against 0.25 for the next best
@@ -3115,7 +3331,13 @@ async function balloonCanvas(text, o = {}) {
   return cv;
 }
 // a0f1: with the Mixer on No Subtitles a line whose record has b2 bit 0x10 (a troop's figures: men, motivation, production) is still shown, in a balloon
-function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; if (!msg || sub === 2) return; if (sub === 1) { const t = spokenText(msg, w), hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(spokenText(msg, w))); }
+// OURS (part of the remaster, with 'sendAnywhere'): the amount on the card a speaker holds up (cardFor: line action 10, a25b, and the menus' 4 / 5; the number or text
+// the card prints, 9ae7 / 9b09) is added to the subtitle or balloon, and shown alone when subtitles are off - it is small on a small screen
+function cardCaption(w) { if (!R.on('sendAnywhere')) return ''; const c = cardFor(w); if (!c) return ''; return c.text ? c.text.replace(/\s*\n\s*/g, ' ').trim() : `${fmt(c.n * 10)} kg`; }
+function closeUpWords(sc, msg, w, always = false) { let sub = V.mix?.sub ?? 0; if (sub === 2 && always) sub = 1; const amt = msg ? cardCaption(w) : '';
+  if (!msg) return; if (sub === 2) { if (amt) sc.append(subtitleCanvas(amt)); return; }
+  const t = spokenText(msg, w) + (amt ? `  (${amt})` : '');
+  if (sub === 1) { const hold = h('div'); sc.append(hold); balloonCanvas(t, { x: balloonX(w) }).then(cv => hold.replaceWith(cv)); return; } sc.append(subtitleCanvas(t)); }
 function wrapText(s, maxW) { const out = []; for (const para of s.split('\n')) { let line = ''; for (const wd of para.split(' ')) { const t = line ? line + ' ' + wd : wd; if (tallWidth(t) > maxW && line) { out.push(line); line = wd; } else line = t; } out.push(line); } return out; }
 const EQSPR = { harvesters: 99, ornithopters: 104, knives: 113, guns: 114, weirding: 115, atomics: 116, bulbs: 119 };
 const KITSPR = [99, 104, 113, 114, 115, 116, 119];   // DS:192F: the ONMAP sprite of each slot (harvester, ornithopter, krys knives, laser guns, weirding module, atomics, bulbs)
@@ -3170,8 +3392,23 @@ const ORNY_MAPCOL = [[210, 141, 0], [198, 125, 0], [186, 113, 0], [165, 93, 0], 
 // draws the frame round the map window (5b69: outlines in 0xFC, 0xFA, 0xF8, 0xF6, each a pixel further out, round DS:149C (81,45)-(241,134)) and fills
 // the title bar DS:14A4 (77,33)-(245,41) in 0xF5; the map has no grid (4358). Its colours are the cockpit's: this path too opens ORNYPAN (43a9:
 // resource 0x24) and sets its palette (43b5: [3935]) - VER (0x39, 42c6) has none of its own; the title line sits at y 0x22 (45f4)
+// OURS (HD sprites): the cabin (ORNYCAB) from its 4x xBR version, and the cockpit's panel and grid (ORNYPAN 0-2) from their 4x hqx versions on a
+// layer over the cockpit, cut open at the map's window so the map shows through; the original pictures if a 4x one is missing
+async function cabCanvas() {
+  const hd = R.on('hdSprites') ? await loadImg('assets/img/hd/ORNYCAB.png') : null, bg = hd ?? await loadImg('assets/img/ORNYCAB.png'), k = hd ? 4 : 1;
+  const cab = h('canvas', { class: 'pic', width: 320 * k, height: 152 * k, style: 'z-index:2' }); if (bg) cab.getContext('2d').drawImage(bg, 0, 0); return cab;
+}
+async function hdPanel(worm) {
+  if (worm || !R.on('hdSprites')) return null;
+  const ims = await Promise.all([0, 1, 2].map(k => loadImg(`assets/img/hd/ORNYPAN_00${k}.png`))); if (ims.some(im => !im)) return null;
+  const cv = h('canvas', { class: 'pic', width: 1280, height: 608, style: 'z-index:1;pointer-events:none' }), x = cv.getContext('2d');
+  x.drawImage(ims[0], 0, 19 * 4); x.drawImage(ims[1], 10 * 4, 43 * 4);
+  x.clearRect(81 * 4, 45 * 4, 160 * 4, 89 * 4);   // the map's window (DS:149C (81,45)-(241,134)): the game draws the map over the panel there, so the layer is cut open
+  x.drawImage(ims[2], 79 * 4, 45 * 4); return cv;
+}
 async function cockpit(S, cu, crow, worm = false) {
-  const ck = h('canvas', { class: 'pic', width: 320, height: 152 }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false;
+  // (HD sprites: the cockpit drawn at 4x through a scale, so its map can be the smoothed one; everything else is drawn as before)
+  const CK = R.on('hdSprites') ? 4 : 1, ck = h('canvas', { class: 'pic', width: 320 * CK, height: 152 * CK }), c = ck.getContext('2d'); c.imageSmoothingEnabled = false; c.setTransform(CK, 0, 0, CK, 0, 0);
   const SKYH = [20, 20, 20, 18];
   if (worm) { const op = outdoorPic(); if (op.pic.startsWith('VG')) { c.drawImage(await skyCanvas('DN' + (20 + (op.hash ?? 0) % 19)), 0, 0); c.drawImage(await pngCanvas(op.pic), 0, 0); } else c.drawImage(await skyCanvas(op.pic), 0, 0);
     const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`;
@@ -3186,7 +3423,7 @@ async function cockpit(S, cu, crow, worm = false) {
   // b714 -> 23EB (zmap.js flatMap): the window (81,45)-(241,134), one map row a screen row, the rim rounded near the poles; the centre row held to +-42
   const fm = flatMap(MAPTEX.d, T, iw, ih, crow, cxw); crow = fm.row;
   for (let i = 0; i < iw * ih; i++) { const v = fm.idx[i], q = v >= 20 && v < 32 ? ORNY_MAPCOL[v - 20] : [0, 0, 0], o = i * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; }   // ORNYPAN's 16-19 are black
-  const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy);
+  if (CK > 1) c.drawImage(hdMapPic(img), ix, iy, iw, ih); else { const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0); c.drawImage(tmp, ix, iy); }
   const toWin = (xw, row) => [ix + 80 + ((((xw - cxw + 32768) & 0xffff) - 32768) * 2 * tabW(row) >> 16), iy + 44 + (row - crow)];   // loc_0b647: the world to the window
   const icons = [];
   c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
@@ -3199,26 +3436,61 @@ async function cockpit(S, cu, crow, worm = false) {
   if (!worm) { const grid = await loadImg('assets/img/ORNYPAN_002.png'); if (grid) c.drawImage(grid, 79, 45); }   // 4358: the grid with [473E] only
   // b5f9: a click in the window as a map position (the row from the centre row, the column through the row's width)
   ck.fromWin = (gx, gy) => { const row = Math.max(-98, Math.min(98, crow + Math.round(gy - iy - 44))); return { row, xw: (cxw + Math.round((gx - ix - 80) * 65536 / (2 * tabW(row)))) & 0xffff }; };
-  return { ck, icons, em, me: [ex, ey] };
+  const panel = await hdPanel(worm); if (CK > 1) ck.dataset.hd = '1';   // (the title line then goes straight over the picture: its copy of the strip under it would be at the wrong scale)
+  return { ck, icons, em, me: [ex, ey], panel };
 }
 // the title line (seg000:45de, 4586, 4658; small font at (85, 38) in the cockpit): with the pointer off the map "SELECT DESTINATION ON MAP" (phrase
 // 0x57) typed one letter each 0x18 ticks (120 ms) in colour 0x61 of the time-of-day palette; over the map the place within 9 of the pointer
 // (5e6d) as "Sietch: <name>", else "DESERT", followed by a direction (COMMAND1 217-224) when the pointer lies within 3 of one of the 8 compass
 // directions from where you are (514e: an angle of 256 to the turn, (a + 3) & 31 < 6, direction = (a + 3) >> 5). The name's colour 0xFE is not
 // set by any palette ours has; the recording shows it white
+// ---- OURS (with the Remastered preset): Paul's notebook (Options -> Notes), pages drawn like the book's (drawBookPage, b039). Read-only notes on the
+// game's rules and what has happened. KEEP IN STEP WITH THE RULES: each page's text describes routines named beside it; when the remaster changes one
+// of them (a fix, a difficulty level), change its page too. The Emperor: 20d2 (the next demand), 2566 (the days a load buys). Battles: 33be
+// (a troop's strength) and 751d (the Harkonnens' blow shared over the troops). Messages: the notices (2c4a) and the messages read (290b).
+// OURS (with the Remastered preset): a Fremen's 'There is a sietch not far from here {89}' is remembered: the hidden sietch 5274 found ([D8], the nearest
+// one the story has reached, [D6] its distance) and the direction said ([11FD] - 0xDA, the word {89}). Shown in the notebook and as a faint area on the
+// Dune Map until the sietch is found (+0A bit 0x80 cleared, 425b).
+function noteRumour() { if (!g) return; const s = g.w(0xd8), dir = (g.w(0x11fd) - 0xda) & 7; if (s < 0x100 || !(g.st[s + 10] & 0x80)) return;
+  const list = g.extra.rumours ??= []; if (list.some(r => r.s === s)) return; list.push({ s, from: here()?.o, dir, t: g.w(2) }); }
+const liveRumours = () => (g?.extra.rumours ?? []).filter(r => g.st[r.s + 10] & 0x80);
+function noteLog(text) { if (!g || !text) return; const log = g.extra.notesLog ??= []; const t = g.w(2); if (log.at(-1)?.text === text) return; log.push({ t, text }); if (log.length > 80) log.shift(); }
+const dayHour = t => `Day ${(t >> 4) + 1}, ${HOURNAME(t & 15)}`;
+function notesPages() {
+  // hints, not formulas: what tends to happen and what helps, in the game's own terms; no ranges or percentages (the user's rule). The days to the next
+  // demand are said because the game itself says them (the Emperor's reply, Duncan's 'The next demand from the Emperor will be in N days').
+  const st = g.st, pages = [];
+  { let t;
+    if (!(st[0xbf] & 0x80)) t = 'The Emperor has not asked for spice yet.';
+    else if (st[0xbf] & 0x10) t = 'The Emperor is waiting for his spice, and grows angrier each day it is late.';
+    else t = `The Emperor will call again in ${st[0xcf]} day${st[0xcf] === 1 ? '' : 's'}.`;
+    t += '\nThe Emperor\'s demands grow with each shipment. A shipment smaller than his demand makes the next one larger. A larger shipment does not lower the next demand. It does make it come later. Two short shipments in a row turn him against the Atreides.';
+    pages.push({ title: 'The Emperor', text: t }); }
+  { const rs = liveRumours(); if (rs.length) pages.push({ title: 'Rumours', text: rs.map(r => `At ${g.sietchByPtr(r.from)?.name ?? 'a sietch'}, a Fremen spoke of a sietch not far ${COMMAND1[0xd9 + r.dir].trim()}. The area is marked on the Dune Map.`).join('\n') }); }
+  pages.push({ title: 'Battles', text: 'A troop\'s strength comes from its numbers, its training, its motivation and its weapons. Troops attacking together share the enemy\'s blows between them.' });
+  { const log = (g.extra.notesLog ?? []).slice().reverse(); if (!log.length) pages.push({ title: 'Messages', text: 'Nothing yet.' });
+    let cur = []; for (const e of log.slice(0, 12)) { const line = `${dayHour(e.t)}. ${e.text}`; if (cur.length && cur.join('\n').length + line.length > 230) { pages.push({ title: 'Messages', text: cur.join('\n') }); cur = []; } cur.push(line); }   // as many as fit the page's nine lines
+    if (cur.length) pages.push({ title: 'Messages', text: cur.join('\n') }); }
+  return pages;
+}
+// OURS (with the Remastered preset): the hours a flight to s takes, from the path it would fly (flyPath, 4944 -> 5119) from where Paul is or the ornithopter
+// now is, one hour every 16 steps (4b3b); null for a worm ride or Paul's own place
+const hoursCache = new Map();
+function flightHours(s) { if (V.mode === 'worm') return null; const p0 = V.fly ? flyPos(V.fly) : (here().k === s.k ? null : { xw: g.w(here().o + 2), row: here().y }); if (!p0) return null;
+  const key = `${s.k}:${p0.xw}:${Math.round(p0.row)}`; if (!hoursCache.has(key)) { if (hoursCache.size > 200) hoursCache.clear(); hoursCache.set(key, Math.floor(flyPath(p0, s).steps / 16)); } return hoursCache.get(key); }
 function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
   const TY = worm ? 0x22 : 0x26;   // 45eb-45fe: y 0x22, 4 lower in the cockpit
   const tc = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), c = tc.getContext('2d'), bg = ck.getContext('2d').getImageData(82, TY - 1, 158, 8);
   const sky = SKY.palettes[skyPhase()], typeCol = `rgb(${[0, 1, 2].map(k => Math.round(sky[0x61 * 3 + k] * .87)).join(',')})`;
   let typing = 0, shown = '';
-  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, s.slice(0, n), 85, TY, col); };
+  const say = (s, col, typed = false) => { clearInterval(typing); const put = n => { c.clearRect(0, 0, 320, 152); if (!ck.dataset.hd) c.putImageData(bg, 82, TY - 1); smallText(c, s.slice(0, n), 85, TY, col); };   // (with the HD panel over the cockpit the text goes straight over it)
     if (!typed) { shown = s; return put(s.length); } if (shown === s) return; shown = s; let n = 0; put(0); typing = setInterval(() => { put(++n); if (n >= s.length || !tc.isConnected) clearInterval(typing); }, 120); };
   const angle = (dx, dy) => { let a; if (Math.abs(dx) >= Math.abs(dy)) { if (Math.abs(dx) < 1) return null; a = Math.trunc(32 * dy / dx) + (dx >= 0 ? 0x40 : 0xc0); } else { if (Math.abs(dy) < 1) return null; a = Math.trunc(32 * dx / dy); if (dy >= 0) a -= 0x80; a = -a; } return a & 255; };
   const at = ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152; let best = null, bd = 9; for (const i of icons) { const d = Math.abs(i.px - gx) + Math.abs(i.py - gy); if (d < bd) { bd = d; best = i; } } return [gx, gy, inWin(gx, gy) && best]; };
   say(COMMAND1[86], typeCol, true); hot.style.cursor = gameCursor('arrow');   // the game's large white arrow until the pointer is over the map
   hot.addEventListener('mousemove', ev => { const [gx, gy, ic] = at(ev); if (!inWin(gx, gy)) { hot.style.cursor = gameCursor('arrow'); return say(COMMAND1[86], typeCol, true); }
     hot.style.cursor = gameCursor('hand');   // the pointing finger over the whole map window: a place or the open desert can be picked
-    if (ic) { say(COMMAND1[67] + ic.s.name, 'rgb(255,255,255)'); return; }
+    if (ic) { const hrs = R.aids() ? flightHours(ic.s) : null; say(COMMAND1[67] + ic.s.name + (hrs != null ? `  ${hrs < 1 ? '< 1' : hrs} h` : ''), 'rgb(255,255,255)'); return; }   // (OURS, with the Remastered preset: the flight's hours after the name)
     const a = me ? angle(gx - me[0] + 2, gy - me[1]) : null, d = a == null ? -1 : (((a + 3) & 31) < 6 ? ((a + 3) >> 5) & 7 : -1);
     say(COMMAND1[163] + (d >= 0 ? ' ' + COMMAND1[217 + d] : ''), 'rgb(255,255,255)'); });
   hot.addEventListener('mouseleave', () => say(COMMAND1[86], typeCol, true));
@@ -3238,6 +3510,96 @@ function cockpitTitle(sc, hot, ck, icons, pick, me, pickDesert, worm = false) {
     c.clearRect(0, 0, 320, 152); c.putImageData(bg, 82, TY - 1); smallText(c, COMMAND1[67] + s.name, 85, TY, 'rgb(255,255,255)'); await voice; try { await pick(s); } catch (e) { busy = false; throw e; } });
   sc.append(tc);
 }
+// OURS (with the Remastered preset): the Dune Map's legend (the map menu's Legend row), a box like the map's own windows with the game's ONMAP icons
+// (mapIcon: 122 sietch, 127 one beyond your reach, 123 the Atreides palace, 124 a village, 125 a Harkonnen fortress, 126 the Harkonnen palace; the troop
+// figures 0 / 1 / 2 for spice / army / ecology work, 120 plants) and the remaster's rumour ring
+// OURS: the remaster's map buttons (zoom and Legend) are filled with the control panel's own metal - a patch of
+// panel sprite 0 (ICONES) in the map's colours, repeated - under a light wash so the dark letters stay readable
+let metalTile = null;
+function metalFill(x, X, Y, W, H) {
+  if (!metalTile) { const sp = panelSprite(0, 'map'), t = document.createElement('canvas'); t.width = 20; t.height = 14; t.getContext('2d').drawImage(sp, 4, 3, 20, 14, 0, 0, 20, 14); metalTile = t; }
+  x.save(); x.fillStyle = x.createPattern(metalTile, 'repeat'); x.fillRect(X, Y, W, H); x.fillStyle = 'rgba(200,214,255,0.45)'; x.fillRect(X, Y, W, H); x.restore(); }
+// the legend's hover hints (OURS): hints, not figures - keep them in step with the rules they describe (as the notebook's, notesPages)
+const LEGEND_HINT = {   // descriptions, not instructions (the user's rule): what a thing is and how it behaves
+  'Atreides palace': 'Residence of House Atreides on Dune.', 'Harkonnen palace': 'Residence of House Harkonnen on Dune.',
+  'Sietch': 'A Fremen community living in the rock.', 'Sietch out of reach': 'A sietch too far away for Paul to command from where he is.',
+  'Harkonnen fortress': 'A Harkonnen stronghold with its own troops.', 'Village (smugglers)': 'A village where smugglers sell equipment for spice.',
+  'Troop: spice': 'Fremen mining or prospecting spice, or searching for equipment.', 'Troop: army': 'Fremen training, spying or attacking.',
+  'Troop: ecology': 'Fremen looking after water, trees and bulbs.', 'Plants': 'Land where plants have taken hold.',
+  'Rumoured sietch': 'The area where a Fremen said a sietch lies.',
+  'Harvester': 'A machine that mines spice much faster. Worms are attracted to it.', 'Ornithopter': 'A flying craft. A troop that has one travels faster and sees worms coming.',   // 714c: a harvester troop with an ornithopter (+19 bit 0x40) escapes the worms; 6ced: it walks 8 steps an hour, not 4
+  'Krys knives': 'The Fremen\'s traditional blades.', 'Laser guns': 'Energy weapons, more powerful than knives.', 'Weirding modules': 'Sound weapons, more powerful than laser guns.',
+  'Atomics': 'The most powerful weapons on Dune.', 'Bulbs': 'Plant bulbs for growing vegetation.' };
+async function mapLegend() {
+  const cv = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  // an entry shows once the player has come across it (kept in extra.legendSeen, so it stays): a place of that kind discovered, a troop at that kind of
+  // work, plants on the map (land flag 0x10), a rumour heard; the Atreides palace from the start
+  const seen = new Set(g.extra.legendSeen ?? []), S = g.sietches.filter(q => q.discovered);
+  if (S.some(q => q.area >= 0x30)) seen.add(126); if (S.some(q => q.area < 0x20)) seen.add(122); if (g.w(0x1176) >= 2 && S.some(q => q.area < 0x20 && placeDist(q) > g.w(0x1176))) seen.add(127);   // only once Paul's reach has grown (CONTACT FREMEN TROOPS, [1176] >= 2): before that it only means far away
+  if (S.some(q => q.area >= 0x28 && q.area < 0x30)) seen.add(125); if (S.some(q => q.area > 0x20 && q.area < 0x28)) seen.add(124);
+  for (let i = 0; i < 67; i++) { const j = g.st[0x8aa + 27 * i + 3]; if (j >= 0x80 || (j & 0x20)) continue; const n = j & 15; if (n <= 2) seen.add(0); else if (n >= 4 && n <= 6) seen.add(1); else if (n === 8 || n === 9) seen.add(2); }
+  if (!seen.has(120) && g.plane) for (let i = 0; i < 0xc5f9; i++) if (g.mapFlag(i) === 0x10) { seen.add(120); break; }
+  if (liveRumours().length) seen.add('ring'); g.extra.legendSeen = [...seen];
+  const far = g.w(0x1176) >= 2;   // before Paul's reach grows nearly every sietch is drawn with the brown icon (127: beyond the reach of 1), so that is 'Sietch'
+  const rows = [[123, 'Atreides palace'], [126, 'Harkonnen palace'], [far ? 122 : 127, 'Sietch', 122], [127, 'Sietch out of reach'], [125, 'Harkonnen fortress'], [124, 'Village (smugglers)'], [0, 'Troop: spice'], [1, 'Troop: army'], [2, 'Troop: ecology'], [120, 'Plants'], ['ring', 'Rumoured sietch']]   // the troop figures by job group (T16B6: 16a2 / 16aa / 16ae)
+    .filter(([k, , key]) => k === 123 || seen.has(key ?? k));
+  // page 2 (OURS): the equipment, by the troop and place windows' icons (KITSPR, DS:192F: slot k is bit 0x80 >> k of a troop's +19, and a place's
+  // +14 + k its stock); an item shows once one of your troops carries it or a place Paul has been to (not a Harkonnen one) stocks it
+  const kit = new Set(g.extra.legendKit ?? []);
+  for (let i = 0; i < 67; i++) { const o = 0x8aa + 27 * i; if (g.st[o + 3] >= 0x80 || g.st[o + 0x10] & 0x80) continue; for (let k = 0; k < 7; k++) if (g.st[o + 0x19] & (0x80 >> k)) kit.add(k); }
+  for (const q of S) { if (!q.visited || q.area >= 0x30 || (q.area >= 0x28 && !(g.st[q.o + 10] & 8))) continue; for (let k = 0; k < 7; k++) if (g.st[q.o + 0x14 + k]) kit.add(k); }   // only places Paul has been to (+0A bit 0x10) and the Harkonnens do not hold: their stock is not seen
+  g.extra.legendKit = [...kit];
+  const KITNAME = ['Harvester', 'Ornithopter', 'Krys knives', 'Laser guns', 'Weirding modules', 'Atomics', 'Bulbs'];
+  const page = V.mp?.legend === 2 ? [...kit].sort().map(k => [KITSPR[k], KITNAME[k]]) : null;
+  if (page) { rows.length = 0; rows.push(...(page.length ? page : [[null, 'No equipment yet']])); }
+  const X = 8, Y = 6, W = 132, RH = 12, H = 20 + RH * rows.length;   // (+10: the line saying what a click shows)
+  x.fillStyle = 'rgb(140,156,222)'; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgb(28,28,92)'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+  for (const [i, [k, label]] of rows.entries()) { const cy = Y + 8 + RH * i + RH / 2;
+    if (k === 'ring') { x.save(); x.beginPath(); x.ellipse(X + 14, cy, 8, 5, 0, 0, Math.PI * 2); x.setLineDash([2, 2]); x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.restore(); }
+    else if (k != null) { const im = await onmap(k); if (im?.naturalWidth) { const sc = Math.min(1, 12 / im.height, 22 / im.width); x.drawImage(im, Math.round(X + 14 - im.width * sc / 2), Math.round(cy - im.height * sc / 2), im.width * sc, im.height * sc); } }
+    smallText(x, label, X + 30, cy - 3, 'rgb(20,20,70)'); }
+  smallText(x, V.mp?.legend === 2 ? '> Click: places' : '> Click: equipment', X + 30, Y + H - 11, 'rgb(60,60,130)');
+  // a click on the box turns its page (places <-> equipment); the map's own clicks elsewhere are untouched
+  const pc = (v, d) => `${v / d * 100}%`, hot = h('div', { 'data-legend': '1', style: `position:absolute;z-index:6;cursor:${gameCursor('hand')};left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` });
+  hot.addEventListener('click', ev => { ev.stopPropagation(); V.mp.legend = V.mp.legend === 2 ? 1 : 2; render(); });
+  // pointing at a line shows its hint in a small box beside the legend (drawn like it, in the map's small font)
+  let tip = null; const hide = () => { tip?.remove(); tip = null; };
+  hot.addEventListener('mousemove', ev => { const r = hot.getBoundingClientRect(), gy = Y + (ev.clientY - r.top) / r.height * H, i = Math.floor((gy - Y - 8) / RH), row = rows[i], text = row && LEGEND_HINT[row[1]];
+    if (!text) return hide(); if (tip?.dataset.i === String(i)) return; hide();
+    const tw = 160, words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (smallWidth(t) > tw - 9 && ln) { lines.push(ln); ln = w; } else ln = t; } lines.push(ln);   // wrapped by the font's own widths
+    const th = 6 + 7 * lines.length, ty = Math.min(150 - th, Math.max(2, Y + 8 + RH * i - 2)), c = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:5;pointer-events:none' }), cx = c.getContext('2d');
+    cx.fillStyle = 'rgb(140,156,222)'; cx.fillRect(X + W + 3, ty, tw, th); cx.strokeStyle = 'rgb(28,28,92)'; cx.strokeRect(X + W + 3.5, ty + 0.5, tw - 1, th - 1);
+    lines.forEach((l, k) => smallText(cx, l, X + W + 7, ty + 3 + 7 * k, 'rgb(20,20,70)')); c.dataset.i = String(i); tip = c; hot.parentNode?.append(c); });
+  hot.addEventListener('mouseleave', hide);
+  return [cv, hot];
+}
+// OURS (HD sprites): the Dune Map's ground at 4x by xBR. The canvas keeps everything drawn over the ground; where a pixel is still the ground's
+// own it is made clear, and the smoothed ground shows through from the layer under it
+// OURS (HD sprites): a map window's ground (one map byte a pixel) at 4x by xBR, as a canvas to draw over its window in a 4x canvas
+// OURS (HD sprites): the Dune Map's close-up ground at 4x from the zoom routine's own levels (zmap.js, DNVGA entry 29): each pixel's level (0-255,
+// the driver's quarter steps between map cells and its blended rows) interpolated in straight lines to 4x, then cut to a colour as 2343 does
+// (palette 16 + level / 16) - the bands where the map's heights put them, with smooth edges
+function hdLevelsGround(row, xw) {
+  const lev = new Uint8Array(320 * 200); zoomedMap(MAPTEX.d, MAPTEX.t, Math.max(-75, Math.min(75, Math.round(row))), xw & 0xffff, lev);
+  const S = 4, W = 320, H = 152, OW = W * S, OH = H * S, cv = document.createElement('canvas'); cv.width = OW; cv.height = OH;
+  const cx = cv.getContext('2d'), im = cx.createImageData(OW, OH), d = im.data, L = (x, y) => lev[(y < 0 ? 0 : y >= H ? H - 1 : y) * 320 + (x < 0 ? 0 : x >= W ? W - 1 : x)];
+  for (let Y = 0; Y < OH; Y++) { const fy = (Y + 0.5) / S - 0.5, y0 = Math.floor(fy), ty = fy - y0;
+    for (let X = 0; X < OW; X++) { const fx = (X + 0.5) / S - 0.5, x0 = Math.floor(fx), tx = fx - x0;
+      const v = (L(x0, y0) * (1 - tx) + L(x0 + 1, y0) * tx) * (1 - ty) + (L(x0, y0 + 1) * (1 - tx) + L(x0 + 1, y0 + 1) * tx) * ty;
+      const c = ZCOL[16 + ((Math.round(v) >> 4) & 15)], o = 4 * (Y * OW + X); d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } }
+  cx.putImageData(im, 0, 0); return cv;
+}
+function hdMapPic(img) { const c = document.createElement('canvas'); c.width = img.width * 4; c.height = img.height * 4; c.getContext('2d').putImageData(xbrScale(img, 4), 0, 0); return c; }
+async function hdMapGround(cv, snap, icons = [], ground = null) {
+  const x = cv.getContext('2d'), cur = x.getImageData(0, 0, 320, 152), a = cur.data, b = snap.data;
+  for (let i = 0; i < a.length; i += 4) if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) a[i + 3] = 0;
+  x.putImageData(cur, 0, 0);
+  const g = h('canvas', { class: 'pic', width: 1280, height: 608 }), gx = g.getContext('2d'); if (ground) gx.drawImage(ground, 0, 0); else gx.putImageData(xbrScale(snap, 4), 0, 0); cv.before(g);   // (ground: the close-up's, from the levels; else the picture by xBR)
+  // the places and plants, in the order drawn, at 4x inside the map's window (4,4)-(316,148): their hqx versions, the original pixels if one is missing
+  gx.save(); gx.beginPath(); gx.rect(16, 16, 1248, 576); gx.clip(); gx.imageSmoothingEnabled = true;
+  for (const [k, X, Y, w, hh] of icons) { const hd = await onmapHD(k), im = hd ?? await onmap(k); gx.imageSmoothingEnabled = !!hd; gx.drawImage(im, X * 4, Y * 4, w * 4, hh * 4); }
+  gx.restore();
+}
 async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d: ground, places, plants 633b, troops)
   const gen = renderGen; BOXES = [];
   if (!flight) { await map2Tex(); g.regionLand(); }   // 5584: opening the Dune Map hands the land of a region whose forts have all fallen to the Atreides (55c0)
@@ -3246,15 +3608,35 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   sc.className = 'room'; const mp = V.mp ??= { mode: 'idle', intro: true }; let cc = null; if (flight) { const me0 = here(), fp = V.fly ? flyPos(V.fly) : null; mp.cc ??= fp ? { xw: fp.xw, row: Math.round(fp.row) } : { xw: g.st[me0.o + 2] | g.st[me0.o + 3] << 8, row: me0.y }; cc = mp.cc; } if (flight) { mp.mode = mp.mode === 'siet' ? 'siet' : 'idle'; }   // the cockpit's view starts where you are (seg000:4320 -> 5b5d get_map_position)
   // the view as the game keeps it: the centre x word [197C] and row [197E] (from where Paul is, 5b5d; rows within +-75, b6c3)
   if (!mp.view) mp.view = paulMapPos(); mp.view.row = Math.max(-75, Math.min(75, mp.view.row));
+  // OURS (with the Remastered preset): the zoomed-out view, mp.far - the map at its own scale (the driver's flat blit b714, as the map inset draws it)
+  // instead of 4 times blown up; only while nothing else is open on the map (no troop's box, no density window, not in the cockpit)
+  if (mp.far && (flight || mp.mode !== 'idle' || V.overlay || !R.aids())) mp.far = false;
+  const far = !!mp.far, K = far ? 1 : 4, FS = far ? 0.5 : 1;
+  if (far) mp.view.row = Math.max(-26, Math.min(26, mp.view.row));   // the window's 144 rows stay within the map's -98..98: no black beyond the poles   // K: screen pixels per map row (b647's zoom shift 2 -> 4); FS: the icons and figures half size when far
   const wOf = r => MAPTEX.t.getUint16(Math.min(98, Math.abs(Math.round(r))) * 8 + 2);
   // b647 with the zoom shift 2: x = 160 + (signed (x word - [197C]) * 2 * the row's width) * 4 / 65536, y = 76 + (row - [197E]) * 4
-  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(row) * 4 / 65536), 76 + (row - mp.view.row) * 4];
+  // (far: every row stretched to the full width - the same longitude in the same column on every row, the equator's cells 1 pixel wide - so the planet
+  // fills the window instead of the flat blit's oval)
+  const SP = (xw, row) => [160 + Math.floor((((xw - mp.view.xw) << 16) >> 16) * 2 * wOf(far ? 0 : row) * K / 65536), 76 + (row - mp.view.row) * K];
   // 79ee-7a1b: with a troop's box up the box goes at the top (5,5) when the troop is in the lower half of the map (its y >= 0x4C), else at the
   // bottom (y 0x50), and the density window right under or over it at (0x5C, 0x1E) or (0x5C, 0x0E) - not where it was dragged
   let TBY = 0; { const tr = mp.troop != null && (mp.mode === 'troop' || mp.mode === 'move') ? g.troop(mp.troop) : null; if (tr?.at && !flight) { const [, ty] = SP(g.w(tr.at.o + 2), tr.at.y); const top = ty >= 0x4c; TBY = top ? 0 : 0x50 - 5; ODX = 0x5c - 75; ODY = (top ? 0x1e : 0x0e) - 15; } }
   const S = g.sietches, T = g.troops, me = here(); await groundCanvas();
-  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; drawZoomed(x, mp.view.row, mp.view.xw);
-  const sprite = async (k, px, py) => { const im = await onmap(k); x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - im.width / 2), Math.round(py - im.height / 2)); x.restore(); };   // inside the map's window (4,4)-(316,148)
+  const cv = h('canvas', { class: 'pic', width: 320, height: 152 }), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  if (!far) drawZoomed(x, mp.view.row, mp.view.xw);
+  else { x.fillStyle = '#000'; x.fillRect(0, 0, 320, 152); const M = MAPTEX.d, T = MAPTEX.t, im = x.createImageData(312, 144), e0 = 2 * T.getUint16(2);
+    // the flat blit's colours (b714 -> 23EB: palette 16 + the cell's low nibble), each row's cells (2 x its width, from TABLAT at 25340 +- its offset)
+    // spread over the whole width
+    for (let wy = 0; wy < 144; wy++) { const R = mp.view.row + (wy + 4 - 76), e = Math.abs(R); if (e > 98) continue; const bx = 2 * T.getUint16(e * 8 + 2), si = 25340 + (R < 0 ? -T.getUint16(e * 8) : T.getUint16(e * 8));
+      for (let wx = 0; wx < 312; wx++) { const xw = (mp.view.xw + Math.round((wx + 4 - 160) * 65536 / e0)) & 0xffff, col = Math.floor(xw * bx / 65536) % bx, c = ZCOL[0x10 + ((M[si + col] ?? 0) & 15)] ?? [0, 0, 0], o = 4 * (wy * 312 + wx);
+        im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } }
+    x.putImageData(im, 4, 4); }
+  // OURS (HD sprites): the ground smoothed at 4x by xBR (xbr.js) on a layer of its own under this canvas; what is drawn here over the ground
+  // (places, frame, boxes) stays, and the ground's own pixels are cleared once the canvas is up (hdMapGround)
+  const groundSnap = !flight && R.on('hdSprites') ? x.getImageData(0, 0, 320, 152) : null;
+  // (HD sprites: the places and plants go on the smoothed ground's 4x layer, drawn from their 4x versions, instead of on this canvas)
+  const hdIcons = groundSnap ? [] : null;
+  const sprite = async (k, px, py) => { const im = await onmap(k), w = im.width * FS, hh = im.height * FS; if (hdIcons) { hdIcons.push([k, Math.round(px - w / 2), Math.round(py - hh / 2), w, hh]); return; } x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.drawImage(im, Math.round(px - w / 2), Math.round(py - hh / 2), w, hh); x.restore(); };   // inside the map's window (4,4)-(316,148)
   // troop figures play their loop (walking, mining, training, ecology, attacking...): each figure remembers the ground under it and a timer redraws the next frame there (seg000:6770 frame loops, one step a quarter second)
   // Troop figures (seg000:6715 -> 6757): every troop in the list of each place on the screen, then every walking troop. A settled one stands at
   // its place's screen position plus the offset of its slot (+2) from the table at DS:1672 (the two rows swapped while the place is under
@@ -3263,8 +3645,8 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // shows the next frame's sprite and moves the figure by that frame's (dx, dy) (c661); a single frame stays still.
   const SLOTOFF = [[0, 13], [22, 13], [-22, 13], [22, 0], [-22, 0], [22, -14], [-22, -14], [0, -14], [-6, -8], [0, -8], [-12, -8], [6, -8], [-18, -8], [-9, -10], [3, -10], [-15, -10]];
   const figs = [];
-  const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0])));
-    figs.push({ frames, ims, x: px - (ims[0].width >> 1), y: py - (ims[0].height >> 1), cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop }); };
+  const addFig = async (frames, px, py, troop) => { if (!frames.length) return; const ims = await Promise.all(frames.map(f => onmap(f[0]))), hds = R.on('hdSprites') ? await Promise.all(frames.map(f => onmapHD(f[0]))) : null;
+    figs.push({ frames, ims, x: Math.round(px - (ims[0].width * FS) / 2), y: Math.round(py - (ims[0].height * FS) / 2), s: FS, cur: 0, next: frames.length > 1 ? Math.floor(Math.random() * frames.length) : -1, troop, hds }); };
   const hot = h('div', { style: 'position:absolute;inset:0;z-index:4' });
   // 5c76: a click on the map goes first to the window it falls in - the front one ([DBE0]: the density window 4710, a troop's box 18E9, a place's
   // box 1668), then the second ([DBE2]) - and only that window acts; nothing under it on the map is reached. Outside them: MODIFY EQUIPMENT ends
@@ -3273,6 +3655,12 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   const myWins = BOXES, inWindow = (gx, gy) => myWins.some(([x, y, w, hh]) => gx >= x && gx < x + w && gy >= y && gy < y + hh);
   hot.addEventListener('click', ev => { const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     ev.inWindow = inWindow(gx, gy); if (ev.inWindow && (ev.target === hot || ev.target.dataset?.layer === 'map')) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
+  // OURS (with the Remastered preset): the wheel zooms the map out and in; zoomed out, a click on the open map zooms in on that point (a place's own spot
+  // zooms in on the place)
+  if (!flight && R.aids()) {
+    hot.addEventListener('wheel', ev => { ev.preventDefault(); const want = ev.deltaY > 0; if (want === far || mp.mode !== 'idle' || V.overlay) return; mp.far = want; render(); }, { passive: false });
+    if (far) hot.addEventListener('click', ev => { if (ev.target !== hot || ev.inWindow) return; const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
+      const row = Math.max(-75, Math.min(75, Math.round(mp.view.row + (gy - 76)))); mp.view = { xw: (mp.view.xw + Math.round((gx - 160) * 65536 / (2 * wOf(0)))) & 0xffff, row }; mp.far = false; ev.stopImmediatePropagation(); render(); }, true); }
   const hs = (px, py, w, hh, title, fn, layer = 'map') => layer === 'map' && (flight || mp.mode === 'move' || (mp.troop != null && px >= 3 && px < 229 && py >= 2 + TBY && py < 72 + TBY)) || hot.append(h('div', { 'data-layer': layer, 'data-gx': px, 'data-gy': py, title, style: `position:absolute;left:${(px - w / 2) / 3.2}%;top:${(py - hh / 2) / 1.52}%;width:${w / 3.2}%;height:${hh / 1.52}%`, onclick: ev => { ev.stopPropagation(); fn(); } }));
   const choose = s => { if (mp.mode === 'move') { const o = V.order; if (!o) return;
     if (o.pros) {   // 8256-8298: a sietch or one of our forts only; a full list starts again; the third sends them off after 0x32 ticks
@@ -3282,7 +3670,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // (4,4)-(316,148)), the cells from the one at the view's x word to the right (+4 pixels a cell, up to x 316) and to the left (up to x 4), the row wrapping round: a cell whose flags (bits 4-5)
   // are 0x10 is a plant, drawn as ONMAP 0x78 (120), or 0x79 (121) when the next cell is a plant too, at the cell's place + (map index & 3) down and ((row length + index) >> 2 & 3) across
   // (63d6-63e6), the sprite centred as c343 does. They come under the places' icons and the troops.
-  if (MAPTEX.d && MAPTEX.t) { const M = MAPTEX.d, cellFlag = i => (g.mapFlag(i) ?? (M[i] & 0x30)) & 0x30;
+  if (MAPTEX.d && MAPTEX.t && !far) { const M = MAPTEX.d, cellFlag = i => (g.mapFlag(i) ?? (M[i] & 0x30)) & 0x30;
     for (let r = mp.view.row - 18; r < mp.view.row + 18; r++) { const py = 76 + (r - mp.view.row) * 4; if (py < 4 || py >= 148 || Math.abs(r) > 98) continue;
       const [i0, n] = mapIndex(mp.view.xw & 0xffff, r), base = mapIndex(0, r)[0], col0 = i0 - base; if (!(n > 0) || col0 < 0 || col0 >= n) continue;
       const plant = async (px, col) => { const i = base + col; if (cellFlag(i) !== 0x10) return; const next = cellFlag(base + (col + 1) % n) === 0x10;   // (the word at the cell: the next byte in memory)
@@ -3297,9 +3685,33 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const icon = mapIcon(s);
     await sprite(icon, px, py);
     for (let id = g.st[s.o + 9], guard = 0; id && guard++ < 70; ) { const q = T[id - 1], o = 0x8aa + 27 * (id - 1); id = g.st[o + 1]; if (!q || (g.st[o + 3] & 0x40)) continue;
-      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox, py + oy, q); }
-    hs(px, py, 24, 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, () => choose(s));
+      const [ox, oy] = SLOTOFF[((g.st[o + 2] - 1) ^ (g.st[s.o + 10] & 2 ? 8 : 0)) & 15]; await addFig(troopFrames(q), px + ox * FS, py + oy * FS, q); }
+    hs(px, py, far ? 12 : 24, far ? 8 : 14, `${s.name}${s.prospected ? ' · density ' + s.density : ''}`, far ? () => { mp.far = false; mp.view = { xw: g.w(s.o + 2), row: s.y }; render(); } : () => choose(s));   // (far: a click on a place zooms in on it)
   }   // (the troops are clicked on their figures as drawn: 6946, below)
+  // OURS (with the Remastered preset): each rumoured sietch (noteRumour) as a faint ring over a rough area: centred near it, not on it (an offset of up to
+  // 3 map units fixed per sietch), 6 units across - a place to look, not the place
+  if (R.aids()) for (const r of liveRumours()) { const sx = g.w(r.s + 2), sy = g.sietchByPtr(r.s)?.y ?? 0, ox = ((r.s * 37) % 7) - 3, oy = ((r.s * 53) % 7) - 3;
+    const [px, py] = SP((sx + ox * 256) & 0xffff, sy + oy); if (px < -40 || px > 360 || py < -40 || py > 192) continue;
+    x.save(); if (!flight) { x.beginPath(); x.rect(4, 4, 312, 144); x.clip(); } x.beginPath(); x.ellipse(px, py, 26 * K / 4, 22 * K / 4, 0, 0, Math.PI * 2); x.setLineDash([3, 3]); x.lineWidth = 1; x.strokeStyle = 'rgba(70,20,10,0.85)'; x.stroke(); x.fillStyle = 'rgba(70,20,10,0.12)'; x.fill(); x.restore(); }
+  if (!flight && mp.legend && R.aids()) sc.append(...await mapLegend());
+  // OURS (with the Remastered preset): two small buttons in the map window's bottom-right corner, drawn like the legend's box: Legend (show / hide)
+  // and the zoom (- close-up -> far, + far -> close-up); not while a troop's box, the density window or a move is up
+  if (!flight && R.aids() && mp.mode === 'idle' && !V.overlay) {
+    const bc = h('canvas', { class: 'pic crisp', width: 320, height: 152, style: 'z-index:3;pointer-events:none' }), bx = bc.getContext('2d'), btn = (X, Y, W, H, label) => {
+      metalFill(bx, X, Y, W, H);
+      // a bevel, lit from the top-left, in the map frame's own four blues (mapFrame: ONMAP 0xF6-0xFC), lightest to darkest: the top and left edges light,
+      // the bottom and right dark, two pixels each; a thin dark outline round it parts it from the sand
+      const [L1, L2, D2, D1] = [0xfc, 0xfa, 0xf8, 0xf6].map(k => PANELDATA.sheets.ONMAP[k - 239]).sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2])).map(c => `rgb(${c.join(',')})`);
+      const px = (c, x0, y0, w, h) => { bx.fillStyle = c; bx.fillRect(x0, y0, w, h); };
+      px(L1, X, Y, W, 1); px(L1, X, Y, 1, H); px(L2, X + 1, Y + 1, W - 2, 1); px(L2, X + 1, Y + 1, 1, H - 2);
+      px(D1, X, Y + H - 1, W, 1); px(D1, X + W - 1, Y, 1, H); px(D2, X + 1, Y + H - 2, W - 2, 1); px(D2, X + W - 2, Y + 1, 1, H - 2);
+      bx.strokeStyle = 'rgb(20,20,60)'; bx.lineWidth = 1; bx.strokeRect(X - 0.5, Y - 0.5, W + 1, H + 1);
+      smallText(bx, label, X + Math.round((W - smallWidth(label)) / 2), Y + Math.round((H - 7) / 2), 'rgb(20,20,70)'); };
+    const pc = (v, d) => `${v / d * 100}%`, zone = (X, Y, W, H, fn) => { const z = h('div', { style: `position:absolute;z-index:6;cursor:${gameCursor('hand')};left:${pc(X, 320)};top:${pc(Y, 152)};width:${pc(W, 320)};height:${pc(H, 152)}` }); z.addEventListener('click', ev => { ev.stopPropagation(); fn(); }); return z; };
+    const lab = mp.legend ? 'Hide legend' : 'Legend', lw = smallWidth(lab) + 5, lx = 290 - lw;   // the Legend button sized to its word, right-aligned to the zoom button
+    btn(lx, 135, lw, 10, lab);
+    btn(297, 135, 12, 10, ''); bx.fillStyle = 'rgb(20,20,70)'; bx.fillRect(300, 139, 6, 2); if (far) bx.fillRect(302, 137, 2, 6);   // the zoom button, the Legend button's height: a bold - (zoom out) or + (zoom in), drawn as bars
+    sc.append(bc, zone(lx, 135, lw, 10, () => { mp.legend = mp.legend ? 0 : 1; render(); }), zone(297, 135, 12, 10, () => { mp.far = !far; render(); })); }
   // troops on the move (the only Fremen seen walking): the figure stands at the troop's own map position (+6/+8), which seg000:8604 steps toward its sietch every hour
   for (const q of T.filter(q => q.atreides && q.rallied && q.moving && q.dest)) {
     const [px, py] = SP(q.pos.x, q.pos.y); if (px <= -16 || px >= 0x148 || py <= -16 || py >= 0xa0) continue;
@@ -3541,7 +3953,7 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // ui_click_map_left/right/up/down (881f-8831, the compass DS:1CE4-1D0E): 4098 across or 12 rows ([145E]-[146A]); with the density window open
   // ([46EB] & 0x40) the same steps move the window's own view ([1980] / [1982], 8858) and only the window is drawn again (542f)
   const mapScroll = (dx, dy) => { if ((V.overlay || mp.mode === 'move') && !flight && mp.dens) { if (dx) mp.dens.u += Math.sign(dx) * 4098 / 256; if (dy) mp.dens.row = Math.max(-44, Math.min(44, mp.dens.row + Math.sign(dy) * 12)); return render(); }
-    const v = mp.view; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12)); render(); };
+    const v = mp.view, m = far ? 4 : 1; if (dx) v.xw = (v.xw + Math.sign(dx) * 4098 * m) & 0xffff; if (dy) v.row = Math.max(-75, Math.min(75, v.row + Math.sign(dy) * 12 * m)); render(); };
   if (!flight) { const st = (dx, dy) => () => mapScroll(dx, dy);   // the compass scrolls the map
     if (mp.view.row > -75) cmds.push(['Forward', st(0, -1)]); cmds.push(['Right', st(1, 0)]); if (mp.view.row < 75) cmds.push(['Back', st(0, 1)]); cmds.push(['Left', st(-1, 0)]); }
   { // the mouse: the hand over the map, and along the boundary an arrow in the direction the map would scroll (a click there scrolls)
@@ -3614,9 +4026,9 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // the scanlines of the real screen, over the density window's map only (each game row is a lit scanline and a dark one; the colours above are the lit ones, so the average is the real one)
   const scanOn = ((V.overlay && !flight) || mp.mode === 'move' || (flight && V.overlay)) && !mp.noscan;
   const wormCall = flight && V.mode === 'worm';   // 2fb6: CALL A WORM ([473E] = 0)
-  if (flight) { const { ck, icons, em, me: meXY } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck);
+  if (flight) { const { ck, icons, em, me: meXY, panel } = await cockpit(S, cc.xw / 256, cc.row, wormCall); sc.append(ck); if (panel) sc.append(panel);
     { const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }); ev.getContext('2d').drawImage(em, 0, 0); sc.append(ev);
-      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv);
+      blinkLayer(ev); } cockpitTitle(sc, hot, ck, icons, s => V.fly ? startFlight(null, s, flyPos(V.fly)) : flyTo(s), meXY, t => V.fly ? startDirectional(null, t, flyPos(V.fly)) : flyTo(null, t), wormCall); } else { await mapFrame(x); sc.append(cv); if (groundSnap) hdMapGround(cv, groundSnap, hdIcons, far ? null : hdLevelsGround(mp.view.row, mp.view.xw));
     // the Dune Map: the emblem over the place you are, steady (your capture: the red emblem on the grey dome next to the palace)
     const ev = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), ec = ev.getContext('2d'), [px, py] = SP(g.w(me.o + 2), me.y).map(Math.round);
     const myBoxesE = BOXES;
@@ -3626,10 +4038,11 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // ([4752]): contacting a troop (697c) puts animation DS:18FD (ONMAP 133-140, the blue rings) on its figure's spot, or DS:1916 (133-136, each
   // twice) when it is out of reach (7c24); it goes when the contact ends (69a3). They move on a layer of their own, which leaves the boxes clear.
   const drawFigs = c => { for (const f of figs) c.drawImage(f.ims[f.cur], f.x, f.y); };
-  const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1]; f.y += f.frames[k][2]; f.next = (k + 1) % f.frames.length; };
+  const stepFig = f => { if (f.next < 0) return; const k = f.next; f.cur = k; f.x += f.frames[k][1] * (f.s ?? 1); f.y += f.frames[k][2] * (f.s ?? 1); f.next = (k + 1) % f.frames.length; };
   clearInterval(mapAnimTimer);
   if (animFigs) {
-    const lay = h('canvas', { class: 'pic', width: 320, height: 152, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; cv.after(lay);
+    const HDM = R.on('hdSprites') ? 4 : 1;   // (HD sprites: the figures' layer at 4x the screen's 320 x 152, drawn in its coordinates through a scale)
+    const lay = h('canvas', { class: 'pic', width: 320 * HDM, height: 152 * HDM, style: 'z-index:2;pointer-events:none' }), lx = lay.getContext('2d'); lx.imageSmoothingEnabled = false; lx.setTransform(HDM, 0, 0, HDM, 0, 0); cv.after(lay);
     const sel = mp.troop != null && mp.mode !== 'idle' && mp.mode !== 'contact' ? mp.troop : null, tf = sel != null ? figs.find(f => f.troop?.i === sel) : null;
     let ring = null;
     if (tf) { const far = !troopInReach(g.troop(sel)), frames = far ? [133, 133, 134, 134, 135, 135, 136, 136].map(k => [k, 0, 0]) : [133, 134, 135, 136, 137, 138, 139, 140].map(k => [k, 0, 0]);
@@ -3638,13 +4051,13 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
     const all = ring ? [...figs, ring] : figs;
     // drawn inside the map's window only, (4,4)-(316,148) (DS:148A), so a figure near the edge is cut there and never covers the frame or the panel
     const myBoxes = BOXES;   // this drawing's boxes (BOXES is emptied when the next drawing starts, while this layer may still be painting)
-    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) lx.drawImage(f.ims[f.cur], f.x, f.y); lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
+    const paint = () => { lx.clearRect(0, 0, 320, 152); lx.save(); lx.beginPath(); lx.rect(4, 4, 312, 144); lx.clip(); for (const f of all) { const im = f.ims[f.cur], k = f.s ?? 1, hd = f.hds?.[f.cur]; lx.drawImage(hd?.naturalWidth ? hd : im, f.x, f.y, im.width * k, im.height * k); } lx.restore(); for (const [bx, by, bw, bh] of myBoxes) lx.clearRect(bx, by, bw, bh); }; paint();
     let run = 0, seen = false; const born = Date.now(), mine = mapAnimTimer = setInterval(() => { if (!lay.isConnected) { if (seen || Date.now() - born > 10000) clearInterval(mine); return; } seen = true; run = run + 1 & 255;   // (the drawing is attached only once its pictures have loaded, up to 300 ms later: a first tick before that must not end the timer)
       if (!(run & 3)) all.forEach(stepFig); else if (ring) stepFig(ring); paint(); }, 75); }
   // 5caf -> 6946: a click on the map first looks for a figure under the pointer - the figures' rectangles as they stand now (3CBE: 0x11 bytes each, x0 y0
   // x1 y1), from the last drawn back, strictly inside; the first one found decides: a troop of ours (+3 under 0x80) is taken (872c), anything else
   // goes on to the places (5cb7: the nearest, 5e6d)
-  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {
+  if (!flight && !far && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop')) hot.addEventListener('click', ev => {   // (not zoomed out: there a click zooms in)
     const r = hot.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * 320, gy = (ev.clientY - r.top) / r.height * 152;
     if (ev.inWindow || (mp.troop != null && gx >= 3 && gx < 229 && gy >= 2 + TBY && gy < 72 + TBY)) return;   // (5c7c-5ca2: a window takes the click first; the troop's box covers the map there)
     for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i], im = f.ims[f.cur]; if (!(f.x < gx && f.y < gy && gx < f.x + im.width && gy < f.y + im.height)) continue;
@@ -3655,12 +4068,12 @@ async function renderMap(sc, flight = false) {   // seg000:5d95 (middle of 5d6d:
   // pointer leaves it (79de). Its words (small font, 31f6 first): 'Settled in' / 'Going to' (+0x40), the place's name, then 'Captured' / 'Freed Prisoner' for a troop out of the fight, else
   // its job, men and motivation (COMMAND1 0x3B); the skill name ([11F7 + (job >> 1 & 6)]) unless it is on job 2; and, if it is not walking, a state line: 'Repairing' (+10 0x200), 'Inactive' (not working:
   // +10 0x100 clear, or +12 0x30), the miners' output, the prospectors' covered area, the attackers' tally; then 'Equipment:' and its kit (7e3d).
-  if (!flight && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
+  if (!flight && !far && (mp.mode === 'contact' || mp.mode === 'idle' || mp.mode === 'troop') && mp.mode !== 'move') { let pop = null, popFor = null;
     const drop = () => { pop?.remove(); pop = null; popFor = null; };
     const POP = async (f) => { const t = f.troop, o = t.o, st = g.st; g.troopSummary(o);
-      const cv = h('canvas', { class: 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');
+      const cv = h('canvas', { class: R.aids() ? 'pic crisp' : 'pic', width: 320, height: 152, style: 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none' }), c = cv.getContext('2d');   // (crisp: no CRT look on the text, with the Remastered preset)
       const P = PANELDATA.sheets.ONMAP, pc = k => `rgb(${P[k - 239].map(v => Math.round(v * .87)).join(',')})`, GOLDC = 'rgb(234,198,0)', GREYC = 'rgb(190,190,190)';
-      let x1 = f.x + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = f.y - 50; if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
+      let x1 = Math.round(f.x) + 0xf; if (x1 >= 0xd2) x1 -= 0x82; let y1 = Math.round(f.y) - 50;   // (whole pixels: text drawn at a fraction of a pixel is smoothed by the browser) if (y1 < 4) y1 = 4; if (y1 >= 0x94 - 0x64) y1 = 0x94 - 0x64;   // 5f25 (cx = 0x64)
       c.fillStyle = pc(0xfb); c.fillRect(x1, y1, 0x6a, 0x64); c.fillStyle = pc(0xf0); c.fillRect(x1 + 1, y1 + 1, 0x6a - 2, 0x64 - 2);   // (as boxAt, without joining BOXES: the popup is not a window the clicks stop at)
       const job = st[o + 3], f10 = g.w(o + 0x10), f12 = g.w(o + 0x12), d = g.w(o + 4), words = s2 => fmtText(s2, st, ['', ''], { fields: true, days: g.jobDays }), lines = (t2, X, Y, col) => words(t2).split('\n').forEach((ln, k) => smallText(c, ln, X, Y + 7 * k, col));
       let y = y1 + 4; smallText(c, COMMAND1[(job & 0x40) ? 0x3a : 0x39], x1 + 12, y, GOLDC);
@@ -3775,7 +4188,11 @@ root.style.cursor = gameCursor('arrow'); document.body.style.cursor = gameCursor
   document.addEventListener('click', ev => { const d = edgeDir(ev); if (d) V.mapEdge.scroll(d[1], d[2]); }); }   // the game's pointer everywhere unless an element sets its own (the map's finger, the globe's arrows)
 // seg000:000d: the game starts with its intro (play_intro). A browser plays no sound before the page is clicked once, so the screen waits black for
 // that click, then the intro runs (Esc: the story pages, Esc: the game). Every page load, as every start of the program.
-(() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' }, 'CLICK TO START');
+// OURS: when the browser already allows sound (Chrome and Edge do after a click on this site, such as Play in the launcher), the intro starts at
+// once and CLICK TO START is not shown; otherwise (Safari, or a page opened directly) the screen waits for the click as before.
+(() => { if (loadOnBoot) return; const gate = h('div', { class: 'storyov', style: 'position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#8a6a3a;font:14px monospace;letter-spacing:.2em' });
   const go = e => { e?.preventDefault?.(); gate.remove(); removeEventListener('keydown', key); openingIntro(); }, key = e => { if (e.key === 'Escape') { gate.remove(); removeEventListener('keydown', key); } else go(e); };
-  gate.onclick = go; addEventListener('keydown', key); document.body.append(gate); })();
-window.dune = { storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };
+  gate.onclick = go; addEventListener('keydown', key); document.body.append(gate);
+  let allowed = false; try { const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); allowed = ac.state === 'running'; ac.close(); } catch {}
+  if (allowed) go(); else gate.textContent = 'CLICK TO START'; })();
+window.dune = { panelSprite, storyPages, newGame, get g() { return g; }, get V() { return V; }, get voice() { return voice; }, start, peopleHere, troopLeaders, head: headCanvas, desertPic, render, flyTo, flyPath, mapCell, groundCanvas, zoneStep, gameOver, shotOnArrival, commSend, reactAtSpot, lineFor, prep, newOrder, doneOrder, go, scriptStep, talk, roomMove, stopTalk, commView, fadeToNewHour };

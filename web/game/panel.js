@@ -43,6 +43,8 @@ function text(ctx, s, x, y, col, bg = null) {
 }
 /** The compact font the menu and the results screen use (7 rows: a blank row, five rows of letter, a blank row). */
 export const smallText = (ctx, s, x, y, col, bg) => text(ctx, s, x, y, col, bg);
+/** The width of s in that compact font (the glyph advances GW). */
+export const smallWidth = s => { let n = 0; for (const ch of s) { const c = ch.charCodeAt(0) & 127; n += GW[c] ?? (FONT[c] || 4); } return n; };
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 /** Where the four compass arrows (11x11 sprites 29-32) go, as [x, y] in panel pixels. Outdoors the dotted ring (sprite 34: its dots are at x 7-31, y 9-20 of the sprite) is drawn
@@ -54,6 +56,8 @@ export function compassArrows(room) {
 
 /** Draws the panel into a 320x64 canvas (48 rows of panel + 16 above for the ornament).
  *  o = { theme, rows: [labels], sel, day, icons: [portrait sprite numbers or null], bust: 0..10 }. Returns the row rectangles in panel pixels. */
+/** OURS: panel sprite k (ICONES) drawn in a theme's colours on its own canvas - the remaster's map buttons take their metal texture from it. */
+export function panelSprite(k, theme = 'map') { const [w, h] = P.sizes[k]; const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; put(x, k, 0, 0, P.themes[theme] || P.themes.map, 239); return c; }
 export function drawPanel(cv, o) {
   const p3 = o.crt && P3_OK, src = document.createElement('canvas'); src.width = PANEL.w; src.height = PANEL.h;
   const x = src.getContext('2d'); x.imageSmoothingEnabled = false;

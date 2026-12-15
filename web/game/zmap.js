@@ -12,8 +12,8 @@ const s8 = v => (v & 0x80 ? (v & 0xff) - 256 : v & 0xff);
 const lvl = b => (b * 16 + 8) & 0xff;
 
 /** map: MAP bytes; tab: DataView of TABLAT.bin (big-endian words: offset, width); row: centre row ([197E], -75..75); xw: centre x word ([197C]).
- *  Returns a 320x200 array of palette indices (0 where nothing is drawn). */
-export function zoomedMap(map, tab, row, xw) {
+ *  Returns a 320x200 array of palette indices (0 where nothing is drawn); with `levels`, also each pixel's level (0-255) before it is cut to one. */
+export function zoomedMap(map, tab, row, xw, levels = null) {   // levels (OURS, HD sprites): a 320x200 array to receive each pixel's level before 2343 cuts it to a colour
   const scr = new Uint8Array(320 * 200), B = new Uint8Array(0x1000), M = i => map[i] ?? 0;
   const off = e => tab.getUint16(e * 8), wid = e => tab.getUint16(e * 8 + 2);
   let out = 0x504, t1b9, t1bb;   // t1bb: the first pole row, as an entry number; t1b9: its table in EDGE
@@ -61,6 +61,7 @@ export function zoomedMap(map, tab, row, xw) {
     }
     // 2343: four screen rows of 312 pixels: palette 16 + level / 16
     for (let sub = 0; sub < 4; sub++) for (let x = 0; x < 312; x++) scr[out + 320 * sub + x] = ((B[0xa0 + 400 * sub + x] >> 4) & 15) + 16;
+    if (levels) for (let sub = 0; sub < 4; sub++) for (let x = 0; x < 312; x++) levels[out + 320 * sub + x] = B[0xa0 + 400 * sub + x];
     out += 4 * 320;
     B.copyWithin(0x8c, 0x6cc, 0x6cc + 700);   // the new row becomes the old one
   };
